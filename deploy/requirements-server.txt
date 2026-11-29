@@ -1,17 +1,17 @@
-fastapi>=0.163.2
+fastapi>=0.165.0
 uvicorn>=0.54.0
 PyJWT>=2.15.1
 httpx>=0.28.1
-cryptography>=50  # Sign in with Apple (ES256 client secret); 50 fixes GHSA-g6cj-pr64-35w5
+cryptography>=50.0.2  # Sign in with Apple (ES256 client secret); 50 fixes GHSA-g6cj-pr64-35w5
 tzdata>=2026.6   # country detection from the device time zone (billing)
 python-multipart>=0.0.34  # form posts: CinetPay notifications, Sign in with Apple callback
-markdown>=3.11.3      # Gink on the web: formatting answers (/render)
+markdown>=3.11.4      # Gink on the web: formatting answers (/render)
 pygments>=2.21.0     # code highlighting in answers
-pypdf>=7.1.0          # Gink on the web: reading attached PDFs (/attachments/read)
+pypdf>=7.1.1          # Gink on the web: reading attached PDFs (/attachments/read)
 segno>=1.6.6        # two-step sign-in QR codes (pure Python)
 webauthn>=3.0.1    # passkeys (verifies WebAuthn signatures); needs cryptography>=49 (server only)
 shazamio>=0.9.0  # song recognition for phones (POST /media/song); shazamio-core needs glibc 2.28+ (python:3.12-slim has it)
-boto3>=1.44.5  # object storage for big files (services/blob_store.py: Cloudflare R2, Backblaze B2, S3...)
+boto3>=1.44.12  # object storage for big files (services/blob_store.py: Cloudflare R2, Backblaze B2, S3...)
 defusedxml           # Office files people attach or link: the hardened XML reader (0.1.165)
 imageio-ffmpeg       # a video a link leads to, watched whole: its frames and its sound (services/video_watch.py, 0.1.166)
 wasmtime==51.0.0     # running code safely (0.1.169, services/code_sandbox.py): WebAssembly -- off until GINK_CODE_SANDBOX=on
