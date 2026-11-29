@@ -38,6 +38,7 @@ what it produces.
 """
 
 import html as html_module
+import json
 import re
 import uuid
 
@@ -86,10 +87,13 @@ def code_css_for_media() -> str:
     dark = text[start:end].replace("body.theme-dark .codehilite", ".codehilite", 1)
     return text[:start] + text[end:].lstrip("\n") + "\n@media (prefers-color-scheme: dark) { " + dark + " }"
 
-_DOCUMENT_BLOCK_RE = re.compile(r"```document([^\n`]*)\r?\n(.*?)\r?\n```", re.DOTALL)
-# A fenced block on its own lines (also indented, inside a list): its indent, language, the rest of the first line
-# (an artifact's title="..." -- 0.1.161), code
-_FENCE_RE = re.compile(r"^([ \t]*)(```|~~~)[ \t]*([\w+#.\-]*)([^\n`]*)\n(.*?)\n?[ \t]*\2[ \t]*$", re.MULTILINE | re.DOTALL)
+# Fenced blocks are found by services/md_fences.py (0.1.166): nested blocks inside a Markdown or document block, and a
+# block an answer was cut off in, are read the way they were meant -- never shown as raw ``` and code.
+try:
+    from .md_fences import WIDGET_LANGS, repair_json, split_fences  # noqa: E402
+except ImportError:                                  # the server image: modules side by side (deploy/Dockerfile)
+    from md_fences import WIDGET_LANGS, repair_json, split_fences  # noqa: E402
+
 _TITLE_RE = re.compile(r"""\btitle[ \t]*=[ \t]*(?:"([^"\n]{1,120})"|'([^'\n]{1,120})')""")
 
 
@@ -210,25 +214,58 @@ def _lexer_for(key: str, filename=None):
     return TextLexer()
 
 
-def render_code_block(fence_lang: str, code: str, title: str = "") -> str:
+# A block with no language: its language guessed from the code (0.1.166), so it's coloured and labelled ("python",
+# not "code"). Only languages people often paste, and only when the code says so clearly.
+_GUESS = (
+    ("html", re.compile(r"^\s*(<!doctype html|<html[\s>]|<(div|body|head|section|span|p|a|ul|table|form)[\s>])", re.I)),
+    ("json", re.compile(r"^\s*[\[{]\s*\n?\s*(\"[^\"\n]+\"\s*:|\{|\[|\"|\d|true|false|null)", re.S)),
+    ("python", re.compile(r"^\s*(def \w+\(|class \w+[(:]|import \w+|from [\w.]+ import |if __name__ == |print\()", re.M)),
+    ("javascript", re.compile(r"^\s*(const |let |function \w*\(|import .+ from ['\"]|export (default )?|console\.log\()", re.M)),
+    ("css", re.compile(r"^\s*([.#]?[\w\-]+(\s*[,>+~]\s*[.#]?[\w\-]+)*\s*\{[^}]*:[^}]*;)", re.M)),
+    ("sql", re.compile(r"^\s*(SELECT\s.+\sFROM\s|INSERT INTO\s|UPDATE \w+ SET\s|CREATE TABLE\s|DELETE FROM\s)", re.I | re.M | re.S)),
+    ("yaml", re.compile(r"^(\w[\w\-]*:\s*\S.*\n){2,}", re.M)),
+)
+
+
+def guess_language(code: str) -> str:
+    """A language for a block that didn't say ("" when unsure)."""
+    text = (code or "")[:4000]
+    if _looks_like_shell(text):
+        return "bash"
+    for name, rx in _GUESS:
+        if rx.search(text):
+            if name == "json":
+                try:
+                    json.loads(text)
+                except ValueError:
+                    continue
+            return name
+    return ""
+
+
+def render_code_block(fence_lang: str, code: str, title: str = "", cut: bool = False) -> str:
     """One fenced block: a header (the file's name or the language) with Copy and Download, then the code,
     coloured for its language. The chat page (ui/chat_extras.py) turns the header into icon buttons -- and a block
-    with a title (or a whole web page, an SVG, a diagram, a long file) into an artifact card (0.1.161)."""
+    with a title (or a whole web page, an SVG, a diagram, a long file) into an artifact card (0.1.161). cut: the
+    answer stopped inside this block (0.1.166) -- it shows as code all the same, with a note."""
     code, filename = _strip_filename_line(fence_lang, code)
     key = code_language(fence_lang, code, filename)
+    if not key and not (fence_lang or "").strip():
+        key = guess_language(code)
     shown = (fence_lang or "").strip()
     label = filename or (shown if shown and LANG_ALIASES.get(shown.lower(), shown.lower()) == key else key) or "code"
     body = highlight(code, _lexer_for(key, filename), _FORMATTER)
     return (
         f'<div class="code-block" data-lang="{html_module.escape(key or "text")}"'
-        + (f' data-title="{html_module.escape(title)}"' if title else "") + ">"
+        + (f' data-title="{html_module.escape(title)}"' if title else "") + (' data-cut="1"' if cut else "") + ">"
         '<div class="code-block-bar">'
         f'<span class="code-block-label">{html_module.escape(label)}</span>'
         '<button class="code-copy-btn" onclick="copyCodeBlock(this)">Copy</button>'
         '<button class="code-download-btn" onclick="downloadCodeBlock(this)">Download</button>'
         "</div>"
         f'<div class="code-block-body">{body}</div>'
-        "</div>"
+        + ('<div class="code-cut">The answer stopped here. Ask Gink to continue.</div>' if cut else "")
+        + "</div>"
     )
 
 class _NoRawHtml(markdown.extensions.Extension):
@@ -344,27 +381,80 @@ def _block_breaks(text: str) -> str:
     return "\n".join(out)
 
 
-def _md_with_code(text: str) -> str:
+# Marks Markdown left in the text (0.1.166): a ** whose partner was cut off, a ``` that didn't make a block -- taken
+# out of the words (never out of code, and not from "2**10").
+_CODE_SPANS = re.compile(r"(<(?:code|pre)\b[^>]*>.*?</(?:code|pre)>)", re.S)
+_LOOSE_MARKS = re.compile(r"(?<![\w*])\*\*(?=\S)|(?<=\S)\*\*(?![\w*])|(?<![\w*])\*\*(?![\w*])|```[\w+#.\-]*")
+
+
+def _clean_marks(html_text: str) -> str:
+    parts = _CODE_SPANS.split(html_text)
+    for i in range(0, len(parts), 2):
+        parts[i] = _LOOSE_MARKS.sub("", parts[i])
+    return "".join(parts)
+
+
+MARKDOWN_LANGS = {"markdown", "mdx"}           # "md" -> "markdown" (LANG_ALIASES)
+
+
+def _render_fence(fence, depth: int = 0) -> str:
+    """One block from md_fences.split_fences, as the page shows it."""
+    lang = str(fence["lang"] or "")
+    key = LANG_ALIASES.get(lang.lower(), lang.lower())
+    title, code, cut = fence_title(fence["info"]), str(fence["code"]), not fence["closed"]
+    if key == "document":
+        return _render_document_block(code, title, depth)
+    if key in MARKDOWN_LANGS and depth < 3 and not title:      # with a title it's a document artifact (a card)
+        return _render_markdown_block(code, title, depth)
+    if key in WIDGET_LANGS:
+        try:
+            json.loads(code)
+        except ValueError:
+            mended = repair_json(code)                 # a question card or a map that was cut off: what's complete
+            if mended is None:
+                return "" if cut else render_code_block(lang, code, title)
+            code = json.dumps(mended, ensure_ascii=False, indent=1)
+        return render_code_block(lang, code, title)
+    return render_code_block(lang, code, title, cut=cut)
+
+
+def _md_with_code(text: str, depth: int = 0) -> str:
     """Markdown with fenced code rendered by render_code_block (header, colours) and put back after the Markdown
     pass, so Markdown never touches the code (no <br> in it) and a block indented in a list keeps its own indent."""
-    blocks = {}
-
-    def _stash_fence(match: re.Match) -> str:
-        indent, language, info, content = match.group(1), match.group(3) or "", match.group(4) or "", match.group(5)
-        if indent:
-            content = "\n".join(ln[len(indent):] if ln.startswith(indent) else ln.lstrip(" \t") for ln in content.split("\n"))
+    blocks, pieces = {}, []
+    for kind, part in split_fences(text):
+        if kind == "text":
+            pieces.append(part)
+            continue
         token = f"CODEBLOCKPLACEHOLDER{uuid.uuid4().hex}"
-        blocks[token] = render_code_block(language, content, fence_title(info))
-        return f"\n\n{indent}{token}\n\n"
-
-    out = _to_html(_block_breaks(_FENCE_RE.sub(_stash_fence, text)))
+        blocks[token] = _render_fence(part, depth)
+        pieces.append(f"\n{part['indent']}{token}\n")
+    out = _clean_marks(_to_html(_block_breaks("\n".join(pieces))))
     for token, block_html in blocks.items():
         out = out.replace(f"<p>{token}</p>", block_html).replace(token, block_html)
     return out
 
 
-def _render_document_block(raw_text: str, title: str = "") -> str:
-    inner_html = _md_with_code(raw_text)
+def _render_markdown_block(raw_text: str, title: str = "", depth: int = 0) -> str:
+    """A ```markdown block (0.1.166): shown formatted -- never as ** and # -- with its Markdown one tap away (Source)
+    and Copy giving that Markdown (a README to paste somewhere)."""
+    inner_html = _md_with_code(raw_text, depth + 1)
+    return (
+        f'<div class="md-block" data-md="{html_module.escape(raw_text, quote=True)}"'
+        + (f' data-title="{html_module.escape(title)}"' if title else "") + ">"
+        '<div class="md-block-bar">'
+        f'<span class="md-block-label">{html_module.escape(title) if title else "Markdown"}</span>'
+        '<button type="button" class="md-src-btn" data-md-act="source">Source</button>'
+        '<button type="button" class="md-copy-btn" data-md-act="copy">Copy</button>'
+        "</div>"
+        f'<div class="md-block-body">{inner_html}</div>'
+        f'<pre class="md-block-src" hidden>{html_module.escape(raw_text)}</pre>'
+        "</div>"
+    )
+
+
+def _render_document_block(raw_text: str, title: str = "", depth: int = 0) -> str:
+    inner_html = _md_with_code(raw_text, depth + 1)
     # Copy/Download (ui/web_chat_view.py's copyDocBlock/downloadDocBlock)
     # read this body's rendered innerText at click time, not a stored raw
     # markdown source -- that way **bold**/# headings/etc. come out as
@@ -417,21 +507,11 @@ def render_markdown_body(text: str) -> str:
     detected filename (or the language, as a fallback) plus Copy and
     Download actions; ```document blocks render as copyable/downloadable
     prose instead of code."""
-    text = _normal_spaces(text or "")
-    doc_placeholders = {}
+    text = _ORG_ID.sub("(account)", _normal_spaces(text or ""))     # an old error message's account id never shows
+    return _md_with_code(text)
 
-    def _stash_document(match: re.Match) -> str:
-        token = f"DOCBLOCKPLACEHOLDER{uuid.uuid4().hex}"
-        doc_placeholders[token] = _render_document_block(match.group(2), fence_title(match.group(1)))
-        return token
 
-    text = _DOCUMENT_BLOCK_RE.sub(_stash_document, text)
-    html_out = _md_with_code(text)
-
-    for token, block_html in doc_placeholders.items():
-        html_out = html_out.replace(f"<p>{token}</p>", block_html)
-        html_out = html_out.replace(token, block_html)
-    return html_out
+_ORG_ID = re.compile(r"\borg_[A-Za-z0-9]{12,}\b")
 
 
 def escape_for_plain_text(text: str) -> str:

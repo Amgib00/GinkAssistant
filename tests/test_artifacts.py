@@ -31,7 +31,8 @@ def test_the_prompt_is_the_same_everywhere_and_in_the_system_prompts():
     js = read("webapp", "bridge.js")
     line = next(x for x in js.splitlines() if x.strip().startswith("var ARTIFACT_PROMPT = "))
     assert json.loads(line.split("= ", 1)[1].rstrip(";")) == g.ARTIFACT_PROMPT
-    assert '" " + ARTIFACT_PROMPT' in js
+    # Settings > Capabilities > Artifacts off leaves it out (0.1.167); the order stays maps, artifacts, schedules
+    assert '" " + (W.prefs.maps === false ? "" : MAP_PROMPT + " ") + (W.prefs.artifacts === false ? "" : ARTIFACT_PROMPT + " ") + SCHEDULE_PROMPT)' in js
     assert 'title="Pomodoro timer"' in g.ARTIFACT_PROMPT and "same title" in g.ARTIFACT_PROMPT
 
 

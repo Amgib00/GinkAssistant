@@ -4,7 +4,12 @@ name: Gink Genie build
 
 on:
   workflow_dispatch:
-  workflow_call:          # used by release.yml
+  workflow_call:          # used by release.yml (which passes the Android key's secrets on)
+    secrets:
+      ANDROID_KEYSTORE_BASE64: { required: false }
+      ANDROID_KEYSTORE_PASSWORD: { required: false }
+      ANDROID_KEY_ALIAS: { required: false }
+      ANDROID_KEY_PASSWORD: { required: false }
 
 permissions:
   contents: read          # build and test only: nothing here writes to the repository
@@ -67,8 +72,15 @@ jobs:
           retention-days: 14
 
   linux:
-    name: Gink Genie Linux
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04, new: false }
+          - { arch: arm64, runner: ubuntu-24.04-arm, new: true }       # ARM computers (0.1.168)
+    name: Gink Genie Linux .deb (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.new }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -86,11 +98,44 @@ jobs:
           briefcase build linux system -a ginkgenie --no-input
           briefcase package linux system -a ginkgenie --adhoc-sign --no-input
           ls -l dist
-          cp "$(ls dist/*.deb | head -1)" Gink-Genie-linux-amd64.deb
+          cp "$(ls dist/*.deb | head -1)" "Gink-Genie-linux-${{ matrix.arch }}.deb"
       - uses: actions/upload-artifact@v7
         with:
-          name: Gink-Genie-linux-amd64
-          path: Gink-Genie-linux-amd64.deb
+          name: Gink-Genie-linux-${{ matrix.arch }}
+          path: Gink-Genie-linux-${{ matrix.arch }}.deb
+          retention-days: 14
+
+  flatpak:                                # any other Linux (Fedora, Arch, openSUSE...): 0.1.168
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    name: Gink Genie Flatpak (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true               # new: never holds a release back
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build Gink Genie (Flatpak)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          python -m pip install --upgrade pip briefcase
+          briefcase create linux flatpak -a ginkgenie --no-input
+          briefcase build linux flatpak -a ginkgenie --no-input
+          briefcase package linux flatpak -a ginkgenie --no-input
+          ls -l dist
+          cp "$(ls dist/*.flatpak | head -1)" "Gink-Genie-linux-${{ matrix.arch }}.flatpak"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Gink-Genie-linux-flatpak-${{ matrix.arch }}
+          path: Gink-Genie-linux-${{ matrix.arch }}.flatpak
           retention-days: 14
 
   android:
@@ -103,6 +148,11 @@ jobs:
     name: Gink Genie Android (${{ matrix.edition }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:                                  # Gink's release key, when it's on GitHub (see android.yml)
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      GINK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      GINK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      GINK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -111,14 +161,25 @@ jobs:
       - name: Build the APK
         env:
           ABIS: ${{ matrix.abis }}
+          APK_NAME: ${{ matrix.apk }}
         run: |
           python -m pip install --upgrade pip briefcase
           ARGS=(); [ -n "$ABIS" ] && ARGS=(-C "$ABIS")
-          briefcase create android -a ginkgenie --no-input "${ARGS[@]}"
-          briefcase build android -a ginkgenie --no-input "${ARGS[@]}"
-          APK=$(find build/ginkgenie/android -name "*.apk" | head -1)
-          echo "Built: $APK"; cp "$APK" "${{ matrix.apk }}"
-          unzip -l "${{ matrix.apk }}" | grep -oE "lib/[^/]+/" | sort -u
+          if [ -n "$KEYSTORE_B64" ]; then                         # release build, signed with Gink's key
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/gink-release.jks"
+            export GINK_KEYSTORE="$RUNNER_TEMP/gink-release.jks"
+            ARGS+=(-C "$(python tools/android_signing.py ginkgenie)")
+            briefcase create android -a ginkgenie --no-input "${ARGS[@]}"
+            briefcase package android -a ginkgenie -p apk --no-input "${ARGS[@]}"
+            APK=$(ls dist/*.apk | head -1)
+          else
+            echo "::notice::No Android release key on GitHub yet: a debug APK, as before."
+            briefcase create android -a ginkgenie --no-input "${ARGS[@]}"
+            briefcase build android -a ginkgenie --no-input "${ARGS[@]}"
+            APK=$(find build/ginkgenie/android -name "*.apk" | head -1)
+          fi
+          echo "Built: $APK"; cp "$APK" "$APK_NAME"
+          unzip -l "$APK_NAME" | grep -oE "lib/[^/]+/" | sort -u
       - uses: actions/upload-artifact@v7
         with:
           name: Gink-Genie-Android-${{ matrix.edition }}

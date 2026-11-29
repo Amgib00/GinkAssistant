@@ -121,7 +121,7 @@ from ..services.video_search import video_id_from_url, video_markdown, watch_url
 from .pro_screen import build_pro_screen
 from .settings_controller import SettingsController
 from .viewer import Viewer
-from ..services.news import fetch_world_news
+from ..services.news import asks_for_news, fetch_world_news
 from ..services.song_recognition import identify_ambient_song
 from .home_actions import HomeActions
 from .login_screen import clear_saved_session
@@ -257,6 +257,7 @@ def build_main_screen(app: toga.App, email: str):
 
     async def load_session(session_id: str):
         await web_chat.clear()
+        push_chat_project(session_id)                      # its Workspace project, beside the wordmark (0.1.169)
         history = brain.history.get_history(session_id)
         if history:                                         # all at once, then a smooth glide to the end
             await web_chat.load_chat(history, _new_message_id)
@@ -315,10 +316,41 @@ def build_main_screen(app: toga.App, email: str):
         """The Settings window lives inside the chat page (ui/settings_page.py)."""
         asyncio.create_task(web_chat.open_settings(panel if isinstance(panel, str) else "general"))
 
-    async def handle_news_and_tv() -> str:
-        """World News and Live TV, together: open the live broadcast and
-        speak a headline summary over it, rather than two separate
-        buttons doing two separate things."""
+    news_reading = {"on": False}
+
+    async def handle_news_and_tv(message: str = "news") -> str:
+        """Live News that shows what it says (0.1.166): Gink reads today's stories one by one, and the player beside
+        the chat (full screen on a phone) shows THAT story's video as it's read -- the article's own, or the same
+        story on YouTube; else its picture -- never a random channel. Without Gink's server: the headlines over a
+        live broadcast, as before."""
+        token = getattr(app, "session_token", None)
+        try:
+            got = await ApiClient(app.state.base_url).news_stories(token) if token else None
+        except Exception:
+            got = None
+        stories = (got or {}).get("stories") or []
+        if stories and got.get("player"):
+            sid = current_session["id"]
+            view = _ChatView(sid)
+            await view.add_user_message(message)
+            brain.history.save_message(sid, "user", message)
+            md = str(got.get("markdown") or "")
+            await view.add_complete_assistant_message(_new_message_id(), md)
+            brain.history.save_message(sid, "assistant", md)
+            refresh_sidebar()
+            viewer.show(app.state.base_url.rstrip("/") + got["player"], "Gink News")
+            await asyncio.sleep(1.5)                          # the player page loads
+            news_reading["on"] = True
+            try:
+                for i, story in enumerate(stories):
+                    if not news_reading["on"] or not viewer.is_open:
+                        break                                 # closed, or stopped
+                    await viewer.run_js(f"window.newsShow && newsShow({i})")
+                    await voice_bridge.speak(str(story.get("spoken") or story.get("title") or ""),
+                                             voice_key=selected_voice["value"])
+            finally:
+                news_reading["on"] = False
+            return md
         try:
             summary, _headlines = await fetch_world_news()
         except Exception as exc:
@@ -410,8 +442,8 @@ def build_main_screen(app: toga.App, email: str):
             open_live_tv(m.group(1))
             return None
 
-        if any(trigger in lowered for trigger in NEWS_TRIGGERS):
-            await handle_news_and_tv()
+        if asks_for_news(lowered):                       # the whole message asks for today's news (0.1.166)
+            await handle_news_and_tv(message)
             return None
 
         if any(trigger in lowered for trigger in SONG_FOLLOWUP_TRIGGERS) and last_song["value"]:
@@ -522,6 +554,23 @@ def build_main_screen(app: toga.App, email: str):
             text = text.rstrip() + "\n\n" + video_markdown(fresh[:3])
         return text
 
+    class _ChatView:
+        """The chat page for ONE chat's answer (0.1.166): when the person moves to another chat while it's being
+        written, the answer goes on and is saved in its own chat, but nothing of it lands on the screen they're
+        looking at now (it shows when they come back)."""
+
+        def __init__(self, sid):
+            self.sid = sid
+
+        def __getattr__(self, name):
+            fn = getattr(web_chat, name)
+
+            async def call(*a, **k):
+                if current_session.get("id") == self.sid:
+                    return await fn(*a, **k)
+                return None
+            return call
+
     async def answer(message: str, route: str, spoken: bool = False, attachments=None, speech=None) -> str:
         """Shows the user's message and the reply in the feed, saving each
         turn exactly once. The user's message is saved the MOMENT it's sent
@@ -529,29 +578,32 @@ def build_main_screen(app: toga.App, email: str):
         and the chat appears in the sidebar straight away. brain.ask() is told
         not to save it again (save_user=False)."""
         attachments = attachments or []
+        started = time.time()
+        sid = current_session["id"]                  # the chat this answer belongs to, whichever is open by its end
+        view = _ChatView(sid)                        # (0.1.166: answers landed in the chat open at the end)
         saved_message = att_svc.history_text(message, attachments)
         if attachments:
-            await web_chat.add_user_message_with(message, [a.chip() for a in attachments])
+            await view.add_user_message_with(message, [a.chip() for a in attachments])
         else:
-            await web_chat.add_user_message(message)
-        brain.history.save_message(current_session["id"], "user", saved_message)
+            await view.add_user_message(message)
+        brain.history.save_message(sid, "user", saved_message)
         refresh_sidebar()
 
         # One reply row per answer, with a centred spinner whose label says what
         # Gink is really doing (chat_extras.py). Simple text replies skip it.
         msg_id = _new_message_id()
         if route == "__BRIEFING__":
-            await web_chat.start_assistant_message(msg_id, "Preparing your briefing\u2026")
+            await view.start_assistant_message(msg_id, "Preparing your briefing\u2026")
             md, spoken_text = await make_briefing()
-            await web_chat.finalize_message(msg_id, md)
-            brain.history.save_message(current_session["id"], "assistant", md)
+            await view.finalize_message(msg_id, md)
+            brain.history.save_message(sid, "assistant", md)
             return spoken_text
 
         async def step(label: str):
-            await web_chat.set_spin_label(msg_id, label)
+            await view.set_spin_label(msg_id, label)
 
         async def media(label: str, items: list):
-            await web_chat.set_step_media(msg_id, label, items)
+            await view.set_step_media(msg_id, label, items)
 
         async def with_tools():
             """Gink's agent does it, in this reply row (None: it couldn't do anything useful). Documents can feed an
@@ -559,16 +611,16 @@ def build_main_screen(app: toga.App, email: str):
             try:
                 return await run_agent(att_svc.build_prompt_text(message, attachments), on_step=step, on_media=media)
             except asyncio.CancelledError:
-                await web_chat.finalize_message(msg_id, "*Stopped.*")
-                brain.history.save_message(current_session["id"], "assistant", "*Stopped.*")
+                await view.finalize_message(msg_id, "*Stopped.*")
+                brain.history.save_message(sid, "assistant", "*Stopped.*")
                 raise
 
         if route == "__ASK_AGENT__":
-            await web_chat.start_assistant_message(msg_id, "Thinking\u2026")
+            await view.start_assistant_message(msg_id, "Thinking\u2026")
             agent_reply = await with_tools()
             if agent_reply is not None:
-                await web_chat.finalize_message(msg_id, agent_reply)
-                brain.history.save_message(current_session["id"], "assistant", agent_reply)
+                await view.finalize_message(msg_id, agent_reply)
+                brain.history.save_message(sid, "assistant", agent_reply)
                 refresh_home()
                 return agent_reply
             route = "__ASK_BRAIN__"                 # same row carries on below
@@ -577,8 +629,8 @@ def build_main_screen(app: toga.App, email: str):
             started = False
 
         if route != "__ASK_BRAIN__":
-            await web_chat.add_complete_assistant_message(msg_id, route)
-            brain.history.save_message(current_session["id"], "assistant", route)
+            await view.add_complete_assistant_message(msg_id, route)
+            brain.history.save_message(sid, "assistant", route)
             return route
 
         images = any(a.kind in ("image", "video") for a in attachments)
@@ -587,9 +639,9 @@ def build_main_screen(app: toga.App, email: str):
                  "Reading your file\u2026" if attachments else
                  link_kinds.busy_label(message) or "Thinking\u2026")     # a link: the server opens it (0.1.164)
         if started:
-            await web_chat.set_spin_label(msg_id, label)
+            await view.set_spin_label(msg_id, label)
         else:
-            await web_chat.start_assistant_message(msg_id, label)
+            await view.start_assistant_message(msg_id, label)
 
         # Live-rendered streaming: re-render the reply-so-far as formatted
         # text at most ~8 times a second (so **bold** never shows as
@@ -600,7 +652,7 @@ def build_main_screen(app: toga.App, email: str):
         async def flush():
             stream["pending"] = False
             stream["last"] = loop.time()
-            await web_chat.render_stream(msg_id, stream["text"])
+            await view.render_stream(msg_id, stream["text"])
 
         async def on_token(token: str):
             stream["text"] += token
@@ -623,23 +675,25 @@ def build_main_screen(app: toga.App, email: str):
         try:
             reply = await brain.ask(message, on_token=on_token, system_prompt=SPOKEN_REPLY_PROMPT if spoken else None,
                                     attachments=attachments, save_user=False,
-                                    on_status=lambda text: asyncio.ensure_future(web_chat.set_spin_label(msg_id, text)))
+                                    on_status=lambda text: asyncio.ensure_future(view.set_spin_label(msg_id, text)),
+                                    on_links=lambda links: asyncio.ensure_future(   # what the server opened (0.1.165)
+                                        view.show_links(msg_id, links, str(getattr(app.state, "base_url", "") or ""))))
         except asyncio.CancelledError:
             # Stop ring: keep what was already written, mark it, and save the turn
             stream["pending"] = False
             partial = stream["text"].rstrip()
             shown = (partial + "\n\n" if partial else "") + "*Stopped.*"
-            await web_chat.finalize_message(msg_id, shown)
-            brain.history.save_message(current_session["id"], "assistant", shown)
+            await view.finalize_message(msg_id, shown)
+            brain.history.save_message(sid, "assistant", shown)
             raise
         except UseTools:
             # the AI chose to act: the agent does it with its real tools, in the same reply
             stream["pending"] = False
-            await web_chat.set_spin_label(msg_id, "Working on it\u2026")
+            await view.set_spin_label(msg_id, "Working on it\u2026")
             agent_reply = await with_tools()
             reply = agent_reply if agent_reply is not None else tool_slips.NO_ANSWER
-            await web_chat.finalize_message(msg_id, reply)
-            brain.history.save_message(current_session["id"], "assistant", reply)
+            await view.finalize_message(msg_id, reply)
+            brain.history.save_message(sid, "assistant", reply)
             refresh_home()
             return reply
         except Exception as exc:
@@ -648,13 +702,26 @@ def build_main_screen(app: toga.App, email: str):
             stream["pending"] = False
             print(f"[Gink] answer failed: {type(exc).__name__}: {exc}", flush=True)
             partial = stream["text"].rstrip()
-            await web_chat.finalize_message(msg_id, (partial + "\n\n" if partial else "") + friendly_problem(exc))
+            await view.finalize_message(msg_id, (partial + "\n\n" if partial else "") + friendly_problem(exc))
             return ""
         finally:
             brain.actions_ok = False
         stream["pending"] = False
-        await web_chat.finalize_message(msg_id, reply)
+        await view.finalize_message(msg_id, reply)
+        answer_ready(sid, reply, started)
         return reply
+
+    def answer_ready(sid: str, reply: str, started: float):
+        """Settings > General > Notifications > "When an answer is ready" (0.1.167): a longer answer that finished while
+        Gink wasn't in front, on the device (system_notify shows it only when Gink isn't in front)."""
+        try:
+            if not reply or time.time() - started < 6 or not prefs.load(app).get("notify_answers", True):
+                return
+            from ..services.md_fences import one_line
+            title = (brain.history.get_meta().get(sid, {}).get("title") or "").strip() or "Gink answered"
+            device_notification(title, one_line(reply, 140), "answer-" + sid)
+        except Exception:
+            pass
 
     _sending = {"value": False}
 
@@ -745,6 +812,21 @@ def build_main_screen(app: toga.App, email: str):
         except Exception:
             pass                                             # memory must never break a chat
 
+    async def update_chat_memory(session_id: str):
+        """This chat's own memory (Chat memory in the chat's menu), brought up to date every few messages -- never in
+        a temporary chat or a healthcare workspace (like Gink's other memory), never when memory is off in Settings or
+        for this chat."""
+        try:
+            if not session_id or brain.history.is_temporary(session_id) or not prefs.load(app).get("use_memory", True):
+                return
+            if await in_healthcare_workspace():
+                return
+            title = brain.history.get_meta().get(session_id, {}).get("title", "")
+            if await brain.update_chat_memory(session_id, title) and current_session.get("id") == session_id:
+                await web_chat.set_chat_memory(session_id, brain.history.get_chat_memory(session_id))
+        except Exception:
+            pass                                             # a chat's memory must never break the chat
+
     async def send_query(text: str):
         # One message at a time. (The old "every message twice" report came from the
         # Toga text box + button era, long replaced by the HTML composer; page events are
@@ -788,11 +870,14 @@ def build_main_screen(app: toga.App, email: str):
                 recalled = app.memory.recall(message)
                 if recalled:
                     await web_chat.show_recalled(recalled)
+            asked_in = current_session["id"]                # the chat it was asked in (they may open another meanwhile)
             reply = await answer(message, route, attachments=attachments)
-            asyncio.create_task(maybe_auto_title(current_session["id"], message, reply))
+            asyncio.create_task(maybe_auto_title(asked_in, message, reply))
+            if reply:
+                asyncio.create_task(update_chat_memory(asked_in))   # this chat's own memory, every few messages
             if route == "__ASK_BRAIN__" and reply:
                 await auto_remember(message)                # a lasting fact they mentioned: remembered by itself
-                asyncio.create_task(auto_generate_memories(current_session["id"]))   # and, every few messages, the AI's picks
+                asyncio.create_task(auto_generate_memories(asked_in))   # and, every few messages, the AI's picks
         except Exception as exc:
             print(f"[Gink] message failed: {type(exc).__name__}: {exc}", flush=True)
             reply = ""                                     # a sentence on screen, nothing read aloud or remembered
@@ -962,8 +1047,11 @@ def build_main_screen(app: toga.App, email: str):
                 q["queue"].feed(chunk)
 
             try:
+                asked_in = current_session["id"]
                 reply = await answer(text, route, spoken=True, speech=speech)
-                asyncio.create_task(maybe_auto_title(current_session["id"], text, reply))
+                asyncio.create_task(maybe_auto_title(asked_in, text, reply))
+                if reply:
+                    asyncio.create_task(update_chat_memory(asked_in))
             except Exception as exc:
                 print(f"[Gink] voice answer failed: {type(exc).__name__}: {exc}", flush=True)
                 reply = friendly_problem(exc)               # said and shown, not saved
@@ -1037,8 +1125,11 @@ def build_main_screen(app: toga.App, email: str):
         """Gink's notifications on the device too (0.1.162): Notification Center on a Mac or iPhone, Windows and Linux
         notifications, Android's -- when Gink isn't in front (services/system_notify.py). Settings > General >
         Notifications > "Show in Notification Center" turns it off."""
-        if not prefs.load(app).get("notify_system", True):
+        p = prefs.load(app)
+        if not p.get("notify_system", True):
             return
+        if prefs.quiet_now(p) and not str(nid).startswith(("due", "reminder", "alarm", "timer")):
+            return                                          # quiet hours (0.1.167): reminders and alarms still come
         system_notify.post(title, body, nid, page_visible=page_seen["visible"])
 
     web_chat.on_system_notify = device_notification
@@ -1571,9 +1662,31 @@ def build_main_screen(app: toga.App, email: str):
                     pass                         # feedback must never get in the way
         elif kind in ("task_create", "task_action", "task_open", "tasks_load"):   # scheduled tasks (0.1.161)
             await task_event(kind, value)
+        elif kind in ("projects_open", "chat_project") or str(kind or "").startswith("project_"):   # Workspace (0.1.169)
+            await project_event(kind, value)
         elif kind == "rename_session" and isinstance(value, dict) and value.get("id"):
             brain.history.set_title(value["id"], value.get("title", ""))
             refresh_sidebar()
+        elif kind == "map_problem" and value:               # a vector map fell back to the picture one: why (0.1.166)
+            print(f"[Gink] map: {str(value)[:200]}", flush=True)
+            try:
+                from ..services import error_reports
+                error_reports.report(RuntimeError(f"vector map unavailable ({str(value)[:160]})"))
+            except Exception:
+                pass
+        elif kind == "chat_memory_open" and value:           # Chat memory, in the chat's menu (0.1.166)
+            await web_chat.show_chat_memory(str(value), brain.history.get_chat_memory(str(value)))
+        elif kind == "chat_memory_forget" and isinstance(value, dict) and value.get("id"):
+            from ..services import chat_memory
+            idx = value.get("index")
+            brain.history.set_chat_memory(value["id"], chat_memory.forget(
+                brain.history.get_chat_memory(value["id"]), None if idx is None else int(idx)))
+        elif kind == "chat_memory_off" and isinstance(value, dict) and value.get("id"):
+            from ..services import chat_memory
+            mem = brain.history.get_chat_memory(value["id"])
+            mem = chat_memory.forget(mem) if value.get("off") else mem     # off: what it kept goes too
+            mem["off"] = bool(value.get("off"))
+            brain.history.set_chat_memory(value["id"], mem)
         elif kind == "pin_session" and isinstance(value, dict) and value.get("id"):
             brain.history.set_pinned(value["id"], bool(value.get("pinned")))
             refresh_sidebar()
@@ -1780,8 +1893,155 @@ def build_main_screen(app: toga.App, email: str):
         import base64 as _b64
         await web_chat.video_from_data(f"data:{mime};base64," + _b64.b64encode(raw).decode("ascii"), name)
 
+    # -- the Workspace's projects (0.1.169): the page draws them (ui/projects_page.py), app.projects keeps them and
+    # syncs them; a chat belongs to one through brain.history.set_project, and its AI reads the project
+    # (services/groq_worker.py: projects.context_messages)
+    def _project_view(p: dict) -> dict:
+        from ..services import projects as _pj
+        chats = [c for c in brain.history.chats_in_project(p["id"]) if not c.get("archived")]
+        return dict(_pj.summary(p), id=p["id"], updated=p.get("updated"),
+                    chats=[{"id": c["id"], "title": c["title"], "when": c["when"]} for c in chats])
+
+    def push_projects():
+        store = getattr(app, "projects", None)
+        try:
+            items = [_project_view(p) for p in store.list()] if store is not None else []
+        except Exception as exc:
+            print(f"[Gink] projects: {type(exc).__name__}", flush=True)
+            items = []
+        asyncio.create_task(web_chat.set_projects(items))
+
+    def push_chat_project(session_id):
+        store = getattr(app, "projects", None)
+        pid = brain.history.get_project(session_id) if session_id and store is not None else ""
+        p = store.get(pid) if pid else None
+        asyncio.create_task(web_chat.set_chat_project({"id": p["id"], "name": p["name"], "kind": p["kind"]} if p else None))
+
+    async def project_toast(text: str, kind: str = "ok"):
+        try:
+            await web_chat.settings_toast(text, kind)
+        except Exception:
+            set_voice_status(text)
+
+    async def project_add(pid: str, loader, name: str = ""):
+        """A file for the project: read like an attachment (PDF, Word, Excel...), off the UI thread, then kept."""
+        try:
+            att = await asyncio.get_event_loop().run_in_executor(None, loader)
+        except att_svc.AttachmentError as exc:
+            return await project_toast(str(exc), "err")
+        except Exception as exc:
+            return await project_toast(f"Couldn't read {name or 'that file'} ({exc.__class__.__name__}).", "err")
+        if getattr(att, "kind", "") != "text" or not (att.text or "").strip():
+            return await project_toast(f"{att.name}: a project keeps documents and text. Photos and videos go in a chat.", "err")
+        try:
+            app.projects.add_file(pid, att.name, att.text)
+        except ValueError as exc:
+            return await project_toast(str(exc), "err")
+        push_projects()
+        await project_toast(f"Added {att.name} to the project.")
+
+    async def project_pick_files(pid: str):
+        exts = sorted(e.lstrip(".") for e in att_svc.TEXT_EXT | att_svc.DOC_EXT)
+        try:
+            paths = await app.main_window.dialog(toga.OpenFileDialog("Add files to the project", file_types=exts,
+                                                                     multiple_select=True))
+        except AttributeError:
+            try:
+                paths = await app.main_window.open_file_dialog("Add files to the project", file_types=exts, multiple_select=True)
+            except Exception:
+                paths = None
+        except NotImplementedError:              # phones: the page's own picker, or "Add text"
+            await web_chat._js("window.projectsPickFiles && projectsPickFiles()")
+            return
+        except Exception as exc:
+            return await project_toast(f"Couldn't open the file picker ({exc.__class__.__name__}).", "err")
+        for path in ([paths] if paths and not isinstance(paths, (list, tuple)) else (paths or [])):
+            await project_add(pid, lambda p=path: att_svc.load_path(p), os.path.basename(str(path)))
+
+    def start_project_chat(pid: str, text: str = ""):
+        """A new chat in the project: it belongs to it from its first message (and its AI reads the project)."""
+        if not app.projects.get(pid):
+            return
+        on_select_session(None)
+        sid = current_session["id"]
+        brain.history.set_project(sid, pid)
+        push_chat_project(sid)
+        if not text.strip():
+            return
+        loading = current_session.get("loading")
+
+        async def ask():                                   # once the new chat is on screen, then the question
+            if loading is not None:
+                try:
+                    await loading
+                except Exception:
+                    pass
+            if current_session["id"] == sid:
+                await send_query(text)
+        asyncio.create_task(ask())
+
+    async def project_event(kind: str, value):
+        store = getattr(app, "projects", None)
+        if store is None:
+            return
+        v = value if isinstance(value, dict) else {}
+        pid = str(v.get("id") or "")
+        if kind == "projects_open":
+            return push_projects()
+        if kind == "project_create":
+            try:
+                made = store.create(str(v.get("name") or ""), str(v.get("kind") or "general"),
+                                    None if v.get("instructions") is None else str(v.get("instructions")))
+            except ValueError as exc:
+                return await project_toast(str(exc), "err")
+            push_projects()
+            return await web_chat.project_created(made["id"])
+        if kind == "chat_project" and pid:
+            brain.history.set_project(pid, str(v.get("project") or ""))
+            refresh_sidebar()
+            push_projects()
+            if pid == current_session["id"]:
+                push_chat_project(pid)
+            return
+        if not pid or not store.get(pid):
+            return await project_toast("That project isn't here any more.", "err")
+        if kind == "project_update":
+            try:
+                store.update(pid, name=v.get("name"), kind=v.get("kind"), instructions=v.get("instructions"),
+                             pinned=None if v.get("pinned") is None else bool(v.get("pinned")))
+            except ValueError as exc:
+                await project_toast(str(exc), "err")
+            push_projects()
+            push_chat_project(current_session["id"])
+        elif kind == "project_delete":
+            kept = brain.history.clear_project(pid)            # its chats stay, back in Recents
+            store.delete(pid)
+            push_projects()
+            refresh_sidebar()
+            push_chat_project(current_session["id"])
+            await project_toast("Project deleted." + (f" Its {kept} chat{'s' if kept != 1 else ''} stayed, in Recents." if kept else ""))
+        elif kind == "project_files_add":
+            await project_pick_files(pid)
+        elif kind == "project_file_data" and v.get("data"):
+            name = str(v.get("name") or "file")
+            await project_add(pid, lambda: att_svc.load_data_url(str(v["data"]), name), name)
+        elif kind == "project_text_add":
+            try:
+                store.add_file(pid, str(v.get("name") or "Notes.md"), str(v.get("text") or ""))
+            except ValueError as exc:
+                return await project_toast(str(exc), "err")
+            push_projects()
+        elif kind == "project_file_remove":
+            store.remove_file(pid, str(v.get("name") or ""))
+            push_projects()
+        elif kind == "project_file_view":
+            name = str(v.get("name") or "")
+            await web_chat.show_project_file(pid, name, store.file_text(pid, name) or "")
+        elif kind == "project_chat":
+            start_project_chat(pid, str(v.get("text") or ""))
+
     async def pick_files():
-        exts = sorted(e.lstrip(".") for e in att_svc.IMAGE_EXT | att_svc.TEXT_EXT | att_svc.VIDEO_EXT | {".pdf", ".docx"})
+        exts = sorted(e.lstrip(".") for e in att_svc.IMAGE_EXT | att_svc.TEXT_EXT | att_svc.VIDEO_EXT | att_svc.DOC_EXT)
         paths = None
         try:
             paths = await app.main_window.dialog(toga.OpenFileDialog(
@@ -1814,12 +2074,13 @@ def build_main_screen(app: toga.App, email: str):
         p = prefs.load(app)
         prefs.save(app, briefing_last_date=datetime.date.today().isoformat())
         on_select_session(None)
+        sid, view = current_session["id"], _ChatView(current_session["id"])   # its own chat, even if they move on
         await asyncio.sleep(0.6)
         md, spoken_text = await make_briefing()
-        await web_chat.add_user_message("\u2600\ufe0f Morning briefing")
-        brain.history.save_message(current_session["id"], "user", "\u2600\ufe0f Morning briefing")
-        await web_chat.add_complete_assistant_message(_new_message_id(), md)
-        brain.history.save_message(current_session["id"], "assistant", md)
+        await view.add_user_message("\u2600\ufe0f Morning briefing")
+        brain.history.save_message(sid, "user", "\u2600\ufe0f Morning briefing")
+        await view.add_complete_assistant_message(_new_message_id(), md)
+        brain.history.save_message(sid, "assistant", md)
         refresh_sidebar()
         if p.get("briefing_speak", True):
             await voice_bridge.speak(spoken_text, voice_key=selected_voice["value"])
@@ -1847,12 +2108,17 @@ def build_main_screen(app: toga.App, email: str):
     def on_remote_change(counts: dict):
         refresh_sidebar()
         refresh_home()
+        if counts.get("projects") or counts.get("chats"):
+            push_projects()
+            push_chat_project(current_session["id"])
         if counts.get("chats") and not _sending["value"]:
             asyncio.create_task(load_session(current_session["id"]))
         for news in brain.history.pop_task_news():          # a scheduled task's new result (0.1.161)
             asyncio.create_task(task_news(news))
 
     async def task_news(news: dict):
+        if not prefs.load(app).get("notify_tasks", True):   # Settings > Notifications > Scheduled task results (0.1.167)
+            return                                          # (the result is in the task's chat either way)
         body = re.sub(r"^\*\*\u23f0[^\n]*\n+", "", news.get("text") or "")      # without its "Morning news . time" line
         preview = " ".join(re.sub(r"[*#>`_]+", " ", body).split())
         preview = preview[:140] + ("\u2026" if len(preview) > 140 else "")
@@ -1872,6 +2138,10 @@ def build_main_screen(app: toga.App, email: str):
     app._sync_service = sync_service
     brain.history.on_change = sync_service.changed
     app.memory.on_change = sync_service.changed
+    if getattr(app, "projects", None) is not None:             # the Workspace's projects (0.1.169), on every device
+        sync_service.projects = app.projects
+        app.projects.on_change = sync_service.changed
+        brain.projects = app.projects                          # a project's chat reads it (groq_worker)
     brain.memory_provider = app.memory.as_prompt
 
     # -- Gink Cloud: AI goes through YOUR server (no key in the app) --------
@@ -2078,6 +2348,40 @@ def build_main_screen(app: toga.App, email: str):
     settings.on_people_change = people_change
     settings.on_people_delete = people_delete_all
 
+    # Settings > Privacy > "Delete chats automatically" (0.1.167): now, at start, and every few hours
+    def auto_delete_now() -> int:
+        days = str(prefs.load(app).get("auto_delete") or "never")
+        if not days.isdigit():
+            return 0
+        n = brain.history.delete_older_than(int(days), keep={current_session["id"]})    # never the chat on screen
+        if n:
+            refresh_sidebar()
+        return n
+    settings.on_auto_delete = auto_delete_now
+
+    async def auto_delete_loop():
+        await asyncio.sleep(20)
+        while getattr(app, "_main_screen_token", None) is screen_token:
+            try:
+                auto_delete_now()
+            except Exception:
+                pass
+            await asyncio.sleep(6 * 3600)
+    asyncio.create_task(auto_delete_loop())
+
+    async def sync_again() -> bool:                         # Settings > Sync > "Sync everything again"
+        return await sync_service.sync_again()
+    settings.on_sync_again = sync_again
+
+    async def open_last_chat():                             # Settings > General > "Open Gink with: My last chat"
+        await asyncio.sleep(0.8)
+        if prefs.load(app).get("open_with") != "last" or brain.history.count_messages(current_session["id"]):
+            return
+        last = brain.history.latest_session()
+        if last and last != current_session["id"]:
+            on_select_session(last)
+    asyncio.create_task(open_last_chat())
+
     # -- "Hey Gink" wake word (services/wake_word.py + ui/wake_ui.py) ---------
     from ..services import wake_word
     from ..services.platform_utils import is_android as _is_android, is_mobile as _is_mobile
@@ -2273,8 +2577,11 @@ def build_main_screen(app: toga.App, email: str):
                 q["queue"] = voice_bridge.SpeechQueue(selected_voice["value"], on_level)
             q["queue"].feed(chunk)
         try:
+            asked_in = current_session["id"]
             reply = await answer(text, route, spoken=True, speech=speech)
-            asyncio.create_task(maybe_auto_title(current_session["id"], text, reply))
+            asyncio.create_task(maybe_auto_title(asked_in, text, reply))
+            if reply:
+                asyncio.create_task(update_chat_memory(asked_in))
             refresh_sidebar()
             if reply and q["queue"] is None:
                 speech(reply)
@@ -2332,7 +2639,8 @@ def build_main_screen(app: toga.App, email: str):
     running = {"task": None}
 
     def stop_everything():
-        """The green ring: stop the answer being written and the voice reading it."""
+        """The green ring: stop the answer being written and the voice reading it (the news reading too)."""
+        news_reading["on"] = False
         voice_bridge.stop_speaking()
         task = running.get("task")
         if task is not None and not task.done():
@@ -2523,7 +2831,7 @@ def build_main_screen(app: toga.App, email: str):
         asyncio.create_task(web_chat.set_temporary(brain.history.is_temporary(session_id)))
         current_session["id"] = session_id
         brain.session_id = session_id
-        asyncio.create_task(load_session(session_id))
+        current_session["loading"] = asyncio.create_task(load_session(session_id))   # (a project's first message waits)
         refresh_sidebar()
 
     def on_delete_session(session_id):
@@ -2534,10 +2842,10 @@ def build_main_screen(app: toga.App, email: str):
             refresh_sidebar()
 
     def _chat_title(messages) -> str:
+        from ..services.md_fences import one_line
         for msg in messages:
             if msg.get("role") == "user":
-                text = " ".join((msg.get("content") or "").split())
-                return (text[:60] + "\u2026") if len(text) > 60 else (text or "New conversation")
+                return one_line(msg.get("content") or "", 61) or "New conversation"     # never ** or ``` (0.1.166)
         return "New conversation"
 
     async def open_artifact_outside(html: str):
@@ -2673,8 +2981,10 @@ def build_main_screen(app: toga.App, email: str):
                 return int(_cal.timegm(ts.timetuple()) * 1000) if ts and ts.year > 1 else 0
             except Exception:
                 return 0
-        items = [{"id": sid, "title": (meta.get(sid, {}).get("title") or _chat_title(msgs)),
-                  "pinned": meta.get(sid, {}).get("pinned", False), "current": sid == current_session["id"], "when": _when(_ts)}
+        from ..services.md_fences import one_line
+        items = [{"id": sid, "title": one_line(meta.get(sid, {}).get("title") or "", 61) or _chat_title(msgs),
+                  "pinned": meta.get(sid, {}).get("pinned", False), "current": sid == current_session["id"], "when": _when(_ts),
+                  "project": meta.get(sid, {}).get("project", "")}
                  for _ts, sid, msgs in rows
                  if not meta.get(sid, {}).get("archived") or sid == current_session["id"]]   # archived: not in Recents
         asyncio.create_task(web_chat.set_sessions(items))

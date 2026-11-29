@@ -80,15 +80,14 @@ listen_language = ["auto"]                            # Settings -> Voice -> Lan
 
 
 def _speakable(text: str) -> str:
-    """Markdown -> plain sentences (no '**', '#', link addresses or video-card lines read aloud)."""
+    """Markdown -> plain sentences (no '**', '#', '```', code, link addresses or video-card lines read aloud) --
+    services/md_fences.py, the same reading of code blocks as the chat's (0.1.166)."""
     import re as _re
-    lines = [l for l in text.splitlines() if not l.strip().startswith("[\u25b6")]
-    t = "\n".join(lines)
-    t = _re.sub(r"```.*?```", " (code shown on screen) ", t, flags=_re.S)
-    t = _re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", t)          # [text](url) -> text
+    from .md_fences import plain
+    lines = [l for l in (text or "").splitlines() if not l.strip().startswith("[\u25b6")]
+    t = plain("\n".join(lines), code="(code shown on screen)", bullet="")
     t = _re.sub(r"https?://\S+", "", t)
-    t = _re.sub(r"[*_`#>|~]+", "", t)
-    t = _re.sub(r"^\s*[-\u2022]\s+", "", t, flags=_re.M)
+    t = _re.sub(r"[*_`#>|~]{2,}", "", t)
     return "\n".join(l.strip() for l in t.splitlines() if l.strip())
 
 
@@ -190,13 +189,19 @@ class SpeechQueue:
             self.spoke = True
 
     def feed(self, chunk: str):
+        """A code block still arriving waits (never read word by word); a finished one is "code shown on screen"."""
+        from .md_fences import code_said, open_fence_at
         self.buf += chunk or ""
-        sentences, self.buf = split_sentences(self.buf)
+        at = open_fence_at(self.buf)
+        ready, held = (self.buf, "") if at < 0 else (self.buf[:at], self.buf[at:])
+        sentences, rest = split_sentences(code_said(ready))
+        self.buf = rest + held
         for x in sentences:
             self._push(x)
 
     def finish(self):
-        sentences, self.buf = split_sentences(self.buf, final=True)
+        from .md_fences import code_said
+        sentences, self.buf = split_sentences(code_said(self.buf), final=True)
         for x in sentences:
             self._push(x)
         self._texts.put_nowait(None)

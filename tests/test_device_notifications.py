@@ -117,7 +117,7 @@ def test_the_main_screen_settings_and_web_app_are_wired():
     assert "key: 'notify_system'" in page and "action: 'test_notify'" in page and "'Browser notifications'" in page
     assert "ginkNotify({id: 'settings', system: false" in page
     chat = read("src", "ginkassistant", "ui", "web_chat_view.py")
-    assert "if (o.system !== false && typeof window.ginkSystemNotify === 'function')" in chat
+    assert "if (o.system !== false && !hush && typeof window.ginkSystemNotify === 'function')" in chat   # quiet hours (0.1.167)
     bridge = read("webapp", "bridge.js")
     assert "window.ginkSystemNotify = function (o)" in bridge and "W.prefs.notify_system === false" in bridge
     assert bridge.count("new Notification(") == 1                                             # one place for them all

@@ -49,6 +49,38 @@ DEFAULTS = {
     "app_lock": False,
     "app_lock_after": "1",        # minutes away before it locks again: 1 | 5 | 15 | 60 | launch (only when Gink opens)
     "people_on": False,           # off until the person turns it on (faces are personal)
+    # 0.1.167: the rest of Settings
+    "text_size": "default",       # this device: small | default | large | larger
+    "chat_width": "default",      # this device: default | wide
+    "spellcheck": True,           # this device: underline misspellings in the message box
+    "notify_sound": False,        # this device: a soft chime with notifications
+    "open_with": "new",           # Gink opens with: new (a new chat) | last (the last chat)
+    "follow_answer": True,        # keep the newest words in view while Gink writes
+    "code_wrap": False,           # wrap long lines of code
+    "notify_answers": True,       # tell me when a longer answer is ready and Gink isn't in front
+    "notify_tasks": True,         # tell me when a scheduled task has a new result
+    "quiet_on": False,            # quiet hours: no sounds or banners between quiet_from and quiet_to
+    "quiet_from": "22:00",
+    "quiet_to": "07:00",
+    "voice_sounds": True,         # a tone when Gink listens, and when it heard you
+    "voice_captions": True,       # the words on screen in a voice conversation
+    "auto_delete": "never",       # delete chats untouched for: never | 30 | 90 | 365 (days); pinned ones stay
+    "read_links": True,           # open the links in my messages
+    "watch_videos": True,         # watch videos from links
+    "maps": True,                 # maps in answers about places
+    "artifacts": True,            # artifacts beside the chat
+    "run_code": True,             # Run for Python and JavaScript
+    "chat_memory": True,          # keep a memory for each chat
+    "about_me": "",               # Settings > Personalization > About you
+    "units": "auto",              # auto | metric | imperial
+    "temp_unit": "auto",          # auto | c | f
+    "time_format": "auto",        # auto | 24 | 12
+    "home_place": "",             # Settings > Location > Saved places
+    "work_place": "",
+    "briefing_days": "every",     # every | weekdays | weekends
+    "briefing_weather": True,
+    "briefing_plans": True,
+    "briefing_news": True,
 }
 
 
@@ -73,6 +105,11 @@ SYNCED = frozenset({
     "notify_reminders", "agent_confirm", "send_key", "briefing_enabled", "briefing_time", "briefing_city",
     "briefing_speak", "wake_followup", "voice", "model", "genie_mode", "instructions", "effort",
     "memory_sensitive", "location_metadata",
+    # 0.1.167
+    "open_with", "follow_answer", "code_wrap", "notify_answers", "notify_tasks", "quiet_on", "quiet_from", "quiet_to",
+    "voice_sounds", "voice_captions", "auto_delete", "read_links", "watch_videos", "maps", "artifacts", "run_code",
+    "chat_memory", "about_me", "units", "temp_unit", "time_format", "home_place", "work_place", "briefing_days",
+    "briefing_weather", "briefing_plans", "briefing_news", "briefing_projects",
 })
 on_change = []                     # callbacks(changed_synced_settings) -- the app uploads them
 
@@ -96,6 +133,27 @@ def save(app, _from_sync: bool = False, **changes) -> dict:
             except Exception:
                 pass
     return data
+
+
+def quiet_now(p: dict, now=None) -> bool:
+    """Settings > General > Notifications > Quiet hours (0.1.167): from-to on this device's clock, across midnight too
+    (22:00 to 07:00). The same rule as the page's ginkQuiet()."""
+    import datetime as _dt
+    if not p.get("quiet_on"):
+        return False
+
+    def minutes(t):
+        try:
+            h, m = str(t).split(":")[:2]
+            return int(h) * 60 + int(m)
+        except (TypeError, ValueError):
+            return -1
+    a, b = minutes(p.get("quiet_from", "22:00")), minutes(p.get("quiet_to", "07:00"))
+    if a < 0 or b < 0 or a == b:
+        return False
+    now = now or _dt.datetime.now()
+    n = now.hour * 60 + now.minute
+    return a <= n < b if a < b else (n >= a or n < b)
 
 
 def city(app) -> str:

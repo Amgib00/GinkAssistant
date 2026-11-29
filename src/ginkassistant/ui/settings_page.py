@@ -46,7 +46,22 @@ ICONS = {
     "monitor": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     "moon": '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    # icon buttons (0.1.167): share (an arrow out of a tray), open (out of the window), link (a chain), eye (view)...
+    "share": '<path d="M12 15.5V3.5"/><path d="M7.5 8L12 3.5 16.5 8"/><path d="M5 12.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6.5"/>',
+    "open": '<path d="M14 4h6v6"/><path d="M20 4l-8.5 8.5"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
+    "link": '<path d="M9.6 14.4l4.8-4.8"/><path d="M11 6.6l1.7-1.7a4.3 4.3 0 0 1 6.1 6.1l-1.7 1.7"/><path d="M13 17.4l-1.7 1.7a4.3 4.3 0 0 1-6.1-6.1l1.7-1.7"/>',
+    "eye": '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    "edit": '<path d="M4 20h4L19.2 8.8a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+    "trash": '<path d="M4.5 7h15"/><path d="M10 11v6M14 11v6"/><path d="M6.5 7l.9 11.6A2 2 0 0 0 9.4 20.5h5.2a2 2 0 0 0 2-1.9L17.5 7"/><path d="M9.5 7V4.5h5V7"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
+    "copy": '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+    "download": '<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 17v1.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V17"/>',
+    "refresh": '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4.5h-4.5"/>',
+    "send": '<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',
 }
+# what each icon button says (its tooltip and what a screen reader reads) when the row doesn't say it
+ICON_WORDS = {"share": "Share", "open": "Open", "link": "Start import", "eye": "View", "edit": "Edit", "trash": "Delete",
+              "plus": "Add", "copy": "Copy", "download": "Download", "refresh": "Check", "send": "Send"}
 
 
 # Settings > Privacy > Privacy choices when the server doesn't list its own (the same as backend_server.POLICY_PAGES)
@@ -57,6 +72,36 @@ POLICY_PAGES = (("privacy", "Privacy policy", "privacy.html"),
                 ("terms_consumer", "Terms of service: Consumer", "terms.html"),
                 ("dpa", "Data Processing Agreement", "dpa.html"),
                 ("usage", "Usage Policy", "usage-policy.html"))
+
+
+# Settings > About > Open-source licenses (0.1.167): what Gink is built with, and each project's license
+LICENSES = (
+    ("Python", "The language Gink is written in", "Python Software Foundation License"),
+    ("BeeWare Toga and Briefcase", "The apps' windows and their installers", "BSD-3-Clause"),
+    ("httpx", "Every network call", "BSD-3-Clause"),
+    ("Groq Python library", "Talking to the AI", "Apache-2.0"),
+    ("FastAPI, Starlette and Uvicorn", "Gink's server", "MIT (FastAPI) and BSD-3-Clause"),
+    ("Pydantic", "Checking what the server receives", "MIT"),
+    ("Python-Markdown", "Formatting answers", "BSD-3-Clause"),
+    ("Pygments", "Colouring code", "BSD-2-Clause"),
+    ("Pillow", "Photos and images", "MIT-CMU"),
+    ("pypdf", "Reading PDFs", "BSD-3-Clause"),
+    ("openpyxl", "Excel files", "MIT"),
+    ("fpdf2", "PDFs Gink makes", "LGPL-3.0"),
+    ("segno", "QR codes", "BSD-3-Clause"),
+    ("defusedxml", "Reading news feeds safely", "Python Software Foundation License"),
+    ("SpeechRecognition", "Turning speech into text", "BSD-3-Clause"),
+    ("Vosk", "Listening for \u201cHey Gink\u201d on the device", "Apache-2.0"),
+    ("pygame", "Playing Gink's voice", "LGPL-2.1"),
+    ("NumPy, SciPy, librosa and Numba", "Recognising songs", "BSD-3-Clause, BSD-3-Clause, ISC, BSD-2-Clause"),
+    ("llama-cpp-python", "The offline AI model", "MIT"),
+    ("psutil", "Checking the device", "BSD-3-Clause"),
+    ("MapLibre GL JS", "The maps", "BSD-3-Clause"),
+    ("Pyodide", "Running Python code in the chat", "MPL-2.0"),
+    ("Noto Sans", "The letters on the maps", "SIL Open Font License 1.1"),
+    ("OpenStreetMap", "Map data", "Open Database License (ODbL)"),
+    ("OpenMapTiles", "How the map data is organised", "CC-BY 4.0"),
+)
 
 
 def icon(name: str, size: int = 18) -> str:
@@ -218,6 +263,62 @@ SETTINGS_CSS = r"""
   .lang-grid span { display: block; font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
   .lang-grid .ck { color: #2F7DE1; margin-left: 6px; flex: none; }
   @media (max-width: 700px) { .lang-grid button { width: 50%; } }
+  /* icon buttons (0.1.167): one round button with its icon; what it does is its tooltip and its accessible name */
+  .s-icon { width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; margin-left: 8px;
+    border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--text-main); cursor: pointer; padding: 0; }
+  .s-icon:hover { background: var(--elevated); }
+  .s-icon:focus-visible, .s-btn:focus-visible { outline: 2px solid #2F7DE1; outline-offset: 2px; }
+  .s-icon.danger { color: var(--danger); }
+  .s-icon.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .s-icon svg { width: 18px; height: 18px; }
+  .s-time { width: auto !important; min-width: 112px; }
+  /* Settings > Usage: the last 30 days, one bar a day */
+  .s-bars { display: flex; align-items: flex-end; gap: 3px; height: 92px; margin: 10px 0 4px; padding-bottom: 2px; border-bottom: 1px solid var(--border); }
+  .s-bars i { flex: 1; min-width: 3px; background: var(--accent); border-radius: 3px 3px 0 0; opacity: .85; }
+  .s-bars i.zero { background: var(--border); height: 2px !important; }
+  .s-bars i.today { opacity: 1; box-shadow: 0 0 0 1px var(--accent); }
+  .s-bars-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); }
+  /* Settings > Scheduled tasks > Edit: the task's own fields, in place */
+  .tsk-edit { width: 100%; padding: 10px 0 4px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tsk-edit textarea { width: 100%; min-height: 64px; }
+  /* Gink's memory (0.1.167): view, add to, edit or delete what Gink remembers */
+  #mem-back, #lic-back { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 56; background: rgba(15,18,16,0.32); display: none;
+    align-items: center; justify-content: center; padding: 18px; }
+  #mem-back.open, #lic-back.open { display: flex; }
+  .mem-box { width: 100%; max-width: 720px; max-height: 84vh; background: var(--bg); border-radius: 18px; box-shadow: 0 24px 70px rgba(0,0,0,0.28);
+    display: flex; flex-direction: column; overflow: hidden; }
+  .mem-head { display: flex; align-items: center; gap: 10px; padding: 20px 22px 4px; flex: none; }
+  .mem-head h2 { margin: 0; font-size: 21px; }
+  .mem-count { color: var(--text-muted); font-size: 13.5px; flex: 1; }
+  .mem-sub { padding: 2px 22px 12px; color: var(--text-muted); font-size: 13.5px; line-height: 1.5; flex: none; }
+  .mem-tools { display: flex; gap: 10px; align-items: center; padding: 0 22px 12px; flex: none; }
+  .mem-tools .lang-search { margin: 0; flex: 1; }
+  .mem-add { padding: 0 22px 12px; flex: none; }
+  .mem-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  .mem-list { overflow-y: auto; padding: 0 22px; flex: 1 1 auto; min-height: 60px; }
+  .mem-item { display: flex; align-items: flex-start; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .mem-item:last-child { border-bottom: none; }
+  .mem-item .mt { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; padding-top: 7px; }
+  .mem-item .mt small { display: block; color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+  .mem-item .s-icon { margin-left: 0; }
+  .mem-item.editing { display: block; }
+  .mem-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 22px 16px; border-top: 1px solid var(--border); flex: none; }
+  .mem-foot span { color: var(--text-muted); font-size: 12.5px; }
+  .lic-list { overflow-y: auto; padding: 0 22px 18px; }
+  .lic-list div { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .lic-list b { font-weight: 600; } .lic-list span { color: var(--text-muted); font-size: 13px; display: block; }
+  @media (max-width: 700px) { #mem-back, #lic-back { padding: 0; } .mem-box { max-height: none; height: 100%; border-radius: 0; } }
+
+  /* ---------- how the chat looks (Settings > General, 0.1.167) ---------- */
+  body.ts-small #feed { font-size: 13.5px; } body.ts-large #feed { font-size: 17px; } body.ts-larger #feed { font-size: 19px; }
+  body.ts-large #cin, body.ts-larger #cin { font-size: 16.5px; }
+  body.wide-chat #feed { max-width: 1060px; }
+  body.wide-chat .assistant-text, body.wide-chat .code-block, body.wide-chat .doc-block, body.wide-chat .md-block { max-width: 1020px; }
+  body.wide-chat #composer, body.wide-chat #cstatus, body.wide-chat .disclaimer { max-width: 1060px; }
+  body.code-wrap .code-block-body pre { white-space: pre-wrap !important; overflow-wrap: anywhere; }
+  body.code-wrap .code-block-body .lns { display: none; }
+  body.no-run .code-block [data-cb="run"] { display: none !important; }
+  body.no-captions #v-you, body.no-captions #v-gink { visibility: hidden; }
   #s-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; background: #1C211D; color: #fff;
     padding: 9px 16px; border-radius: 10px; font-size: 13.5px; opacity: 0; pointer-events: none; transition: opacity 0.2s; max-width: 80vw; }
   #s-toast.show { opacity: 1; }
@@ -271,6 +372,24 @@ SETTINGS_HTML = r"""
     </div>
   </div>
   <div id="s-toast"></div>
+  <div id="mem-back"><div class="mem-box" role="dialog" aria-modal="true" aria-labelledby="mem-title">
+    <div class="mem-head"><h2 id="mem-title">Gink’s memory</h2><span class="mem-count" id="mem-count"></span>
+      <button class="s-close" id="mem-close" style="position:static;margin:0" title="Close" aria-label="Close">__I_close__</button></div>
+    <div class="mem-sub">What Gink remembers about you, on all your devices. It uses these in your chats when they help.</div>
+    <div class="mem-tools"><div class="lang-search">__I_search__<input id="mem-q" placeholder="Search memories" autocomplete="off" aria-label="Search memories"></div>
+      <button class="s-icon primary" id="mem-add-open" title="Add to memory" aria-label="Add to memory">__I_plus__</button></div>
+    <div class="mem-add" id="mem-add" hidden>
+      <textarea class="s-textarea" id="mem-new" maxlength="300" placeholder="e.g. I live in Accra and work as a nurse" aria-label="Something for Gink to remember"></textarea>
+      <div class="mem-acts"><button class="s-btn" id="mem-add-cancel">Cancel</button><button class="s-btn primary" id="mem-add-save">Save to memory</button></div></div>
+    <div class="mem-list" id="mem-list"></div>
+    <div class="mem-foot"><span id="mem-note"></span><button class="s-btn danger-ghost" id="mem-forget-all">Forget everything</button></div>
+  </div></div>
+  <div id="lic-back"><div class="mem-box" role="dialog" aria-modal="true" aria-labelledby="lic-title">
+    <div class="mem-head"><h2 id="lic-title">Open-source licenses</h2><span class="mem-count"></span>
+      <button class="s-close" id="lic-close" style="position:static;margin:0" title="Close" aria-label="Close">__I_close__</button></div>
+    <div class="mem-sub">Gink is built with these open-source projects. Thank you to everyone who makes them.</div>
+    <div class="lic-list" id="lic-list"></div>
+  </div></div>
   <div id="lang-back"><div class="lang-box" role="dialog" aria-label="Choose your language">
     <div class="lang-head"><h2>Choose your language</h2><button class="s-close" id="lang-close" style="position:static;margin:0">__I_close__</button></div>
     <div class="lang-search">__I_search__<input id="lang-q" placeholder="Search languages" autocomplete="off"></div>
@@ -304,9 +423,17 @@ SETTINGS_JS = r"""
         {title: 'Appearance', rows: [
           {type: 'seg', key: 'theme', label: 'Theme', icons: true, options: [['system', SICON.monitor, 'Match system'], ['light', SICON.sun, 'Light'], ['dark', SICON.moon, 'Dark']]},
           {type: 'select', key: 'chat_font', label: 'Chat font', options: [['sans', 'System'], ['serif', 'Serif'], ['mono', 'Monospace']]},
+          {type: 'seg', key: 'text_size', label: 'Text size', desc: 'How big the conversation’s text is on this device.',
+           options: [['small', 'Small'], ['default', 'Default'], ['large', 'Large'], ['larger', 'Larger']]},
+          {type: 'seg', key: 'chat_width', label: 'Chat width', desc: 'Wide gives answers, tables and code more of a big screen.', options: [['default', 'Default'], ['wide', 'Wide']]},
           {type: 'seg', key: 'motion', label: 'Motion', desc: 'Reduce animation in streaming responses and other interface elements.', options: [['system', 'System'], ['reduced', 'Reduced']]}]},
         {title: 'Language', rows: [
           {type: 'lang', label: 'Reply language', desc: 'The language Gink answers in. Answers are best in widely used languages; ones marked experimental may contain mistakes.'}]},
+        {title: 'Chats', rows: [
+          {type: 'select', key: 'open_with', label: 'Open Gink with', desc: 'What you see when Gink opens.', options: [['new', 'A new chat'], ['last', 'My last chat']]},
+          {type: 'toggle', key: 'follow_answer', label: 'Follow answers as they’re written', desc: 'Keep the newest words in view while Gink writes. Scroll up to read from the start; turn this off to stay where you are.'},
+          {type: 'toggle', key: 'code_wrap', label: 'Wrap long lines of code', desc: 'Long lines continue on the next line instead of scrolling sideways.'},
+          {type: 'toggle', key: 'spellcheck', label: 'Check spelling as I type', desc: 'Underline misspelled words in the message box.'}]},
         {title: 'Notifications', rows: [
           info.web
             ? {type: 'toggle', key: 'notify_system', label: 'Browser notifications',
@@ -315,9 +442,14 @@ SETTINGS_JS = r"""
                desc: 'Gink\u2019s notifications \u2014 scheduled task results, reminders, updates, notices \u2014 also go to ' +
                      (info.notify_where || 'your device\u2019s notifications') + ', with a banner when Gink isn\u2019t in front.' +
                      (info.notify_status ? ' ' + info.notify_status : '')},
-          {apps: true, type: 'button', label: 'Test notification', desc: 'Send one now to see it arrive.', action: 'test_notify', text: 'Send'},
+          {apps: true, type: 'button', label: 'Test notification', desc: 'Send one now to see it arrive.', action: 'test_notify', text: 'Send', icon: 'send'},
+          {type: 'toggle', key: 'notify_answers', label: 'When an answer is ready', desc: 'If Gink isn’t in front when a longer answer finishes, it tells you.'},
+          {type: 'toggle', key: 'notify_tasks', label: 'Scheduled task results', desc: 'Tell you when a scheduled task has a new result. It’s in the task’s own chat either way.'},
           {type: 'toggle', key: 'notify_reminders', label: 'Reminders and alarms', desc: 'Show a system notification when a reminder, alarm or timer is due.'},
-          {type: 'toggle', key: 'briefing_enabled', label: 'Morning briefing', desc: 'Get your daily briefing automatically at your briefing time.'}]}]},
+          {type: 'toggle', key: 'briefing_enabled', label: 'Morning briefing', desc: 'Get your daily briefing automatically at your briefing time.'},
+          {type: 'toggle', key: 'notify_sound', label: 'Play a sound', desc: 'A soft chime with Gink’s notifications on this device.'},
+          {type: 'toggle', key: 'quiet_on', label: 'Quiet hours', desc: 'No sounds or banners between these times; notifications wait in Gink. Reminders and alarms you set still come.'},
+          {type: 'html', label: 'Quiet from', desc: 'Your time on this device.', html: timePair('quiet_from', 'quiet_to', v.quiet_from || '22:00', v.quiet_to || '07:00', !v.quiet_on)}]}]},
       {id: 'voice', group: 'Settings', title: 'Voice', sections: [
         {title: '', rows: [{type: 'voicecar'}]},
         {title: 'Voice settings', rows: [
@@ -326,6 +458,9 @@ SETTINGS_JS = r"""
           {type: 'select', key: 'voice_speed', label: 'Speed', options: [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']]},
           {type: 'toggle', key: 'read_aloud', label: 'Read replies aloud', desc: 'Speak answers to typed messages too. Voice conversations are always spoken.'},
           {apps: true, type: 'button', label: 'Natural voice', desc: 'Check that the human-sounding voice works. If it doesn\u2019t, Gink uses a standard voice and this tells you why.', action: 'test_voice', text: 'Test'}]},
+        {title: 'Voice conversations', rows: [
+          {type: 'toggle', key: 'voice_sounds', label: 'Sounds', desc: 'A soft tone when Gink starts listening, and another when it has heard you.'},
+          {type: 'toggle', key: 'voice_captions', label: 'Show the words', desc: 'What you said and what Gink says, on the screen while you talk.'}]},
         {title: 'Hey Gink', rows: [
           {type: 'toggle', key: 'wake_enabled', label: 'Listen for \u201cHey Gink\u201d', disabled: info.wake_supported === false,
            desc: (info.wake_web
@@ -358,6 +493,9 @@ SETTINGS_JS = r"""
         {title: 'Account', rows: [
           {type: 'info', label: 'Email', value: info.email || ''},
           {type: 'html', label: 'Plan', html: pro ? '<span class="badge pro">Gink Pro</span>' : '<span class="badge">Free</span>'},
+          info.account && info.account.created ? {type: 'info', label: 'Member since', value: new Date(info.account.created * 1000).toLocaleDateString([], {day: 'numeric', month: 'long', year: 'numeric'})} : null,
+          info.account && (info.account.methods || []).length ? {type: 'info', label: 'Sign-in methods', value: info.account.methods.join(', '),
+            desc: 'The ways you can sign in to this account. Add a passkey or a phone number below.'} : null,
           {type: 'button', label: 'Log out', desc: 'Sign out of Gink on this device.', action: 'logout', text: 'Log out'}]},
         {title: 'Phone number', rows: phoneRows(info.phone || {})},
         {title: 'Passkeys', rows: [
@@ -399,7 +537,7 @@ SETTINGS_JS = r"""
           : [{type: 'note', text: 'Set up Face ID, Touch ID, Windows Hello, or a screen lock (face, fingerprint or PIN) on this device, and Gink can lock with it.'}]},
         {title: 'People', rows: info.care ? [{type: 'note', text: 'Off in healthcare workspaces: patients\u2019 faces must never be grouped or kept.'}] : [
           {type: 'toggle', key: 'people_on', label: 'Find people in your photos', desc: 'Like Photos on iPhone: the faces in photos you share with Gink are grouped on this device, by themselves. Ask \u201cshow me photos of Awa\u201d or \u201cshow my people\u201d and People opens. Faces never leave this device \u2014 not to Gink\u2019s server, the AI or your other devices.'},
-          {type: 'button', label: 'People', desc: 'See the people in your photos and name them.', action: 'people_open', text: 'Open'},
+          {type: 'button', label: 'People', desc: 'See the people in your photos and name them.', action: 'people_open', text: 'Open People', icon: 'open'},
           {type: 'button', label: 'Delete People data', desc: 'Every face group, name and photo People kept on this device.', action: 'people_delete', text: 'Delete', style: 'danger-ghost'}]},
         {title: 'Your data', rows: [
           {apps: true, type: 'toggle', key: 'use_memory', label: 'Use memories in answers', desc: 'When off, Gink ignores what you asked it to remember (they stay saved \u2014 manage them under Memory).'},
@@ -408,6 +546,8 @@ SETTINGS_JS = r"""
           {type: 'toggle', key: 'send_errors', label: 'Send error reports', desc: 'When something breaks, Gink tells its team what went wrong and where in Gink\u2019s code \u2014 never your chats, files or what you typed. It helps fix problems faster.'},
           {type: 'button', label: 'Export my data', desc: 'Save your chats, Workspace, memories and settings as a file.', action: 'export', text: 'Export'},
           {type: 'button', label: 'Download everything on the server', desc: 'Your Gink Genie projects, websites, agent runs, scheduled tasks and account records, as a ZIP. Passwords and keys are never included.', action: 'export_server', text: 'Download'},
+          {type: 'select', key: 'auto_delete', label: 'Delete chats automatically', desc: 'Chats you haven\u2019t touched for this long are deleted on all your devices. Pinned chats are kept.',
+           options: [['never', 'Never'], ['30', 'After 30 days'], ['90', 'After 90 days'], ['365', 'After a year']]},
           {type: 'button', label: 'Delete all chats', desc: 'Removes every conversation from this device and your other devices.', action: 'delete_chats', text: 'Delete all', style: 'danger-ghost'}]},
         {title: 'Help improve Gink', rows: trainingRows(info.training)},
         {title: 'Archived chats', rows: [
@@ -418,8 +558,9 @@ SETTINGS_JS = r"""
         {title: 'Shared links', rows: [
           {type: 'list', items: (L.shared || []).map(function (x) {
             return {t: x.title, m: x.url + ' \u00b7 ' + (x.views || 0) + (x.views === 1 ? ' view' : ' views'),
-                    button: {text: 'Delete', action: 'delete_shared', value: x.id}}; }),
-           empty: 'No shared links. Share a chat from its \u22ef menu in the sidebar.'}]},
+                    button: {text: 'Delete link', action: 'delete_shared', value: x.id, icon: 'trash', style: 'danger'}}; }),
+           empty: 'No shared links. Share a chat from its \u22ef menu in the sidebar.'}].concat(
+          (L.shared || []).length > 1 ? [{type: 'button', label: 'Delete all shared links', desc: 'Every link stops working. Your chats stay.', action: 'delete_all_shared', text: 'Delete all', style: 'danger-ghost'}] : [])},
         {title: 'Your chats and AI training', rows: [
           {type: 'note', text: 'Gink never uses your chats, files or voice to train AI models, and doesn\u2019t use tracking or advertising cookies.'}]},
         {title: 'Lockdown mode', rows: [
@@ -428,32 +569,52 @@ SETTINGS_JS = r"""
           {type: 'button', label: info.lockdown_on ? 'Lockdown mode is on' : 'Lockdown mode is off', desc: info.lockdown_on ? 'Web search and connected apps are off.' : 'Turn it on if you handle sensitive information.',
            action: info.lockdown_on ? 'lockdown_off' : 'lockdown_on', text: info.lockdown_on ? 'Turn off' : 'Turn on', style: info.lockdown_on ? '' : 'danger-ghost'}]},
         {title: 'Privacy choices', rows: POLICIES().map(function (p) {
-          return {type: 'button', label: p.label, action: 'open_url', value: p.url, text: 'Open'}; })}]},
+          return {type: 'button', label: p.label, action: 'open_url', value: p.url, text: 'Open', icon: 'open'}; })}]},
       {id: 'billing', group: 'Settings', title: 'Billing', sections: [
         {title: 'Plan', rows: [
           {type: 'html', label: pro ? 'Gink Pro' : 'Free plan', desc: pro ? ('Active until ' + (info.pro_until_text || '')) : 'Upgrade for more messages, photo and file analysis, and premium voices.',
            html: '<button class="s-btn primary" data-act="upgrade">' + (pro ? 'Add more time' : 'Upgrade') + '</button>'}]},
+        {title: 'What Gink Pro adds', rows: [
+          {type: 'note', text: 'More messages every day, looking at photos and videos, the live camera and your screen, premium voices, Claude models, 25 scheduled tasks (hourly ones too) and more images.'},
+          {type: 'button', label: 'Plans and prices', desc: 'In your country\u2019s currency, with Wave, Orange Money, M-Pesa, cards and more.', action: 'open_url', value: GINK_SITE + 'pricing.html', text: 'Open plans and prices', icon: 'open'}]},
         {title: 'Payment history', rows: [{type: 'list', items: (L.payments || []).map(function (p) {
-            return {t: (p.plan_label || p.plan) + ' \u00b7 ' + p.method_label, m: p.display + ' \u00b7 ' + p.date + ' \u00b7 ' + p.status_label}; }),
+            return {t: (p.plan_label || p.plan) + ' \u00b7 ' + p.method_label, m: p.display + ' \u00b7 ' + p.date + ' \u00b7 ' + p.status_label,
+                    button: p.status === 'success' ? {text: 'Download receipt', action: 'receipt', value: p.reference, icon: 'download', style: 'plain'} : null}; }),
           empty: L.payments_error || 'No payments yet.'}]}]},
       {id: 'usage', group: 'Settings', title: 'Usage', sections: [
         {title: 'Today', rows: info.usage ? [
           {type: 'meter', label: info.usage.used + ' of ' + info.usage.limit + ' messages used', used: info.usage.used, limit: info.usage.limit,
            desc: 'Resets ' + (info.usage.resets_text || 'at midnight (UTC)') + '. One request counts once, even when Gink needs several steps.'},
+          info.usage.images_limit ? {type: 'meter', label: (info.usage.images_used || 0) + ' of ' + info.usage.images_limit + ' images made', used: info.usage.images_used || 0,
+           limit: info.usage.images_limit, desc: 'Images Gink made for you today.'} : null,
           pro ? null : {type: 'html', label: 'Need more?', desc: 'Gink Pro raises your daily limit.', html: '<button class="s-btn primary" data-act="upgrade">Upgrade</button>'}].filter(Boolean)
-          : [{type: 'note', text: info.usage_error || 'Usage is shown when you\u2019re connected to your Gink server.'}]}]},
+          : [{type: 'note', text: info.usage_error || 'Usage is shown when you\u2019re connected to your Gink server.'}]},
+        {title: 'The last 30 days', rows: info.usage_days ? [{type: 'bars', days: info.usage_days}]
+          : [{type: 'note', text: info.usage_days_error || (info.usage ? 'Loading\u2026' : 'Shown when you\u2019re signed in.')}]},
+        {title: 'What counts', rows: [
+          {type: 'note', text: 'A message is one question and its answer, however many steps Gink takes. In a voice conversation, each thing you say counts. Scheduled tasks count when they run. Limits reset every day at midnight (UTC).'}]}]},
       {id: 'capabilities', group: 'Settings', title: 'Capabilities', sections: [
         {title: 'AI', rows: [
           {type: 'select', key: 'model', label: 'Model', desc: 'Faster models answer quicker; deeper ones reason more.', options: (info.models || []).map(function (m) { return [m.id, m.name + (m.tier ? ' \u2014 ' + m.tier : '')]; })},
           {type: 'toggle', key: 'web_search', label: 'Search the web', desc: 'Let Gink look things up online for current facts.'},
           {type: 'toggle', key: 'agent_confirm', label: 'Ask before sensitive actions', desc: 'Gink asks before it sends a message, makes a call, deletes something, or locks or sleeps your computer as part of a longer task.'},
-          {type: 'toggle', key: 'video_suggestions', label: 'Suggest videos', desc: 'Add YouTube guides to how-to answers.'}]}]},
+          {type: 'select', key: 'effort', label: 'Effort', desc: 'How hard Gink thinks before answering. More effort is slower and better for hard problems.',
+           options: [['low', 'Light'], ['medium', 'Standard'], ['high', 'Extended'], ['max', 'Max']]},
+          {type: 'toggle', key: 'video_suggestions', label: 'Suggest videos', desc: 'Add YouTube guides to how-to answers.'}]},
+        {title: 'In answers', rows: [
+          {type: 'toggle', key: 'read_links', label: 'Open links in my messages', desc: 'Gink reads the pages, PDFs and posts you link to before answering.'},
+          {type: 'toggle', key: 'watch_videos', label: 'Watch videos from links', desc: 'When a link leads to a video, Gink looks at it from start to end and listens to the first 30 minutes.'},
+          {type: 'toggle', key: 'maps', label: 'Maps', desc: 'Show a real map with answers about places.'},
+          {type: 'toggle', key: 'artifacts', label: 'Artifacts', desc: 'Pages, apps, charts, tables, slides and documents Gink makes open beside the chat, ready to use.'},
+          {type: 'toggle', key: 'run_code', label: 'Run code', desc: 'Python and JavaScript in answers get a Run button; the code runs in a sealed space on this device.'}]}]},
       {id: 'memory', group: 'Settings', title: 'Memory', sections: [
         {title: 'Instructions for Gink', rows: [
           {type: 'textarea', key: 'instructions', label: 'Gink will keep these in mind in every chat, on all your devices.',
            placeholder: 'e.g. Keep answers short. When I learn something new, analogies help me. I study medicine.',
            action: 'save_instructions', text: 'Save'}]},
         {title: 'What Gink remembers', rows: [
+          {type: 'button', label: 'Gink\u2019s memory', desc: 'View, add to, edit, or delete what\u2019s in memory.' + (L.memories ? ' ' + memCountText((L.memories || []).length) : ''),
+           action: 'memory_view', text: 'View', icon: 'eye'},
           {type: 'toggle', key: 'memory_suggest', label: 'Generate memory from chats', desc: 'Allow Gink to generate memories from chats. When you mention something lasting about yourself (\u201cI live in\u2026\u201d, \u201cI\u2019m vegetarian\u201d), Gink remembers it by itself and tells you, with Undo. Never in temporary chats or a healthcare workspace.',
            learn: MEM_HELP('generate')},
           info.care ? {type: 'note', text: 'Sensitive topics are never kept in a healthcare workspace.'} :
@@ -461,43 +622,55 @@ SETTINGS_JS = r"""
           {type: 'toggle', key: 'memory_sensitive', label: 'Include sensitive topics in memory', desc: 'Allow Gink to save details about sensitive topics, like health conditions or religious beliefs, to memory. Off unless you turn it on. Gink still never keeps passwords, card numbers or anything about self-harm by itself.',
            learn: MEM_HELP('sensitive')},
           {type: 'button', label: 'Import memory from other AI providers', desc: 'Bring relevant context and data from another AI provider to Gink. We\u2019ll provide a prompt you can use to fetch the memory from your other account.',
-           learn: MEM_HELP('import'), action: S.memImport ? 'memory_import_close' : 'memory_import_open', text: S.memImport ? 'Cancel' : 'Start import'},
-          {apps: true, type: 'list', items: (L.memories || []).map(function (m) {
-            return {t: m.text, button: {text: 'Forget', action: 'forget_memory', value: m.uid}}; }),
-          empty: 'Nothing yet. Say \u201cremember that my exams start on 12 November\u201d in the chat.'}].concat(
-          (L.memories || []).length ? [{apps: true, type: 'button', label: 'Forget everything', action: 'forget_all', text: 'Forget all', style: 'danger-ghost'}] : [])}].concat(
+           learn: MEM_HELP('import'), action: S.memImport ? 'memory_import_close' : 'memory_import_open', text: S.memImport ? 'Cancel the import' : 'Start import', icon: S.memImport ? 'close' : 'link'}]},
+        {title: 'Chat memory', rows: [
+          {type: 'toggle', key: 'chat_memory', label: 'Keep a memory for each chat', desc: 'In a long chat, Gink keeps what it\u2019s about, what was decided and what\u2019s still to do, and uses it in that chat only. See or forget it from the chat\u2019s \u22ef menu in the sidebar.'}]}].concat(
         S.memImport ? [{title: 'Import memory from another AI', rows: [
           {type: 'prompt', label: '1. Copy this prompt into a chat with your other AI assistant', text: MEM_IMPORT_PROMPT, action: 'memory_import_copy', button: 'Copy prompt'},
           {type: 'textarea', key: 'memory_import_text', label: '2. Paste its whole answer here. Gink adds each lasting fact to your memory and skips anything it already knows' +
              (v.memory_sensitive && !info.teen && !info.care ? '.' : ', and sensitive topics (they\u2019re off).'),
            placeholder: '- I live in \u2026\n- I prefer short answers', action: 'memory_import', text: 'Add to memory'}]}] : [])},
       {id: 'personalization', group: 'Settings', title: 'Personalization', sections: [
-        {title: 'Prompt library', rows: [
-          {type: 'note', text: 'Type / at the start of a message to pick a prompt. Gink includes some; add your own here.'},
-          {type: 'input', key: 'new_prompt', label: 'New prompt', placeholder: 'e.g. Reply to this customer politely and briefly:', action: 'add_prompt', text: 'Add'},
-          {type: 'list', items: (L.prompts || []).map(function (x) {
-            return {t: x.text.split('\n')[0].slice(0, 80), m: x.text.length > 80 ? x.text.length + ' characters' : '',
-                    button: {text: 'Delete', action: 'delete_prompt', value: x.id}}; }),
-           empty: 'No prompts of your own yet.'}]},
+        {title: 'About you', rows: [
+          {type: 'textarea', key: 'about_me', label: 'Anything else Gink should know about you? Your interests, what you\u2019re working on, how you like to learn. Gink keeps it in mind in every chat, on all your devices.',
+           placeholder: 'e.g. I\u2019m learning French. I run a small bakery in Kumasi. Football examples help me.', action: 'save_about_me', text: 'Save'}]},
         {title: 'Style and tone', rows: [
           {type: 'note', text: 'Choose how Gink writes to you. This doesn\u2019t change what Gink can do.'},
           {type: 'select', key: 'style_base', label: 'Base style and tone', options: [['default', 'Default'], ['professional', 'Professional'], ['friendly', 'Friendly'], ['concise', 'Concise'], ['candid', 'Candid'], ['playful', 'Playful']]},
           {type: 'select', key: 'style_warmth', label: 'Warmth', options: [['less', 'Less'], ['default', 'Default'], ['more', 'More']]},
           {type: 'select', key: 'style_enthusiasm', label: 'Enthusiasm', options: [['less', 'Less'], ['default', 'Default'], ['more', 'More']]},
           {type: 'select', key: 'style_emoji', label: 'Emoji', options: [['less', 'Less'], ['default', 'Default'], ['more', 'More']]},
-          {type: 'select', key: 'style_headers', label: 'Headers and lists', options: [['less', 'Less'], ['default', 'Default'], ['more', 'More']]}]}]},
+          {type: 'select', key: 'style_headers', label: 'Headers and lists', options: [['less', 'Less'], ['default', 'Default'], ['more', 'More']]}]},
+        {title: 'Units and formats', rows: [
+          {type: 'seg', key: 'units', label: 'Units', desc: 'Kilometres and kilograms, or miles and pounds. Automatic: whatever fits the question.', options: [['auto', 'Automatic'], ['metric', 'Metric'], ['imperial', 'Imperial']]},
+          {type: 'seg', key: 'temp_unit', label: 'Temperature', options: [['auto', 'Automatic'], ['c', '\u00b0C'], ['f', '\u00b0F']]},
+          {type: 'seg', key: 'time_format', label: 'Time', desc: 'How Gink writes times: 18:30, or 6:30 PM.', options: [['auto', 'Automatic'], ['24', '24-hour'], ['12', '12-hour']]}]},
+        {title: 'Prompt library', rows: [
+          {type: 'note', text: 'Type / at the start of a message to pick a prompt. Gink includes some; add your own here.'},
+          {type: 'input', key: 'new_prompt', label: 'New prompt', placeholder: 'e.g. Reply to this customer politely and briefly:', action: 'add_prompt', text: 'Add'},
+          {type: 'list', items: (L.prompts || []).map(function (x) {
+            return {t: x.text.split('\n')[0].slice(0, 80), m: x.text.length > 80 ? x.text.length + ' characters' : '',
+                    button: {text: 'Delete prompt', action: 'delete_prompt', value: x.id, icon: 'trash', style: 'danger'}}; }),
+           empty: 'No prompts of your own yet.'}]}]},
       {id: 'storage', group: 'Settings', title: 'Storage', sections: info.web ? [
-        {title: 'Storage', rows: [{type: 'note', text: 'Gink on the web keeps your chats in this browser and syncs them to your account. To free space, archive or delete chats in Settings > Privacy.'}]}] : [
+        {title: 'This browser', rows: [
+          {type: 'meter', label: (info.browser_storage ? info.browser_storage.used : '\u2026') + ' used by Gink in this browser', used: info.browser_storage ? info.browser_storage.pct : 0, limit: 100,
+           desc: info.browser_storage ? info.browser_storage.quota + ' this browser lets Gink keep' : 'Checking\u2026'},
+          {type: 'info', label: 'Chats kept here', value: String(info.chat_count || 0)},
+          {type: 'info', label: 'Memories kept here', value: String((L.memories || []).length)},
+          {type: 'note', text: 'Gink on the web keeps your chats in this browser and syncs them to your account. To free space, archive or delete chats in Settings > Privacy, or let Gink delete old ones by itself there.'}]}] : [
         {title: 'Storage', rows: [
           {type: 'meter', label: (info.storage ? info.storage.total : '\u2026') + ' used by Gink on this device', used: info.storage ? info.storage.pct : 0, limit: 100,
            desc: info.storage ? info.storage.free + ' free on this device' : ''}]},
         {title: 'Manage storage', rows: info.storage ? [
-          {type: 'info', label: 'Chats', value: info.storage.parts.chats},
+          {type: 'info', label: 'Chats', value: info.storage.parts.chats + (info.chat_count ? ' \u00b7 ' + info.chat_count + ' chats' : '')},
           {type: 'button', label: 'Images', desc: info.storage.parts.images + ' \u00b7 ' + info.storage.counts.images + ' images Gink made', action: 'free_storage', value: 'images', text: 'Delete', style: 'danger-ghost'},
           {type: 'button', label: 'Files', desc: info.storage.parts.files + ' \u00b7 ' + info.storage.counts.files + ' files Gink made (PDF, Word, Excel\u2026)', action: 'free_storage', value: 'files', text: 'Delete', style: 'danger-ghost'},
           {type: 'button', label: 'Offline AI model', desc: info.storage.parts.offline_ai + ' \u00b7 downloads again if you use offline mode', action: 'free_storage', value: 'offline_ai', text: 'Remove', style: 'danger-ghost'},
           {type: 'button', label: '\u201cHey Gink\u201d speech model', desc: info.storage.parts.wake_model + ' \u00b7 downloads again when \u201cHey Gink\u201d is on', action: 'free_storage', value: 'wake_model', text: 'Remove', style: 'danger-ghost'},
-          {type: 'button', label: 'Song recognition data', desc: info.storage.parts.songs, action: 'free_storage', value: 'songs', text: 'Remove', style: 'danger-ghost'}] : []}]},
+          {type: 'button', label: 'Song recognition data', desc: info.storage.parts.songs, action: 'free_storage', value: 'songs', text: 'Remove', style: 'danger-ghost'}] : []},
+        {title: 'Where it is', rows: [
+          {type: 'info', label: 'Gink\u2019s folder', value: info.data_dir || '', desc: 'Chats, memories, images and files Gink keeps on this device.'}]}]},
       {id: 'connected', group: 'Settings', title: 'Connected apps', sections: [
         {title: 'Connected apps', rows: [
           {type: 'note', text: 'Let Gink use your Google apps to answer and help. Each one is connected separately; Gink asks before it adds an event or writes or sends an email, and never keeps what it reads.'},
@@ -505,7 +678,12 @@ SETTINGS_JS = r"""
             return {t: a.label + (a.connected ? ' \u00b7 connected' : ''), m: a.can,
                     button: a.connected ? {text: 'Disconnect', action: 'disconnect_app', value: a.id}
                                         : {text: 'Connect', action: 'connect_app', value: a.id, style: 'plain'}}; }),
-           empty: info.connected_error || 'Loading\u2026'}]}]},
+           empty: info.connected_error || 'Loading\u2026'}].concat(
+          (L.connected || []).filter(function (a) { return a.connected; }).length > 1
+            ? [{type: 'button', label: 'Disconnect all', desc: 'Gink can no longer use any of them.', action: 'disconnect_all', text: 'Disconnect all', style: 'danger-ghost'}] : [])},
+        {title: 'Your Google Account', rows: [
+          {type: 'button', label: 'Manage Gink\u2019s access in your Google Account', desc: 'See or remove what Gink can use, on Google\u2019s side too.', action: 'open_url',
+           value: 'https://myaccount.google.com/connections', text: 'Open your Google Account', icon: 'open'}]}]},
       {id: 'location', group: 'Settings', title: 'Location', sections: [
         {title: 'Your location', rows: [
           {type: 'info', label: 'Your area', value: info.location_text || ''},
@@ -513,36 +691,79 @@ SETTINGS_JS = r"""
            placeholder: LOCAL_CITY ? 'e.g. ' + LOCAL_CITY : 'Your city', action: 'save_city', text: 'Save'},
           {apps: true, type: 'button', label: 'Use my approximate location', desc: 'Estimate your city from your internet connection.', action: 'detect_location', text: 'Detect'},
           {type: 'toggle', key: 'use_location', label: 'Use location in answers', desc: 'When off, Gink doesn\u2019t use your city or estimate where you are \u2014 it asks when it needs a place.'}]},
+        {title: 'Saved places', rows: [
+          {type: 'note', text: 'Places you often mean. Gink uses them for directions and travel times, and when you say \u201cat home\u201d or \u201cnear work\u201d. They follow your account.'},
+          {type: 'text', key: 'home_place', label: 'Home', placeholder: LOCAL_CITY ? 'e.g. a street or area in ' + LOCAL_CITY : 'A street or area'},
+          {type: 'text', key: 'work_place', label: 'Work or school', placeholder: 'e.g. your office, school or campus'}]},
+        {title: 'Time zone', rows: [
+          {type: 'info', label: 'Time zone', value: TZ_TEXT(), desc: 'From this device. Gink uses it for times, reminders, your briefing and scheduled tasks.'}]},
         {title: 'About this location', rows: [
           {type: 'note', text: 'Your general area is estimated from your IP address. An IP address is assigned to your device by your internet provider, and it\u2019s needed to connect to websites and online services. Gink doesn\u2019t keep a history of your location.'}]}]},
       {id: 'briefing', group: 'Settings', title: 'Morning briefing', sections: [
         {title: 'Daily briefing', rows: [
-          {type: 'toggle', key: 'briefing_enabled', label: 'Brief me every morning', desc: 'Weather, today\u2019s plans, open tasks and a headline.'},
+          {type: 'toggle', key: 'briefing_enabled', label: 'Brief me every morning', desc: 'In its own chat at your briefing time.'},
           {apps: true, type: 'input', key: 'briefing_time', label: 'Time', desc: '24-hour time, e.g. 07:30.', placeholder: '07:30', action: 'save_briefing_time', text: 'Save', narrow: true},
+          {type: 'seg', key: 'briefing_days', label: 'Days', options: [['every', 'Every day'], ['weekdays', 'Weekdays'], ['weekends', 'Weekends']]},
           {type: 'toggle', key: 'briefing_speak', label: 'Read it aloud'},
-          {type: 'toggle', key: 'briefing_projects', label: 'Pick up where you left off', desc: 'Add tasks in progress, recent conversations and files you were editing, with a nudge to continue or finish them. File names stay on this computer.'},
-          {apps: true, type: 'button', label: 'Try it now', action: 'brief_now', text: 'Brief me'}]}]},
+          {apps: true, type: 'button', label: 'Try it now', action: 'brief_now', text: 'Brief me'},
+          info.web ? {type: 'note', text: 'Your briefing comes in the Gink apps on your computer or phone. These choices follow your account there.'} : null].filter(Boolean)},
+        {title: 'What\u2019s in it', rows: [
+          {type: 'toggle', key: 'briefing_weather', label: 'Weather', desc: 'Where you are (Settings > Location), with the chance of rain.'},
+          {type: 'toggle', key: 'briefing_plans', label: 'Today\u2019s plans', desc: 'Alarms, reminders, events and tasks that are due or late.'},
+          {type: 'toggle', key: 'briefing_news', label: 'A headline', desc: 'The day\u2019s top story.'},
+          {type: 'toggle', key: 'briefing_projects', label: 'Pick up where you left off', desc: 'Add tasks in progress, recent conversations and files you were editing, with a nudge to continue or finish them. File names stay on this computer.'}]}]},
       {id: 'sync', group: 'Settings', title: 'Sync', sections: [
         {title: 'Your devices', rows: [
           {type: 'info', label: 'Status', value: info.sync_status || '\u2014', desc: 'Chats, Workspace and memories follow your account. Alarms stay on each device.'},
-          {type: 'button', label: 'Sync now', action: 'sync_now', text: 'Sync now'}]}]},
+          {type: 'button', label: 'Sync now', action: 'sync_now', text: 'Sync now', icon: 'refresh'},
+          {type: 'button', label: 'Sync everything again', desc: 'Download all your chats, memories and settings from your account again. Use it if something seems to be missing here.', action: 'sync_again', text: 'Sync again'},
+          {type: 'button', label: 'Your signed-in devices', desc: 'See them, or sign one out.', action: 'open_panel', value: 'account', text: 'Show signed-in devices', icon: 'open'}]},
+        {title: 'What syncs', rows: [
+          {type: 'note', text: 'Following your account to every device: chats (with each chat\u2019s memory), Gink\u2019s memory, your instructions and personalization, your prompts, scheduled tasks and most settings. Staying on each device: alarms, \u201cHey Gink\u201d, text size and chat width, notification sounds, location access, People and the offline AI model.'}]}]},
       {id: 'advanced', group: 'More', title: 'Advanced', sections: [
         {title: 'Connection', rows: [
           {apps: true, type: 'input', key: 'server_url', label: 'Login server', desc: 'Only change this if you know your Gink server\u2019s address. Empty = default.', placeholder: info.default_server || '', action: 'save_server', text: 'Save & test'}]},
         {title: 'Startup', rows: [
           {type: 'toggle', key: 'launch_at_login', label: 'Open Gink when I log in', disabled: !info.launch_supported,
-           desc: info.launch_supported ? 'Start Gink automatically on this computer.' : 'Available in the installed Mac app.'}]}]},
+           desc: info.launch_supported ? 'Start Gink automatically on this computer.' : 'Available in the installed Mac app.'}]},
+        {title: 'Updates', rows: info.web ? [{type: 'note', text: 'Gink on the web is always the newest version.'}] : [
+          {type: 'button', label: 'Check for updates', desc: 'You have Gink ' + (info.version || '') + '.', action: 'check_updates', text: 'Check for updates', icon: 'refresh'}]},
+        {title: 'Developers', rows: [
+          {type: 'button', label: 'Developer platform', desc: 'API keys, docs, agents and the console, to build with Gink.', action: 'open_url',
+           value: String(info.server || '').replace(/\/+$/, '') + '/developers', text: 'Open the developer platform', icon: 'open'}]},
+        {title: 'Troubleshooting', rows: [
+          {type: 'button', label: 'Copy diagnostic info', desc: 'Version, device, server, sync and time zone \u2014 no chats or personal details. Paste it when you contact support.', action: 'copy_diagnostics', text: 'Copy diagnostic info', icon: 'copy'},
+          {type: 'button', label: 'Reset all settings', desc: 'Every setting goes back to how it started \u2014 on all your devices for the ones that follow your account. Your chats, memories, prompts and account stay.', action: 'reset_settings', text: 'Reset', style: 'danger-ghost'}]}]},
       {id: 'help', group: 'More', title: 'Help', sections: [
+        {title: 'Learn', rows: [
+          {type: 'button', label: 'How to use Gink', desc: 'Voice, chats, links and videos, the news, maps, code, scheduled tasks and more.', action: 'open_url', value: GINK_SITE + 'docs.html', text: 'Open how to use Gink', icon: 'open'},
+          {type: 'button', label: 'What\u2019s new', desc: 'What changed in each version.', action: 'open_url', value: GINK_SITE + 'release-notes.html', text: 'Open what\u2019s new', icon: 'open'},
+          {type: 'button', label: 'Keyboard shortcuts', action: 'open_panel', value: 'keyboard', text: 'Show keyboard shortcuts', icon: 'open'}]},
         {title: 'Things to try', rows: [{type: 'note', text: '\u201cWake me up at 6:30\u201d \u00b7 \u201cRemind me to call Mom at 5\u201d \u00b7 \u201cWhat\u2019s the weather tomorrow?\u201d \u00b7 \u201c100 dollars to CFA\u201d \u00b7 \u201cHow do I change a tyre?\u201d \u00b7 \u201cBrief me\u201d \u00b7 paste a screenshot and ask about it.'}]},
+        {title: 'Gink\u2019s status', rows: [
+          {type: 'info', label: 'Right now', value: info.status_text || 'Checking\u2026', desc: 'Whether everything on Gink\u2019s side is working.'}]},
+        {title: 'Report a problem', rows: info.support_email ? [
+          {type: 'textarea', key: 'problem', label: 'What happened, and what did you expect? Gink writes an email to support with this and its version \u2014 nothing else \u2014 for you to send.',
+           placeholder: 'e.g. The map stays empty when I ask for caf\u00e9s in Nairobi.', action: 'report_problem', text: 'Write the email'}]
+          : [{type: 'note', text: 'Support contact isn\u2019t set on your server yet (GINK_SUPPORT_EMAIL).'}]},
         {title: 'Contact', rows: info.support_email || info.help_url ? [
-          info.help_url ? {type: 'button', label: 'Help centre', action: 'open_url', value: info.help_url, text: 'Open'} : null,
+          info.help_url ? {type: 'button', label: 'Help centre', action: 'open_url', value: info.help_url, text: 'Open the help centre', icon: 'open'} : null,
           info.support_email ? {type: 'button', label: 'Email support', desc: info.support_email, action: 'open_url', value: 'mailto:' + info.support_email, text: 'Email'} : null].filter(Boolean)
           : [{type: 'note', text: 'Support contact isn\u2019t set on your server yet (GINK_SUPPORT_EMAIL).'}]}]},
       {id: 'about', group: 'More', title: 'About', sections: [
         {title: 'Gink Assistant', rows: [
           {type: 'info', label: 'Version', value: info.version || ''},
           {type: 'info', label: 'Build', value: info.build || '', desc: 'When this copy of Gink was last updated \u2014 handy for checking you\u2019re running the latest version.'},
-          {type: 'info', label: 'Server', value: info.server || ''}]}]}
+          {type: 'info', label: 'Device', value: info.platform || PLATFORM_TEXT()},
+          {type: 'info', label: 'Server', value: info.server || ''},
+          {type: 'button', label: 'Copy version info', desc: 'For a bug report or support.', action: 'copy_diagnostics', text: 'Copy version info', icon: 'copy'},
+          info.web ? null : {type: 'button', label: 'Check for updates', action: 'check_updates', text: 'Check for updates', icon: 'refresh'}].filter(Boolean)},
+        {title: 'More about Gink', rows: [
+          {type: 'button', label: 'What\u2019s new', action: 'open_url', value: GINK_SITE + 'release-notes.html', text: 'Open what\u2019s new', icon: 'open'},
+          {type: 'button', label: 'Gink\u2019s website', action: 'open_url', value: GINK_SITE, text: 'Open Gink\u2019s website', icon: 'open'},
+          {type: 'button', label: 'Terms of service', action: 'open_url', value: GINK_SITE + 'terms.html', text: 'Open the terms of service', icon: 'open'},
+          {type: 'button', label: 'Privacy policy', action: 'open_url', value: GINK_SITE + 'privacy.html', text: 'Open the privacy policy', icon: 'open'},
+          {type: 'button', label: 'Open-source licenses', desc: 'The projects Gink is built with, and their licenses.', action: 'licenses', text: 'Show open-source licenses', icon: 'eye'}]}]}
     ];
   }
 
@@ -550,11 +771,229 @@ SETTINGS_JS = r"""
   function KB_SEND_DESC(v) { return v === 'mod' ? 'Enter adds a new line; ' + MODKEY + ' + Enter sends.' : 'Shift + Enter adds a new line.'; }
   function SHORTCUTS() {
     return [['New chat', [MODKEY, 'Shift', 'O']], ['Search chats', [MODKEY, 'K']], ['Open Settings', [MODKEY, ',']],
-            ['Start a voice conversation', [MODKEY, 'Shift', 'V']], ['Copy the last reply', [MODKEY, 'Shift', 'C']],
-            ['Show or hide the sidebar', [MODKEY, '.']], ['Stop the answer', ['Esc']], ['Jump to the message box', ['/']],
+            ['Show keyboard shortcuts', [MODKEY, '/']], ['Start a voice conversation', [MODKEY, 'Shift', 'V']],
+            ['Copy the last reply', [MODKEY, 'Shift', 'C']], ['Copy the last code block', [MODKEY, 'Shift', ';']],
+            ['Delete this chat', [MODKEY, 'Shift', '⌫']], ['Show or hide the sidebar', [MODKEY, '.']],
+            ['Stop the answer', ['Esc']], ['Jump to the message box', ['/']],
             ['Mute during voice', ['Space']], ['End a voice conversation', ['Esc']]];
   }
   function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+  // An icon button (0.1.167): the icon alone, with what it does as its tooltip and its name for screen readers
+  // ("Open: Privacy policy"). style: danger, danger-ghost or primary.
+  var ICON_WORDS = __ICON_WORDS__;
+  function iconBtn(icon, action, value, words, style, about) {
+    var say = words || ICON_WORDS[icon] || '', cls = /danger/.test(style || '') ? ' danger' : style === 'primary' ? ' primary' : '';
+    return '<button type="button" class="s-icon' + cls + '" data-act="' + esc(action) + '"' + (value != null && value !== '' ? ' data-value="' + esc(value) + '"' : '') +
+           ' title="' + esc(say) + '" aria-label="' + esc(say + (about ? ': ' + about : '')) + '">' + (SICON[icon] || '') + '</button>';
+  }
+  function memCountText(n) { return n === 1 ? '1 memory.' : n + ' memories.'; }
+  function TZ_TEXT() {
+    try {
+      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '', off = -new Date().getTimezoneOffset();
+      var sign = off >= 0 ? '+' : '\u2212', h = Math.floor(Math.abs(off) / 60), m = Math.abs(off) % 60;
+      return (tz ? tz.replace(/_/g, ' ') + ' \u00b7 ' : '') + 'UTC' + (off ? sign + h + (m ? ':' + ('0' + m).slice(-2) : '') : '');
+    } catch (e) { return 'Unknown'; }
+  }
+  function PLATFORM_TEXT() {
+    var ua = navigator.userAgent || '', touch = (navigator.maxTouchPoints || 0) > 1;
+    var os = /Android/.test(ua) ? 'Android' : /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && touch) ? 'iPad' :
+             /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'This device';
+    var br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+    return os + (S.info.web && br ? ' \u00b7 ' + br : '');
+  }
+  // two times side by side (quiet hours), saved as settings like any other row
+  function timePair(a, b, va, vb, off) {
+    return '<input type="time" class="s-input s-time" data-key="' + a + '" value="' + esc(va) + '" aria-label="From"' + (off ? ' disabled' : '') + '>' +
+           '<span style="margin:0 8px;color:var(--text-muted)">to</span>' +
+           '<input type="time" class="s-input s-time" data-key="' + b + '" value="' + esc(vb) + '" aria-label="To"' + (off ? ' disabled' : '') + '>';
+  }
+  // Settings > Usage: one bar a day for the last 30 days (messages), today's highlighted
+  function barsHtml(days) {
+    var max = 1, total = 0;
+    days.forEach(function (d) { max = Math.max(max, d.messages || 0); total += d.messages || 0; });
+    var first = days.length ? days[0].day : '', last = days.length ? days[days.length - 1].day : '';
+    var fmt = function (day) { try { return new Date(day + 'T12:00:00Z').toLocaleDateString([], {day: 'numeric', month: 'short'}); } catch (e) { return day; } };
+    var busiest = days.reduce(function (a, d) { return (d.messages || 0) > (a.messages || 0) ? d : a; }, {});
+    return '<div class="s-row stack" data-search="usage last 30 days"><div class="lab"><b>' + total + (total === 1 ? ' message' : ' messages') + ' in the last 30 days</b>' +
+      '<span>' + (busiest.messages ? 'Busiest day: ' + esc(fmt(busiest.day)) + ', with ' + busiest.messages + (busiest.messages === 1 ? ' message' : ' messages') : 'No messages yet') + '</span></div>' +
+      '<div class="s-bars" role="img" aria-label="Messages per day, the last 30 days">' + days.map(function (d, i) {
+        var n = d.messages || 0;
+        return '<i class="' + (n ? '' : 'zero') + (i === days.length - 1 ? ' today' : '') + '" style="height:' + Math.max(4, Math.round(88 * n / max)) + 'px" title="' +
+               esc(fmt(d.day)) + ': ' + n + (n === 1 ? ' message' : ' messages') + (d.images ? ', ' + d.images + (d.images === 1 ? ' image' : ' images') : '') + '"></i>'; }).join('') +
+      '</div><div class="s-bars-axis"><span>' + esc(fmt(first)) + '</span><span>Today</span></div></div>';
+  }
+
+  // ---- how the chat looks and behaves (0.1.167): Settings > General, Voice and Capabilities, applied to the page.
+  // The apps send them with setPagePrefs() (settings_controller.push_page_prefs), the web app from its own settings.
+  var PAGE = {text_size: 'default', chat_width: 'default', follow_answer: true, code_wrap: false, spellcheck: true, run_code: true,
+              notify_sound: false, quiet_on: false, quiet_from: '22:00', quiet_to: '07:00', voice_sounds: true, voice_captions: true};
+  function setPagePrefs(p) {
+    for (var k in (p || {})) if (Object.prototype.hasOwnProperty.call(PAGE, k) && p[k] !== undefined && p[k] !== null) PAGE[k] = p[k];
+    var b = document.body; if (!b) return;
+    ['small', 'large', 'larger'].forEach(function (x) { b.classList.toggle('ts-' + x, PAGE.text_size === x); });
+    b.classList.toggle('wide-chat', PAGE.chat_width === 'wide');
+    b.classList.toggle('code-wrap', !!PAGE.code_wrap);
+    b.classList.toggle('no-run', PAGE.run_code === false);
+    b.classList.toggle('no-captions', PAGE.voice_captions === false);
+    var c = document.getElementById('cin'); if (c) c.spellcheck = PAGE.spellcheck !== false;
+  }
+  window.setPagePrefs = setPagePrefs;
+  document.addEventListener('DOMContentLoaded', function () { setPagePrefs({}); });
+  // quiet hours: from-to on this device's clock, across midnight too (22:00 to 07:00)
+  function minutesOf(t) { var m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : -1; }
+  function inQuiet(now) {
+    if (!PAGE.quiet_on) return false;
+    var a = minutesOf(PAGE.quiet_from), b = minutesOf(PAGE.quiet_to), n = now.getHours() * 60 + now.getMinutes();
+    if (a < 0 || b < 0 || a === b) return false;
+    return a < b ? (n >= a && n < b) : (n >= a || n < b);
+  }
+  window.ginkQuiet = function (now) { return inQuiet(now || new Date()); };
+  // soft tones (Web Audio): a notification, Gink starting to listen, Gink having heard you
+  var CHIME = {ctx: null};
+  window.ginkChime = function (kind) {
+    if (kind === 'notify' && (!PAGE.notify_sound || inQuiet(new Date()))) return;
+    if ((kind === 'listen' || kind === 'heard') && PAGE.voice_sounds === false) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      var ctx = CHIME.ctx || (CHIME.ctx = new AC()); if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+      var notes = kind === 'listen' ? [660, 880] : kind === 'heard' ? [880, 660] : [784, 1047], t0 = ctx.currentTime + 0.01;
+      notes.forEach(function (f, i) {
+        var o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + i * 0.11;
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.24);
+      });
+    } catch (e) { /* no sound here */ }
+  };
+
+  // ---- Gink's memory (0.1.167): view, add to, edit, or delete what Gink remembers -- the apps and the web app keep
+  // the list (S.lists.memories: uid, text, created); this window asks them: memory_add, memory_edit, forget_memory,
+  // forget_all (settings_controller.py / bridge.js).
+  var MEM = {open: false, editing: '', q: '', draft: null};       // draft: the words being typed in an edit, kept across refreshes
+  function memList() { return (S.lists.memories || []).slice().sort(function (a, b) { return (b.created || 0) - (a.created || 0); }); }
+  function renderMemory() {
+    if (!MEM.open) return;
+    var all = memList(), q = MEM.q.trim().toLowerCase();
+    var shown = q ? all.filter(function (m) { return String(m.text || '').toLowerCase().indexOf(q) >= 0; }) : all;
+    document.getElementById('mem-count').textContent = all.length ? memCountText(all.length).replace(/\.$/, '') : '';
+    document.getElementById('mem-forget-all').hidden = !all.length;
+    document.getElementById('mem-note').textContent = S.values.use_memory === false ? 'Gink isn\u2019t using memories in answers (Settings > Privacy).' : '';
+    var box = document.getElementById('mem-list');
+    if (!all.length) { box.innerHTML = '<div class="s-empty">Nothing yet. Add something above, or say \u201cremember that my exams start on 12 November\u201d in a chat.</div>'; return; }
+    if (!shown.length) { box.innerHTML = '<div class="s-empty">No memories match \u201c' + esc(MEM.q) + '\u201d.</div>'; return; }
+    box.innerHTML = shown.map(function (m) {
+      var when = m.created ? new Date(m.created * 1000).toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}) : '';
+      if (MEM.editing === m.uid) {
+        return '<div class="mem-item editing" data-uid="' + esc(m.uid) + '"><textarea class="s-textarea" id="mem-edit-text" maxlength="300" aria-label="Edit this memory">' + esc(MEM.draft !== null ? MEM.draft : m.text) +
+               '</textarea><div class="mem-acts"><button class="s-btn" data-mem="cancel">Cancel</button><button class="s-btn primary" data-mem="save" data-uid="' + esc(m.uid) + '">Save</button></div></div>';
+      }
+      return '<div class="mem-item" data-uid="' + esc(m.uid) + '"><div class="mt">' + esc(m.text) + (when ? '<small>Added ' + esc(when) + '</small>' : '') + '</div>' +
+             iconBtn('edit', '', '', 'Edit', '', m.text).replace('data-act=""', 'data-mem="edit" data-uid="' + esc(m.uid) + '"') +
+             iconBtn('trash', '', '', 'Forget', 'danger', m.text).replace('data-act=""', 'data-mem="forget" data-uid="' + esc(m.uid) + '"') + '</div>';
+    }).join('');
+    var ed = document.getElementById('mem-edit-text'); if (ed && document.activeElement !== ed) { ed.focus(); ed.setSelectionRange(ed.value.length, ed.value.length); }
+  }
+  function openMemory() {
+    MEM.open = true; MEM.editing = ''; MEM.q = ''; MEM.draft = null;
+    document.getElementById('mem-q').value = ''; document.getElementById('mem-add').hidden = true;
+    document.getElementById('mem-back').classList.add('open'); renderMemory();
+    ginkEmit('settings_action', {name: 'refresh', value: 'memory'});
+    setTimeout(function () { document.getElementById('mem-add-open').focus(); }, 30);
+  }
+  window.openMemory = openMemory;
+  function closeMemory() { MEM.open = false; MEM.editing = ''; MEM.draft = null; document.getElementById('mem-back').classList.remove('open'); }
+  function memEditCancel() { MEM.editing = ''; MEM.draft = null; renderMemory(); }
+  function memAddSave() {
+    var t = document.getElementById('mem-new'), text = (t.value || '').trim();
+    if (!text) { settingsToast('Write what Gink should remember first.', 'err'); t.focus(); return; }
+    ginkEmit('settings_action', {name: 'memory_add', value: text.slice(0, 300)});
+    t.value = ''; document.getElementById('mem-add').hidden = true;
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    var back = document.getElementById('mem-back');
+    document.getElementById('mem-close').addEventListener('click', closeMemory);
+    back.addEventListener('click', function (e) { if (e.target === back) closeMemory(); });
+    document.getElementById('mem-q').addEventListener('input', function () { MEM.q = this.value; renderMemory(); });
+    document.getElementById('mem-add-open').addEventListener('click', function () {
+      var a = document.getElementById('mem-add'); a.hidden = !a.hidden; if (!a.hidden) document.getElementById('mem-new').focus();
+    });
+    document.getElementById('mem-add-cancel').addEventListener('click', function () { document.getElementById('mem-add').hidden = true; });
+    document.getElementById('mem-add-save').addEventListener('click', memAddSave);
+    document.getElementById('mem-new').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); memAddSave(); } });
+    document.getElementById('mem-forget-all').addEventListener('click', function () {
+      confirmDanger('Forget everything?', 'Gink will forget everything in its memory, on all your devices.', null, function () { ginkEmit('settings_action', {name: 'forget_all'}); }, 'Forget everything');
+    });
+    document.getElementById('mem-list').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-mem]'); if (!b) return;
+      var what = b.getAttribute('data-mem'), uid = b.getAttribute('data-uid') || '';
+      if (what === 'edit') { MEM.editing = uid; MEM.draft = null; renderMemory(); }
+      else if (what === 'cancel') memEditCancel();
+      else if (what === 'forget') { ginkEmit('settings_action', {name: 'forget_memory', value: uid}); S.lists.memories = memList().filter(function (m) { return m.uid !== uid; }); renderMemory(); }
+      else if (what === 'save') {
+        var text = (document.getElementById('mem-edit-text').value || '').trim();
+        if (!text) { settingsToast('A memory can\u2019t be empty. Forget it instead.', 'err'); return; }
+        ginkEmit('settings_action', {name: 'memory_edit', value: JSON.stringify({id: uid, text: text.slice(0, 300)})});
+        S.lists.memories = memList().map(function (m) { return m.uid === uid ? Object.assign({}, m, {text: text}) : m; });
+        MEM.editing = ''; MEM.draft = null; renderMemory();
+      }
+    });
+    document.getElementById('mem-list').addEventListener('input', function (e) { if (e.target.id === 'mem-edit-text') MEM.draft = e.target.value; });
+    document.getElementById('mem-list').addEventListener('keydown', function (e) {
+      if (e.target.id === 'mem-edit-text' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); var s = document.querySelector('[data-mem="save"]'); if (s) s.click(); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (document.getElementById('lic-back').classList.contains('open')) { e.stopPropagation(); closeLicenses(); }
+      else if (MEM.open && !document.getElementById('modal-back').classList.contains('open')) {
+        e.stopPropagation(); e.preventDefault();
+        if (MEM.editing) memEditCancel(); else closeMemory();        // Esc while editing leaves the edit, not the list
+      }
+    }, true);
+    document.getElementById('lic-close').addEventListener('click', closeLicenses);
+    document.getElementById('lic-back').addEventListener('click', function (e) { if (e.target.id === 'lic-back') closeLicenses(); });
+  });
+  // ---- Settings > About > Open-source licenses
+  var LICENSES = __LICENSES__;
+  function openLicenses() {
+    document.getElementById('lic-list').innerHTML = LICENSES.map(function (x) {
+      return '<div><b>' + esc(x[0]) + '</b> \u00b7 ' + esc(x[2]) + '<span>' + esc(x[1]) + '</span></div>'; }).join('');
+    document.getElementById('lic-back').classList.add('open');
+  }
+  function closeLicenses() { document.getElementById('lic-back').classList.remove('open'); }
+  // ---- Settings > Advanced > Copy diagnostic info: no chats, no personal details
+  function diagnosticText() {
+    var i = S.info || {};
+    return ['Gink ' + (i.version || '') + (i.build ? ' (' + i.build + ')' : ''), 'Device: ' + (i.platform || PLATFORM_TEXT()),
+            'Server: ' + (i.server || ''), 'Sync: ' + (i.sync_status || '\u2014'), 'Time zone: ' + TZ_TEXT(),
+            'Language: ' + (navigator.language || ''), 'Screen: ' + window.screen.width + '\u00d7' + window.screen.height].join('\n');
+  }
+  function copyText2(text, done) {
+    var ok = function () { settingsToast(done); };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(ok, fallback); return; } } catch (e) {}
+    fallback();
+    function fallback() {
+      var t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.appendChild(t); t.select(); var good = false; try { good = document.execCommand('copy'); } catch (e) {}
+      t.remove(); if (good) ok(); else ginkEmit('settings_action', {name: 'copy_text', value: text});
+    }
+  }
+  // Settings > Scheduled tasks > Edit: the task's words, how often and when -- in place
+  var TSK_EDIT = '';
+  function taskEditor(x) {
+    var days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    var opt = function (v, label, cur) { return '<option value="' + v + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + label + '</option>'; };
+    return '<div class="tsk-edit" data-tsk-edit="' + esc(x.id) + '">' +
+      '<textarea class="s-textarea" data-te="task" maxlength="4000" aria-label="Task">' + esc(x.prompt || x.task || x.title || '') + '</textarea>' +
+      '<select class="s-input" data-te="every" style="width:auto" aria-label="How often">' + TSK_EVERY.map(function (e) { return opt(e[0], e[1], x.every); }).join('') + '</select>' +
+      '<select class="s-input" data-te="day" style="width:auto" aria-label="Day of the week"' + (x.every === 'weekly' ? '' : ' hidden') + '>' +
+        days.map(function (d, i) { return opt(i, d, x.day); }).join('') + '</select>' +
+      '<input class="s-input" type="number" min="1" max="31" data-te="mday" value="' + esc(x.every === 'monthly' ? (x.day || 1) : 1) + '" style="width:72px" aria-label="Day of the month"' + (x.every === 'monthly' ? '' : ' hidden') + '>' +
+      '<input class="s-input" type="date" data-te="date" value="' + esc(x.date || '') + '" style="width:auto" aria-label="Date"' + (x.every === 'once' ? '' : ' hidden') + '>' +
+      '<input class="s-input" type="time" data-te="at" value="' + esc(x.at || '08:00') + '" style="width:auto" aria-label="Time">' +
+      '<label style="font-size:13px"><input type="checkbox" data-te="email"' + (x.notify_email ? ' checked' : '') + '> Email me the result</label>' +
+      '<span style="flex:1"></span><button class="s-btn" data-act="tsk_edit_cancel">Cancel</button>' +
+      '<button class="s-btn primary" data-act="tsk_save" data-value="' + esc(x.id) + '">Save</button></div>';
+  }
   // Settings > Parental controls (server: /family). Parents never see chats -- only these controls,
   // today's message count, and safety notices that name the kind of risk, never the words.
   var FAM_FEATURES = [['voice', 'Voice', 'Voice conversations, dictation and reading answers aloud'],
@@ -613,11 +1052,12 @@ SETTINGS_JS = r"""
       } else {
         var c = t.controls || {};
         rows = [{type: 'info', label: 'Messages today', value: String(t.messages_today || 0) + (c.daily_limit ? ' of ' + c.daily_limit : '')}]
+          .concat(t.messages_week != null ? [{type: 'info', label: 'Messages in the last 7 days', value: String(t.messages_week)}] : [])
           .concat(FAM_FEATURES.map(function (x) { return {type: 'html', label: x[1], desc: x[2], html: famSwitch(t.id, x[0], c[x[0]] !== false)}; }))
           .concat([
             {type: 'html', label: 'Quiet hours', desc: 'Gink is off between these times (your time zone).',
-             html: '<input type="time" class="s-input" style="width:110px" data-famtime="quiet_from" data-teen="' + esc(t.id) + '" value="' + esc(c.quiet_from || '21:30') + '">' +
-                   '<span style="margin:0 6px">\u2013</span><input type="time" class="s-input" style="width:110px" data-famtime="quiet_to" data-teen="' + esc(t.id) + '" value="' + esc(c.quiet_to || '06:30') + '">' +
+             html: '<input type="time" class="s-input s-time" data-famtime="quiet_from" data-teen="' + esc(t.id) + '" value="' + esc(c.quiet_from || '21:30') + '">' +
+                   '<span style="margin:0 6px">\u2013</span><input type="time" class="s-input s-time" data-famtime="quiet_to" data-teen="' + esc(t.id) + '" value="' + esc(c.quiet_to || '06:30') + '">' +
                    '<span style="margin-left:12px">' + famSwitch(t.id, 'quiet', !!c.quiet) + '</span>'},
             {type: 'html', label: 'Daily message limit', desc: '0 means no limit.',
              html: '<input type="number" min="0" max="1000" class="s-input" style="width:90px" data-famnum="daily_limit" data-teen="' + esc(t.id) + '" value="' + esc(String(c.daily_limit || 0)) + '">'},
@@ -670,8 +1110,9 @@ SETTINGS_JS = r"""
     out.push({title: 'Your scheduled tasks', rows: [
       lim.max ? {type: 'note', text: (lim.used || 0) + ' of ' + lim.max + ' tasks' + (pro ? '.' : ' on the Free plan. Gink Pro has ' + 25 + ', and hourly tasks.')} : null,
       {type: 'list', items: list.map(function (x) {
-        return {t: x.title, m: meta(x), buttons: [
+        return {t: x.title, m: meta(x), editor: TSK_EDIT === x.id ? taskEditor(x) : '', buttons: [
           {text: 'Open its chat', action: 'tsk_open', value: x.chat_id, style: 'plain'},
+          {text: 'Edit', action: 'tsk_edit', value: x.id, style: 'plain'},
           x.enabled ? {text: 'Run now', action: 'tsk_run', value: x.id, style: 'plain'} : null,
           (x.every === 'once' && x.runs && !x.enabled) ? null : {text: x.enabled ? 'Pause' : 'Resume', action: x.enabled ? 'tsk_pause' : 'tsk_resume', value: x.id, style: 'plain'},
           {text: 'Delete', action: 'tsk_delete', value: x.id, style: 'danger'}].filter(Boolean)}; }),
@@ -739,6 +1180,7 @@ SETTINGS_JS = r"""
          html: '<label class="sw"><input type="checkbox" data-org="healthcare"' + (org.healthcare ? ' checked' : '') + '><i></i></label>'}]
       .concat(org.healthcare ? [{type: 'html', label: 'When a patient\u2019s details are typed', desc: 'Remove automatically (recommended): Gink takes them out before anything is sent and says so above its answer. Stop the message: it isn\u2019t sent, and the person is asked to take them out.', html: detailsChoice(org)}] : [])
       .concat([
+        {type: 'input', key: 'org_rename', label: 'Workspace name', desc: 'Everyone in the workspace sees it.', placeholder: org.name, action: 'org_rename', text: 'Rename'},
         {type: 'textarea', key: 'org_instructions', label: 'Instructions Gink follows for everyone in the workspace', placeholder: 'e.g. Use plain language. Mention our ward names. Answer in the language staff write in.', action: 'org_instructions', text: 'Save'}]) :
         (org.instructions ? [{type: 'note', text: 'Workspace instructions: ' + org.instructions}] : []))
       .concat([{type: 'button', label: 'Leave the workspace', action: 'org_leave', text: 'Leave', style: 'danger-ghost'}])});
@@ -748,9 +1190,13 @@ SETTINGS_JS = r"""
         {type: 'button', label: 'Download usage', desc: 'Messages, images and songs per person per day for the last 30 days (a spreadsheet file). Never chats.', action: 'org_usage', text: 'Download'},
         {type: 'input', key: 'org_invite', label: 'Invite by Gink email or phone', placeholder: 'email, or phone with country code (+\u2026)', action: 'org_invite', text: 'Invite'},
         {type: 'list', items: (o.members || []).map(function (m) {
-          return {t: (m.name || m.label) + (m.role === 'admin' ? ' \u00b7 admin' : '') + (m.status === 'invited' ? ' \u00b7 invited' : ''),
+          var me = o.me && m.id === o.me;
+          return {t: (m.name || m.label) + (me ? ' (you)' : '') + (m.role === 'admin' ? ' \u00b7 admin' : '') + (m.status === 'invited' ? ' \u00b7 invited' : ''),
                   m: m.status === 'active' ? (m.messages_today || 0) + ' messages today' : 'hasn\u2019t accepted yet',
-                  button: m.role === 'admin' ? null : {text: 'Remove', action: 'org_remove', value: m.id}}; }),
+                  buttons: me ? [] : [
+                    m.status === 'active' ? {text: m.role === 'admin' ? 'Remove as admin' : 'Make admin', action: 'org_admin',
+                                              value: JSON.stringify({email: m.id, admin: m.role !== 'admin'}), style: 'plain'} : null,
+                    m.role === 'admin' ? null : {text: 'Remove', action: 'org_remove', value: m.id, style: 'danger'}].filter(Boolean)}; }),
          empty: 'Nobody yet.'}]});
       out.push({title: 'Delete the workspace', rows: [
         {type: 'input', key: 'org_delete', label: 'Type the workspace\u2019s name to delete it for everyone', placeholder: org.name, action: 'org_delete', text: 'Delete'}]});
@@ -764,7 +1210,7 @@ SETTINGS_JS = r"""
     if (!t) return [{type: 'note', text: what}];
     if (!t.can) return [{type: 'note', text: what}, {type: 'note', text: t.why}];
     if (!t.genie) return [{type: 'note', text: what},
-      {type: 'button', label: 'Share my Gink Genie sessions', desc: 'You can stop any time, and delete what you shared.', action: 'training_on', text: 'Share'}];
+      {type: 'button', label: 'Share my Gink Genie sessions', desc: 'You can stop any time, and delete what you shared.', action: 'training_on', text: 'Share', icon: 'share'}];
     return [{type: 'info', label: 'Sharing Gink Genie sessions', value: (t.shared || 0) + (t.shared === 1 ? ' shared' : ' shared') +
                (t.since ? ' \u00b7 since ' + new Date(t.since * 1000).toLocaleDateString() : '')},
       {type: 'note', text: what},
@@ -831,7 +1277,8 @@ SETTINGS_JS = r"""
       ctl = '<input class="s-input" data-input="' + r.key + '" value="' + esc(v[r.key] || '') + '" placeholder="' + esc(r.placeholder || '') + '"' + (r.narrow ? ' style="width:90px"' : '') + '>' +
             (r.action ? '<button class="s-btn" data-act="' + r.action + '" data-from="' + r.key + '">' + esc(r.text) + '</button>' : '');
     } else if (r.type === 'button') {
-      ctl = '<button class="s-btn ' + (r.style || '') + '" data-act="' + r.action + '"' + (r.value ? ' data-value="' + esc(r.value) + '"' : '') + '>' + esc(r.text) + '</button>';
+      ctl = r.icon ? iconBtn(r.icon, r.action, r.value, r.text, r.style, r.label)
+                   : '<button class="s-btn ' + (r.style || '') + '" data-act="' + r.action + '"' + (r.value ? ' data-value="' + esc(r.value) + '"' : '') + '>' + esc(r.text) + '</button>';
     } else if (r.type === 'info') {
       ctl = '<span style="color:var(--text-muted);font-size:14px;max-width:420px;text-align:right">' + esc(r.value) + '</span>';
     } else if (r.type === 'voicecar') {
@@ -854,6 +1301,8 @@ SETTINGS_JS = r"""
             '<button class="s-btn" id="lang-open">Change</button>';
     } else if (r.type === 'html') {
       ctl = r.html;
+    } else if (r.type === 'bars') {
+      return barsHtml(r.days || []);
     } else if (r.type === 'meter') {
       var pct = r.limit ? Math.min(100, Math.round(100 * r.used / r.limit)) : 0;
       return '<div class="s-row stack"><div class="lab"><b>' + esc(r.label) + '</b></div><div class="meter2 ' + (pct >= 100 ? 'full' : pct >= 80 ? 'high' : '') +
@@ -869,11 +1318,14 @@ SETTINGS_JS = r"""
         if (it.buttons && it.buttons.length) {      // a row with its own actions: title and details, buttons beside or below
           return '<div class="s-item tall"><div class="tm"><div class="t">' + esc(it.t) + '</div>' + (it.m ? '<div class="m">' + esc(it.m) + '</div>' : '') +
                  '</div><div class="s-item-acts">' + it.buttons.map(function (b) {
+                   if (b.icon) return iconBtn(b.icon, b.action, b.value, b.text, b.style, it.t);
                    return '<button class="s-btn ' + (b.style === 'danger' ? 'danger-ghost' : b.style === 'primary' ? 'primary' : '') + '" data-act="' + b.action +
-                          '" data-value="' + esc(b.value) + '">' + esc(b.text) + '</button>'; }).join('') + '</div></div>';
+                          '" data-value="' + esc(b.value) + '">' + esc(b.text) + '</button>'; }).join('') + '</div></div>' +
+                 (it.editor ? it.editor : '');
         }
         return '<div class="s-item"><div class="t">' + esc(it.t) + '</div>' + (it.m ? '<div class="m">' + esc(it.m) + '</div>' : '') +
-               (it.button ? '<button class="s-btn ' + (it.button.style === 'plain' ? '' : 'danger-ghost') + '" data-act="' + it.button.action + '" data-value="' + esc(it.button.value) + '">' + esc(it.button.text) + '</button>' : '') +
+               (it.button && it.button.icon ? iconBtn(it.button.icon, it.button.action, it.button.value, it.button.text, it.button.style, it.t) : '') +
+               (it.button && !it.button.icon ? '<button class="s-btn ' + (it.button.style === 'plain' ? '' : 'danger-ghost') + '" data-act="' + it.button.action + '" data-value="' + esc(it.button.value) + '">' + esc(it.button.text) + '</button>' : '') +
                (it.button2 ? ' <button class="s-btn danger-ghost" data-act="' + it.button2.action + '" data-value="' + esc(it.button2.value) + '">' + esc(it.button2.text) + '</button>' : '') + '</div>'; }).join('') + '</div>';
     }
     return '<div class="s-row" data-search="' + esc(((r.label || '') + ' ' + (r.desc || '')).toLowerCase()) + '">' + lab + '<div class="ctl">' + ctl + '</div></div>';
@@ -932,6 +1384,7 @@ SETTINGS_JS = r"""
   function setSettingsState(st) {
     ['values', 'info', 'lists'].forEach(function (k) { if (st[k]) { for (var x in st[k]) S[k][x] = st[k][x]; } });
     if (S.info.email) document.getElementById('am-email').textContent = S.info.email;
+    if (MEM.open) renderMemory();
     if (S.open) {
       var a = document.activeElement, keep = a && a.getAttribute && a.getAttribute('data-input');
       var val = keep ? a.value : null;
@@ -1023,9 +1476,17 @@ SETTINGS_JS = r"""
         ginkEmit('settings_action', {name: 'family_set', value: JSON.stringify({teen: t.getAttribute('data-teen'), key: fk, value: fv, tz: tz})});
         return;
       }
+      if (t.getAttribute('data-te') === 'every') {      // Scheduled tasks > Edit: the day or date field that fits
+        var box = t.closest('[data-tsk-edit]');
+        [['day', 'weekly'], ['mday', 'monthly'], ['date', 'once']].forEach(function (f) { var x = box.querySelector('[data-te="' + f[0] + '"]'); if (x) x.hidden = t.value !== f[1]; });
+        return;
+      }
+      if (t.getAttribute('data-te')) return;
       var key = t.getAttribute('data-key'); if (!key) return;
       var val = t.type === 'checkbox' ? t.checked : t.value;
+      if ((key === 'quiet_from' || key === 'quiet_to') && !/^\d{1,2}:\d{2}$/.test(val)) return;
       S.values[key] = val;
+      if (Object.prototype.hasOwnProperty.call(PAGE, key)) { var pv2 = {}; pv2[key] = val; setPagePrefs(pv2); }
       if (key === 'theme' || key === 'chat_font' || key === 'motion') setAppearance(S.values.theme, S.values.chat_font, S.values.motion);
       ginkEmit('setting', {key: key, value: val});
     });
@@ -1034,12 +1495,45 @@ SETTINGS_JS = r"""
       if (seg) {
         var key = seg.getAttribute('data-key'), val = seg.getAttribute('data-value');
         S.values[key] = val; setAppearance(S.values.theme, S.values.chat_font, S.values.motion);
+        if (Object.prototype.hasOwnProperty.call(PAGE, key)) { var pv = {}; pv[key] = val; setPagePrefs(pv); }
         ginkEmit('setting', {key: key, value: val}); renderSettings(); return;
       }
       var b = e.target.closest('[data-act]'); if (!b) return;
       var name = b.getAttribute('data-act'), from = b.getAttribute('data-from'), value = b.getAttribute('data-value');
       if (from) { var inp = document.querySelector('[data-input="' + from + '"]'); value = inp ? inp.value : ''; }
       if (name === 'upgrade') { closeSettings(); ginkEmit('open', 'pro'); return; }
+      if (name === 'memory_view') { openMemory(); return; }                       // Gink's memory (0.1.167)
+      if (name === 'licenses') { openLicenses(); return; }
+      if (name === 'open_panel') { S.panel = value || 'general'; renderSettings(); document.getElementById('s-main').scrollTop = 0;
+                                   ginkEmit('settings_action', {name: 'refresh', value: S.panel}); return; }
+      if (name === 'copy_diagnostics') { copyText2(diagnosticText(), 'Copied. Paste it in your message to support.'); return; }
+      if (name === 'report_problem') {                 // an email to support, for the person to send: their words + the version
+        var said = String(value || '').trim();
+        if (!said) { settingsToast('Write what happened first.', 'err'); return; }
+        if (!S.info.support_email) return;
+        ginkEmit('settings_action', {name: 'open_url', value: 'mailto:' + S.info.support_email + '?subject=' + encodeURIComponent('A problem with Gink') +
+                                      '&body=' + encodeURIComponent(said + '\n\n---\n' + diagnosticText())});
+        S.values.problem = ''; var pt = document.querySelector('[data-input="problem"]'); if (pt) pt.value = '';
+        return;
+      }
+      if (name === 'reset_settings') { confirmDanger('Reset all settings?', 'Every setting goes back to how it started, on all your devices for the ones that follow your account. Your chats, memories, prompts and account stay.', null,
+                                                     function () { ginkEmit('settings_action', {name: 'reset_settings'}); }, 'Reset'); return; }
+      if (name === 'delete_all_shared') { confirmDanger('Delete all shared links?', 'Every link you shared stops working. Your chats stay.', null,
+                                                        function () { ginkEmit('settings_action', {name: 'delete_all_shared'}); }); return; }
+      if (name === 'tsk_edit') { TSK_EDIT = value || ''; renderSettings(); return; }
+      if (name === 'tsk_edit_cancel') { TSK_EDIT = ''; renderSettings(); return; }
+      if (name === 'tsk_save') {                       // the edited task: its words, how often, when, and the email choice
+        var ed = document.querySelector('[data-tsk-edit="' + value + '"]'); if (!ed) return;
+        var te = function (k) { var x = ed.querySelector('[data-te="' + k + '"]'); return x ? (x.type === 'checkbox' ? x.checked : x.value) : ''; };
+        if (!String(te('task')).trim()) { settingsToast('Write the task first.', 'err'); return; }
+        var ch = {id: value, task: String(te('task')).trim(), every: te('every'), at: te('at') || '08:00', notify_email: !!te('email')};
+        if (ch.every === 'weekly') ch.day = parseInt(te('day'), 10) || 0;
+        if (ch.every === 'monthly') ch.day = parseInt(te('mday'), 10) || 1;
+        if (ch.every === 'once') ch.date = te('date');
+        TSK_EDIT = '';
+        ginkEmit('settings_action', {name: 'tsk_save', value: JSON.stringify(ch)});
+        return;
+      }
       if (name === 'memory_import_open' || name === 'memory_import_close') { S.memImport = name === 'memory_import_open'; renderSettings(); return; }
       if (name === 'memory_import_copy') { copyPrompt(); return; }
       if (name === 'memory_import') {
@@ -1138,19 +1632,21 @@ SETTINGS_JS = r"""
   }
 
   // a reusable confirm dialog (re-uses the delete-chat modal)
-  function confirmDanger(title, text, typeWord, onOk) {
+  function confirmDanger(title, text, typeWord, onOk, okLabel) {
     var back = document.getElementById('modal-back'), modal = back.querySelector('.modal');
     var old = modal.innerHTML;
     modal.innerHTML = '<h3></h3><p class="sub" style="font-size:14.5px;color:var(--text-main)"></p>' +
       (typeWord ? '<input class="s-input" id="cd-word" style="width:100%;margin-top:8px" autocomplete="off">' : '') +
-      '<div class="actions"><button class="pill ghost" id="cd-cancel">Cancel</button><button class="pill danger" id="cd-ok">Delete</button></div>';
+      '<div class="actions"><button class="pill ghost" id="cd-cancel">Cancel</button><button class="pill danger" id="cd-ok"></button></div>';
     modal.querySelector('h3').textContent = title; modal.querySelector('p').textContent = text;
+    modal.querySelector('#cd-ok').textContent = okLabel || 'Delete';
     var ok = modal.querySelector('#cd-ok');
     if (typeWord) { ok.disabled = true; ok.style.opacity = 0.5;
       modal.querySelector('#cd-word').addEventListener('input', function () { var good = this.value.trim() === typeWord; ok.disabled = !good; ok.style.opacity = good ? 1 : 0.5; }); }
-    function done() { back.classList.remove('open'); modal.innerHTML = old; rebindDeleteModal(); }
+    function done() { back.classList.remove('open'); back.style.zIndex = ''; modal.innerHTML = old; rebindDeleteModal(); }
     modal.querySelector('#cd-cancel').addEventListener('click', done);
     ok.addEventListener('click', function () { if (ok.disabled) return; done(); onOk(); });
+    back.style.zIndex = '58';                      // above Gink's memory and the licenses list, which sit over Settings
     back.classList.add('open');
     setTimeout(function () { var w = modal.querySelector('#cd-word') || modal.querySelector('#cd-cancel'); if (w) w.focus(); }, 30);
   }
@@ -1210,7 +1706,9 @@ def inject(page: str) -> str:
     js = (SETTINGS_JS.replace("__SICONS__", _json.dumps(sicons))
           .replace("__MEM_IMPORT_PROMPT__", _json.dumps(memory_rules.IMPORT_PROMPT))
           .replace("__GINK_SITE__", _json.dumps(GINK_SITE))
-          .replace("__POLICY_PAGES__", _json.dumps([list(p) for p in POLICY_PAGES])))
+          .replace("__POLICY_PAGES__", _json.dumps([list(p) for p in POLICY_PAGES]))
+          .replace("__ICON_WORDS__", _json.dumps(ICON_WORDS))
+          .replace("__LICENSES__", _json.dumps([list(x) for x in LICENSES])))
     # the page is already built (placeholders filled), so append to its style block
     assert "</style>" in page
     page = page.replace("</style>", SETTINGS_CSS + "</style>", 1)

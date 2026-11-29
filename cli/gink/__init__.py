@@ -18,6 +18,8 @@ The Gink Python SDK (pip install gink-ai), for the Gink Developer API.
     print(client.watch("clip.mp4", "Why does my camera look like this?"))   # a video: its frames (ffmpeg), Gink Pro
     reel = client.read_link("https://www.facebook.com/reel/2322629778521786")  # a link: its caption, what it shows
     print(reel.kind, reel.get("author"), reel.get("text"), reel.get("seen"))
+    print(client.read_file("budget-2027.xlsx"))                            # a file's text: PDF, Word, Excel, PowerPoint
+    site = client.websites.create("A page for Ama's bakery in Accra")       # a website Gink hosts: site.url
     task = client.tasks.create("Give me the top three news stories", every="daily", at="08:00")   # Gink does it daily
     env = client.environments.create(name="notes")
     env.upload("data.csv", open("data.csv", "rb").read())
@@ -28,4 +30,4 @@ from .client import (Client, GinkAPIError, Interaction, Environment, Event, arti
 
 __all__ = ["Client", "GinkAPIError", "Interaction", "Environment", "Event", "artifacts", "maps", "schedules_in", "screen_image",
            "sources", "verify_webhook", "video_frames", "video_parts"]
-__version__ = "0.3.19"
+__version__ = "0.3.23"

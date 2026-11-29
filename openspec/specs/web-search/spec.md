@@ -118,3 +118,35 @@ While the server opens a message's link, the apps and the web app SHALL say what
 #### Scenario: A reel link
 - **WHEN** someone sends a message with a Facebook reel link
 - **THEN** the chat shows "Looking at the reel..." until the answer comes
+
+### Requirement: Search the web off means no web
+With "Search the web" off in Settings, the apps and the web app SHALL neither search the web by themselves nor open the links in a message; a search asked for (Gink Search) SHALL still run.
+
+#### Scenario: A link with Search the web off
+- **WHEN** someone with "Search the web" off sends a link
+- **THEN** the link isn't opened and nothing is searched
+
+### Requirement: Office files behind links
+A link to a Word, Excel, PowerPoint or LibreOffice file SHALL be read like an attached one, also when the site sends it as plain bytes and only its name says what it is.
+
+#### Scenario: A linked workbook
+- **WHEN** someone links https://files.example.org/budget.xlsx
+- **THEN** the answer uses the workbook's rows
+
+### Requirement: Videos behind links are watched whole
+When a link leads to a video file, to a page with its own video, or to a shared Dropbox or Google Drive video, Gink SHALL download it (up to 250 MB), look at moments from across its whole length and hear what is said in its first 30 minutes before answering, and the link's card SHALL say it was watched. Videos on social sites SHALL stay previews, said honestly.
+
+#### Scenario: A news page with its own video
+- **WHEN** someone sends a link to a news article whose page carries its own video file
+- **THEN** Gink answers about what happens in the whole video, from beginning to end
+
+#### Scenario: A reel on a social site
+- **WHEN** someone sends a link to an Instagram reel
+- **THEN** Gink uses the reel's preview and says it only saw the preview
+
+### Requirement: The news shows what it says
+Asked for the news, Gink SHALL read the top stories from newsrooms around the world one by one while the player shows the story being read: the newsroom's own video of it, else a recent news video whose title matches the story, else its picture -- never an unrelated channel or live stream.
+
+#### Scenario: A story without its own video
+- **WHEN** a story's article has no video and no recent video matches its headline
+- **THEN** the player shows the story's picture while Gink reads it

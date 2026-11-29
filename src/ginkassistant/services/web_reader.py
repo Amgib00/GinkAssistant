@@ -39,11 +39,21 @@ try:
     from . import link_kinds as lk
 except ImportError:                                    # the server image: modules side by side
     import link_kinds as lk
+try:
+    from . import attachments as office              # Word, Excel, PowerPoint and LibreOffice files (0.1.165)
+except ImportError:
+    import attachments as office
+try:
+    from . import video_watch                        # watching a whole video from a link (0.1.166)
+except ImportError:
+    import video_watch
 
 MAX_BYTES = 2_000_000                # a page (enough for its head and text)
 PDF_BYTES = 15_000_000
 IMAGE_BYTES = 6_000_000
 LOOK_BYTES = 2_900_000               # the vision model takes pictures up to 4 MB as base64
+PICTURE_SECONDS = 900                # a looked-at picture, kept for the chat's link card (0.1.165)
+PICTURE_STORE_BYTES = 40_000_000     # all of them together, at most
 MEDIA_BYTES = 24_000_000             # Whisper takes up to 25 MB
 MAX_CHARS = 9000                     # per link, for the AI
 MAX_PAGES = 3                        # links per message
@@ -51,6 +61,10 @@ PDF_PAGES = 40
 CACHE_SECONDS = 600
 LINK_SECONDS = 30                    # one link, its picture looked at included (what's found by then is kept)
 HEAR_SECONDS = 75                    # listening to an audio or video file, on top
+WATCH_BYTES = 250_000_000            # a linked video, downloaded to watch all of it (0.1.166): a bigger one, its start
+WATCH_DOWNLOAD_SECONDS = 45
+WATCH_SECONDS = 75                   # its frames looked at and its words heard, at the same time
+MEDIA_EXT = (".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".mp3", ".m4a", ".wav", ".ogg", ".oga", ".opus", ".flac", ".aac")
 UA = "Mozilla/5.0 (compatible; GinkReader/1.1; +https://amgib00.github.io/GinkAssistant/)"
 ACCEPT = ("text/html,application/xhtml+xml,application/json;q=0.9,application/pdf;q=0.9,text/plain;q=0.8,"
           "image/*;q=0.7,video/*;q=0.5,audio/*;q=0.5,*/*;q=0.3")
@@ -64,6 +78,8 @@ GENERIC_TITLES = {"facebook", "instagram", "threads", "linkedin", "x", "twitter"
 
 See = Callable[[str, str], Awaitable[str]]           # (picture as a data URL, what it is) -> what it shows
 Hear = Callable[[bytes, str], Awaitable[str]]        # (audio or video bytes, format) -> what's said
+# (contact sheets of a video's frames as data URLs, how they're laid out, what it is, its length) -> what it shows
+Watch = Callable[[List[str], str, str, float], Awaitable[str]]
 
 
 def _generic_title(title: str, social: bool) -> bool:
@@ -175,7 +191,7 @@ def _limit_for(kind: str) -> int:
         return MAX_BYTES
     if "application/pdf" in kind:
         return PDF_BYTES
-    if "wordprocessingml" in kind:
+    if any(marker in kind for marker, _ext in lk.OFFICE_TYPES):
         return PDF_BYTES
     if kind.startswith("image/"):
         return IMAGE_BYTES
@@ -184,9 +200,10 @@ def _limit_for(kind: str) -> int:
     return 0
 
 
-async def get(client, url: str, accept: str = ACCEPT) -> dict:
+async def get(client, url: str, accept: str = ACCEPT, media_ok: bool = False) -> dict:
     """One GET through the safety checks: {"url", "type", "data", "whole"} or {"url", "error"} -- every redirect
-    checked again, the peer's address too, the size capped by the type."""
+    checked again, the peer's address too, the size capped by the type. media_ok: an audio or video file comes back
+    unread as {"url", "type", "media": True, "length"} (download() saves it to watch it, 0.1.166)."""
     current = url
     for _ in range(5):
         why = await allowed(current)
@@ -204,6 +221,15 @@ async def get(client, url: str, accept: str = ACCEPT) -> dict:
             if r.status_code != 200:
                 return {"url": current, "type": kind, "error": f"the site answered {r.status_code}"}
             limit = _limit_for(kind)
+            bare = kind.split(";")[0] in ("application/octet-stream", "binary/octet-stream", "")
+            if media_ok and video_watch.available() and (kind.startswith(("audio/", "video/")) or "application/ogg" in kind
+                                                         or (bare and current.lower().split("?")[0].endswith(MEDIA_EXT))):
+                size = r.headers.get("content-length", "")
+                return {"url": current, "type": kind or "video/unknown", "media": True,
+                        "length": int(size) if size.isdigit() else 0}
+            if not limit and kind.split(";")[0] in ("application/octet-stream", "binary/octet-stream", "application/zip") \
+                    and (lk.office_ext(current) or current.lower().split("?")[0].endswith(".pdf")):
+                limit = PDF_BYTES                              # a document sent as "some bytes": its name says what
             if not limit:
                 return {"url": current, "type": kind, "error": "that isn't something Gink can open (" + kind.split(";")[0] + ")"}
             size = r.headers.get("content-length", "")
@@ -219,6 +245,75 @@ async def get(client, url: str, accept: str = ACCEPT) -> dict:
                 return {"url": current, "type": kind, "error": "it's too big to open here"}
             return {"url": current, "type": kind, "data": data, "whole": whole, "encoding": r.encoding}
     return {"url": current, "error": "too many redirects"}
+
+
+async def download(client, url: str, path: str, limit: int = WATCH_BYTES) -> dict:
+    """An audio or video file saved to `path` through the same checks as get() (every redirect, the peer's address):
+    {"url", "type", "bytes", "whole"} or {"url", "error"}. A file bigger than `limit`: its first `limit` bytes."""
+    current = url
+    for _ in range(5):
+        why = await allowed(current)
+        if why:
+            return {"url": current, "error": why}
+        async with client.stream("GET", current, headers={"User-Agent": UA, "Accept": "video/*,audio/*;q=0.9,*/*;q=0.5"}) as r:
+            peer = _peer_ip(r)
+            if peer and not public_address(peer):
+                return {"url": current, "error": "that address is on a private network"}
+            if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
+                current = urljoin(current, r.headers["location"])
+                continue
+            kind = r.headers.get("content-type", "").lower().strip()
+            if r.status_code != 200:
+                return {"url": current, "type": kind, "error": f"the site answered {r.status_code}"}
+            if "html" in kind:
+                return {"url": current, "type": kind, "error": "it led to a web page, not the video itself"}
+            got = 0
+            with open(path, "wb") as f:
+                async for chunk in r.aiter_bytes():
+                    f.write(chunk[:max(0, limit - got)])
+                    got += len(chunk)
+                    if got >= limit:
+                        break
+            return {"url": current, "type": kind, "bytes": min(got, limit), "whole": got < limit}
+    return {"url": current, "error": "too many redirects"}
+
+
+async def _watch_file(path: str, kind: str, what: str, watch: Optional["Watch"], hear: Optional[Hear]) -> dict:
+    """A downloaded video or audio file, watched and heard at the same time: {"seconds", "watched", "frames",
+    "heard", "heard_upto"} (what could be done)."""
+    loop = asyncio.get_running_loop()
+    mi = await loop.run_in_executor(None, video_watch.media_info, path)
+    out: dict = {"seconds": int(mi["duration"])} if mi["duration"] else {}
+    if not (mi["video"] or mi["audio"]):
+        out["broken"] = True
+        return out
+
+    async def look():
+        if not (watch and mi["video"]):
+            return
+        shots = await loop.run_in_executor(None, video_watch.frames, path, video_watch.frame_times(mi["duration"]))
+        made = await loop.run_in_executor(None, video_watch.sheets, shots)
+        if not made:
+            return
+        out["frames"] = len(shots)
+        pics = ["data:image/jpeg;base64," + base64.b64encode(jpg).decode() for _t, jpg in made]
+        seen = await watch(pics, video_watch.sheet_words([t for t, _ in made]), what, mi["duration"])
+        if seen:
+            out["watched"] = lk.safe_text(str(seen))[:3000]
+
+    async def listen():
+        if not (hear and mi["audio"]):
+            return
+        audio, mime = await loop.run_in_executor(None, video_watch.audio_for_listening, path)
+        if not audio:
+            return
+        heard = await hear(audio, mime)
+        if heard:
+            out["heard"] = lk.safe_text(str(heard))[:MAX_CHARS * 2]
+            if mi["duration"] > video_watch.HEAR_MAX_SECONDS:
+                out["heard_upto"] = video_watch.HEAR_MAX_SECONDS
+    await asyncio.gather(look(), listen(), return_exceptions=True)
+    return out
 
 
 async def get_json(client, url: str) -> Optional[dict]:
@@ -271,18 +366,18 @@ def pdf_text(data: bytes) -> tuple:
         return "", 0
 
 
-def docx_text(data: bytes) -> str:
-    import zipfile
+def office_text(data: bytes, ext: str) -> str:
+    """A Word, Excel, PowerPoint or LibreOffice file's text ("" when it can't be read). attachments.py's readers:
+    every part's unpacked size checked first (zip bombs aren't opened), sheets read row by row."""
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            if z.getinfo("word/document.xml").file_size > 20_000_000:       # a "zip bomb": not opened
-                return ""
-            xml = z.read("word/document.xml").decode("utf-8", "ignore")
+        text = office.office_plain(data, "linked." + ext)
     except Exception:
         return ""
-    xml = re.sub(r"</w:p>", "\n", xml)
-    text = html_module.unescape(lk._ANY_TAG.sub("", xml))
-    return lk.safe_text(re.sub(r"\n{3,}", "\n\n", text).strip())[:MAX_CHARS]
+    return lk.safe_text(text)[:MAX_CHARS * 2]
+
+
+def docx_text(data: bytes) -> str:
+    return office_text(data, "docx")[:MAX_CHARS]
 
 
 def _merge(info: dict, found: dict, keep: bool = True) -> None:
@@ -328,16 +423,19 @@ def youtube_id(url: str) -> str:
     return m.group(1) if m else ""
 
 
-async def fetch_link(url: str, see: Optional[See] = None, hear: Optional[Hear] = None, keys: Optional[dict] = None) -> dict:
+async def fetch_link(url: str, see: Optional[See] = None, hear: Optional[Hear] = None, keys: Optional[dict] = None,
+                     watch: Optional[Watch] = None) -> dict:
     """Everything Gink can open of one link: {"url", "site", "kind", "title", "author", "date", "seconds", "stats",
-    "text", "body", "image", "seen", "heard", "note"} -- or with "error". Cached for 10 minutes."""
+    "text", "body", "image", "seen", "heard", "watched", "note"} -- or with "error". Cached for 10 minutes.
+    watch: a video the link leads to is downloaded and watched whole -- its frames and its words (0.1.166)."""
     keys = keys or {}
-    key = url + ("|see" if see else "") + ("|hear" if hear else "")
+    key = url + ("|see" if see else "") + ("|hear" if hear else "") + ("|watch" if watch else "")
     hit = _CACHE.get(key)
     if hit and time.time() - hit[0] < CACHE_SECONDS:
         return dict(hit[1])
     try:
-        info = await asyncio.wait_for(_open(url, see, hear, keys), LINK_SECONDS + HEAR_SECONDS + 10)   # a last guard
+        guard = LINK_SECONDS + HEAR_SECONDS + 10 + (WATCH_DOWNLOAD_SECONDS + WATCH_SECONDS if watch else 0)
+        info = await asyncio.wait_for(_open(url, see, hear, keys, watch), guard)    # a last guard
     except asyncio.TimeoutError:
         info = {"url": url, **_site_fields(url), "error": "it took too long to open"}
     except Exception as exc:
@@ -349,9 +447,54 @@ async def fetch_link(url: str, see: Optional[See] = None, hear: Optional[Hear] =
     return dict(info)
 
 
-def cached(url: str, see: bool = False, hear: bool = False) -> bool:
+_PICTURES: Dict[str, tuple] = {}     # token -> (time, type, bytes)
+
+
+def keep_picture(data: bytes, mime: str) -> str:
+    """Keep a link's picture briefly for the chat's card; its token (unguessable, shown only to who opened the link)."""
+    now = time.time()
+    for k in [k for k, v in _PICTURES.items() if now - v[0] > PICTURE_SECONDS]:
+        _PICTURES.pop(k, None)
+    total = sum(len(v[2]) for v in _PICTURES.values())
+    while _PICTURES and total + len(data) > PICTURE_STORE_BYTES:
+        oldest = min(_PICTURES, key=lambda k: _PICTURES[k][0])
+        total -= len(_PICTURES.pop(oldest)[2])
+    token = secrets.token_urlsafe(18)
+    _PICTURES[token] = (now, mime, data)
+    return token
+
+
+def picture(token: str) -> Optional[tuple]:
+    """(type, bytes) of a kept picture, or None (unknown, or older than 15 minutes)."""
+    hit = _PICTURES.get(str(token or ""))
+    if not hit or time.time() - hit[0] > PICTURE_SECONDS:
+        return None
+    return hit[1], hit[2]
+
+
+def card(info: dict) -> dict:
+    """What the chat shows for a link Gink opened: a card above the answer (0.1.165)."""
+    stats = info.get("stats") or {}
+    note = str(info.get("note") or "")
+    first = " ".join(str(info.get("text") or "").split())
+    out = {"url": info.get("url"), "site": info.get("site"), "kind": info.get("kind"),
+           "what": re.sub(r"^an? ", "", lk.a_kind(info)),
+           "title": str(info.get("title") or first)[:140],
+           "author": str(info.get("author") or "")[:80],
+           "length": lk.length_words(info["seconds"]) if info.get("seconds") else "",
+           "views": stats.get("views"), "likes": stats.get("likes"),
+           "pages": info.get("pages"), "slides": info.get("slides"),
+           "picture": f"/links/picture/{info['picture_id']}" if info.get("picture_id") and picture(info["picture_id"]) else "",
+           "preview_only": note.startswith("Only the ") and "preview" in note,
+           "watched": bool(info.get("watched")) or None, "heard": bool(info.get("heard")) or None,
+           "walled": "sign-in page" in note,
+           "error": str(info.get("error") or "")[:160]}
+    return {k: v for k, v in out.items() if v not in (None, "", False, 0)}
+
+
+def cached(url: str, see: bool = False, hear: bool = False, watch: bool = False) -> bool:
     """Opened in the last 10 minutes (the same way): opening it again costs nothing."""
-    hit = _CACHE.get(url + ("|see" if see else "") + ("|hear" if hear else ""))
+    hit = _CACHE.get(url + ("|see" if see else "") + ("|hear" if hear else "") + ("|watch" if watch else ""))
     return bool(hit and time.time() - hit[0] < CACHE_SECONDS)
 
 
@@ -377,10 +520,12 @@ async def _within(job, seconds: float):
         return None
 
 
-async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict) -> dict:
+async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict, watch: Optional[Watch] = None) -> dict:
     import httpx
     site = lk.site_of(url)
     info: dict = {"url": url, "site": site["name"], "kind": site["kind"]}
+    fetch_url = lk.direct_file(url)                   # a Dropbox or Google Drive share: the file itself (0.1.166)
+    media_url, media_kind = "", ""
     official_url = site["oembed"] or lk.meta_oembed(url, keys.get("meta", ""), keys.get("meta_version") or "v22.0")
     picture, media, media_type = b"", b"", ""
     started = time.monotonic()
@@ -391,7 +536,8 @@ async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict) 
         parts = lk.bluesky_parts(url)
         vid = youtube_id(url) if site["name"] == "YouTube" and keys.get("youtube") else ""
         page, official, bsky, ytapi = await asyncio.gather(
-            _within(get(client, url), 18), _within(get_json(client, official_url) if official_url else None, 12),
+            _within(get(client, fetch_url, media_ok=bool(watch or hear)), 18),
+            _within(get_json(client, official_url) if official_url else None, 12),
             _within(_bluesky(client, *parts) if parts else None, 12),
             _within(_youtube_api(client, vid, keys["youtube"]) if vid else None, 12))
         if page is None:
@@ -402,9 +548,16 @@ async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict) 
         if isinstance(official, dict):
             _merge(info, lk.from_oembed(official))
             info["official"] = True
-        if isinstance(page, dict) and page.get("data") is not None:
+        if isinstance(page, dict) and page.get("media"):        # a video or audio file itself (0.1.166): watched
+            media_url, media_kind = page["url"], page.get("type", "")
+            info["kind"] = "audio" if media_kind.startswith("audio/") else "video"
+            if page["url"] != fetch_url:
+                info["url"] = page["url"] if fetch_url == url else url
+        elif isinstance(page, dict) and page.get("data") is not None:
             kind = page.get("type", "")
             info["url"] = page.get("url") or url                 # where a short link led
+            if fetch_url != url:
+                info["url"] = url                                # a Dropbox or Drive share: its own link
             if page["url"] != url and site["name"] != lk.site_of(page["url"])["name"]:
                 site = lk.site_of(page["url"])                    # a short link to another site (bit.ly -> facebook)
                 info["site"], info["kind"] = site["name"], site["kind"]
@@ -425,6 +578,11 @@ async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict) 
                     info["body"] = text                          # an ordinary page: its words
                 if str(found.get("type", "")).startswith("video") and info.get("kind") in ("page", "post"):
                     info["kind"] = "video"
+                video = lk.page_video(meta, found, info["url"])   # the page's own video file (og:video, JSON-LD)
+                if video and site["name"] not in SOCIAL and (watch or hear):
+                    media_url, media_kind = video, str(meta.get("og:video:type") or "")
+                    if info.get("kind") in ("page", "post"):
+                        info["kind"] = "video"
                 if found.get("site") and site["name"] not in SOCIAL:
                     info["site"] = found["site"]
                 if lk.walled(site["name"], found, text) and not info.get("official"):
@@ -442,10 +600,15 @@ async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict) 
                 info["body"], info["pages"] = got or ("", 0)
                 if not info["body"]:
                     info["note"] = "This PDF has no text Gink can read (it may be a scan, locked, or too slow to read)."
-            elif "wordprocessingml" in kind:
-                info["kind"] = "Word document"
-                info["body"] = await _within(asyncio.get_running_loop().run_in_executor(None, docx_text, page["data"]),
-                                             min(10, left() - 2)) or ""
+            elif lk.office_ext(info["url"], kind) and page["data"][:2] == b"PK":     # an Office file (a zip)
+                ext = lk.office_ext(info["url"], kind)
+                info["kind"] = lk.FILE_KINDS[ext]
+                info["body"] = await _within(asyncio.get_running_loop().run_in_executor(None, office_text, page["data"], ext),
+                                             min(15, left() - 2)) or ""
+                if not info["body"]:
+                    info["note"] = f"Gink couldn't read this {info['kind']}'s text (it may be empty, locked or damaged)."
+                elif "[Slide " in info["body"]:
+                    info["slides"] = info["body"].count("[Slide ")
             elif kind.startswith("image/"):
                 info["kind"], picture = "picture", page["data"]
             elif kind.startswith(("audio/", "video/")) or "application/ogg" in kind:
@@ -459,6 +622,27 @@ async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict) 
                     info["official"] = True
         elif isinstance(page, dict) and page.get("error") and not any(info.get(k) for k in ("text", "title")):
             info["error"] = page["error"]
+        if media_url and (watch or hear) and video_watch.available():
+            path = video_watch.temp_file()
+            try:
+                got = await _within(download(client, media_url, path), WATCH_DOWNLOAD_SECONDS)
+                if got and got.get("bytes") and not got.get("error"):
+                    found = await _within(_watch_file(path, got.get("type") or media_kind, lk.a_kind(info), watch, hear),
+                                          WATCH_SECONDS)
+                    if found and found.get("broken"):
+                        info["note"] = "Gink downloaded its file but couldn't play it (it may be damaged or in an odd format)."
+                    elif found:
+                        if found.get("seconds") and not info.get("seconds"):
+                            info["seconds"] = found["seconds"]
+                        for k in ("watched", "frames", "heard", "heard_upto"):
+                            if found.get(k):
+                                info[k] = found[k]
+                        if not got.get("whole"):
+                            info["partial"] = True
+                elif got and got.get("error"):
+                    info.setdefault("note", f"Its video couldn't be downloaded to watch it: {got['error']}.")
+            finally:
+                video_watch.forget(path)
         if info.get("image"):
             info["image"] = urljoin(info.get("url") or url, str(info["image"]))
         # what its picture shows -- a reel's cover, a post's photo, the picture itself
@@ -468,6 +652,8 @@ async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict) 
                                     min(8, left() - 4))
                 picture = (got or {}).get("data") or b""
             mime = picture_type(picture) if len(picture) <= LOOK_BYTES else ""
+            if mime:
+                info["picture_id"] = keep_picture(picture, mime)     # the chat's card shows the same picture
             seen = await _within(see(f"data:{mime};base64," + base64.b64encode(picture).decode(), lk.a_kind(info)),
                                  min(20, left())) if mime else None
             if seen:
@@ -476,6 +662,11 @@ async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict) 
         heard = await _within(hear(media, media_type), HEAR_SECONDS)
         if heard:
             info["heard"] = lk.safe_text(str(heard))[:MAX_CHARS]
+    if info.get("partial") and (info.get("watched") or info.get("heard")):
+        info.setdefault("note", f"Gink watched the start of it: the file is bigger than it can download here "
+                                f"({WATCH_BYTES // 1_000_000} MB).")
+    elif info.get("heard_upto"):
+        info.setdefault("note", f"Gink heard the first {info['heard_upto'] // 60} minutes of what's said in it.")
     if info.get("kind") == "picture" and not info.get("seen"):
         info.setdefault("note", "This is a picture; Gink couldn't look at it here. Attached to the chat, Gink can.")
     if media and not info.get("heard"):
@@ -488,18 +679,18 @@ async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict) 
     for k in ("text", "body", "title", "author"):
         if info.get(k):
             info[k] = lk.safe_text(str(info[k]))
-    if not any(info.get(k) for k in ("text", "body", "title", "seen", "heard", "error", "note")):
+    if not any(info.get(k) for k in ("text", "body", "title", "seen", "heard", "watched", "error", "note")):
         info["error"] = "it had nothing Gink could read"
     return info
 
 
 async def read_links(text: str = "", see: Optional[See] = None, hear: Optional[Hear] = None, keys: Optional[dict] = None,
-                     links: Optional[List[str]] = None) -> List[dict]:
+                     links: Optional[List[str]] = None, watch: Optional[Watch] = None) -> List[dict]:
     """Every link in a message (or the given ones), opened at the same time."""
     links = links if links is not None else find_links(text)
     if not links:
         return []
-    return list(await asyncio.gather(*(fetch_link(u, see, hear, keys) for u in links[:MAX_PAGES])))
+    return list(await asyncio.gather(*(fetch_link(u, see, hear, keys, watch) for u in links[:MAX_PAGES])))
 
 
 def context_note(pages: List[dict], today: str = "", earlier: bool = False, code: str = "", budget: int = 12000) -> str:

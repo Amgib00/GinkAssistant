@@ -1,6 +1,6 @@
 <!--
 title: Developers
-description: Build with Gink: the Developer API, Python and JavaScript SDKs and a CLI for chat, managed agents, maps, voice messages, memory and batches.
+description: Build with Gink: the Developer API, Python and JavaScript SDKs and a CLI for chat, managed agents, links and videos, the news, maps, voice messages, memory, usage and batches.
 -->
 <section class="page-head">
   <div class="wrap">
@@ -20,10 +20,15 @@ description: Build with Gink: the Developer API, Python and JavaScript SDKs and 
         <li><a href="#start">Get started</a></li>
         <li><a href="#chat">Chat</a></li>
         <li><a href="#agents">Agents</a></li>
+        <li><a href="#projects">Projects</a></li>
+        <li><a href="#run-code">Running code</a></li>
         <li><a href="#tasks">Scheduled tasks</a></li>
         <li><a href="#artifacts">Artifacts, the web and code</a></li>
         <li><a href="#links">Links</a></li>
+        <li><a href="#files">Files</a></li>
+        <li><a href="#websites">Websites</a></li>
         <li><a href="#maps">Maps and places</a></li>
+        <li><a href="#news">The news</a></li>
         <li><a href="#voice">Voice messages</a></li>
         <li><a href="#memory">Memory</a></li>
         <li><a href="#batches">Many requests at once</a></li>
@@ -48,9 +53,11 @@ print(client.search("When does the rainy season start in Nairobi?"))</code></pre
 <pre><code>curl {{API}}/v1/chat/completions \
   -H "Authorization: Bearer $GINK_API_KEY" -H "Content-Type: application/json" \
   -d '{"messages": [{"role": "user", "content": "Hello, Gink"}]}'</code></pre>
+      <p>A long answer can run past the model&rsquo;s length limit. Send <code>"gink_continue": true</code> and Gink asks for the rest by itself and joins it on, so the answer you get is whole.</p>
 
       <h2 id="agents">Agents</h2>
-      <p>A managed agent takes a task, writes a plan, and works through up to 60 steps in a workspace that keeps its files between runs. It reads web pages, searches, and reads and writes files. If it stops with steps of its plan still open, it&rsquo;s told to carry on.</p>
+      <p>A managed agent takes a task, writes a plan, and works through up to 60 steps in a workspace that keeps its files between runs. It reads web pages, searches several sources and checks key facts in more than one, reads and writes files, and works out every number exactly with its <code>calculate</code> tool. If it stops with steps of its plan still open, it&rsquo;s told to carry on.</p>
+      <p>It thinks hardest where it counts: with <code>effort</code> left at <code>"auto"</code>, it plans and checks its answer at high effort and takes the steps in between at medium (or choose <code>"low"</code>, <code>"medium"</code> or <code>"high"</code> for every step). After a substantial task, it reviews its answer against the task before giving it, fixing anything missing or wrong; <code>review=False</code> skips that. Give it a <code>project</code> and it works with that project&rsquo;s instructions, files and chats.</p>
 <pre><code>run = client.interactions.create(
     input="Put the prices from example.org/prices in prices.md",
     max_steps=30,          # 1 to 60
@@ -60,7 +67,18 @@ print(run.output_text, run.files_changed)
 
 for event in client.interactions.create(input="Plan a week of meals", stream=True):
     print(event.type, event.data)       # every step as it happens</code></pre>
-      <p>In JavaScript, <code>await gink.interactions.create({ input, max_steps: 30 })</code>; in a terminal, <code>gink agent "task"</code>. Agents can also run on a schedule (<code>client.schedules.create(task, every="daily", at="08:00")</code>) and call a webhook when they finish.</p>
+      <p>In JavaScript, <code>await gink.interactions.create({ input, max_steps: 30, effort: "high", project })</code>; in a terminal, <code>gink agent "task" --project ID --effort high</code>. Agents can also run on a schedule (<code>client.schedules.create(task, every="daily", at="08:00")</code>) and call a webhook when they finish.</p>
+
+      <h2 id="projects">Projects</h2>
+      <p>Projects are the Workspace&rsquo;s folders, the same ones people see in Gink&rsquo;s apps: a name, a kind (work, study, coding, travel, a business and more: <code>client.projects.kinds()</code>), instructions Gink follows in every chat of the project, and files it reads there. Ask with <code>project</code> and the answer knows the project: its instructions, the parts of its files that matter for the question, and what its other chats are about.</p>
+<pre><code>trip = client.projects.create("Kyoto in April", kind="travel")
+client.projects.add_file(trip.id, "hotel-shortlist.pdf")          # PDF, Word, Excel, text, code
+client.projects.add_file(trip.id, text="We like quiet temples.", name="notes.md")
+print(client.chat("Plan day two", project=trip.id))</code></pre>
+      <p>In JavaScript, <code>await gink.projects.create("Kyoto in April", { kind: "travel" })</code> and <code>gink.chat(text, { project })</code>; in a terminal, <code>gink projects new "Kyoto in April" --kind travel</code>, <code>gink projects add ID file.pdf</code> and <code>gink --project ID "Plan day two"</code>. With the raw API, send <code>"gink_project": id</code> to <code>/v1/chat/completions</code>. Deleting a project keeps its chats.</p>
+
+      <h2 id="run-code">Running code</h2>
+      <p><code>client.code.run("print(sum(range(10)))")</code> runs Python 3.14 or JavaScript in Gink&rsquo;s WebAssembly sandbox: no internet, files read-only at <code>/work</code>, and limits on time, memory and output. Agents use it as their <code>code</code> tool to analyse data and test what they write. It&rsquo;s switched on server by server: until it is, <code>GET /v1/code/runtimes</code> says <code>"enabled": false</code> and runs answer <code>503 code_not_enabled</code>. In a terminal, <code>gink run script.py</code>.</p>
 
       <h2 id="tasks">Scheduled tasks</h2>
       <p>A task runs by itself at its time, in your time zone: Gink does it (searching the web as it needs) and the result lands in the task&rsquo;s own chat in your Gink apps, and by email with <code>notify_email</code>. <code>every</code> is <code>once</code>, <code>daily</code>, <code>weekdays</code>, <code>weekly</code>, <code>monthly</code> or <code>hourly</code> (Gink Pro). Free has 3 tasks, Gink Pro 25; each run counts as one message.</p>
@@ -90,7 +108,23 @@ print(reel.kind, reel.get("author"), reel.get("text"), reel.get("seen"))
 found = client.links.read(text="Compare https://example.org/plan-a and https://example.org/plan-b")
 for link in found.links:
     print(link.get("title"), link.get("error") or "")</code></pre>
-      <p>Over HTTP: <code>POST /v1/links/read</code> with <code>{"url"}</code>, <code>{"urls"}</code> (up to 3) or <code>{"text"}</code>; <code>"look": false</code> skips pictures, <code>"listen": false</code> audio and video. In JavaScript, <code>await gink.readLink(url)</code> and <code>gink.links.read()</code>; in a terminal, <code>gink read URL ["question"]</code>. Chat with <code>gink_web="auto"</code> opens the links in a question the same way.</p>
+      <p>A link to a video file, or to a page with its own video (a news site, a shared Dropbox or Google Drive file), is watched whole: Gink looks at moments from start to end and listens to the first 30 minutes, and <code>watched</code> says what happens in it, in order. Videos on social sites stay previews, and <code>note</code> says so.</p>
+      <p>Over HTTP: <code>POST /v1/links/read</code> with <code>{"url"}</code>, <code>{"urls"}</code> (up to 3) or <code>{"text"}</code>; <code>"look": false</code> skips pictures and watching, <code>"listen": false</code> audio and video sound. In JavaScript, <code>await gink.readLink(url)</code> and <code>gink.links.read()</code>; in a terminal, <code>gink read URL ["question"]</code>. Chat with <code>gink_web="auto"</code> opens the links in a question the same way.</p>
+
+      <h2 id="files">Files</h2>
+      <p>Gink reads a file the way its apps read an attachment and gives you its text: every page of a PDF, a Word document, every sheet of an Excel workbook row by row (cells separated by tabs, dates as dates), every slide of a PowerPoint deck with its speaker notes, LibreOffice documents, spreadsheets and presentations, and text or code. Up to 20 MB; nothing is kept.</p>
+<pre><code>text = client.read_file("budget-2027.xlsx")
+deck = client.files.read("rainy-season-plan.pptx")
+print(deck.slides, deck.text[:400])</code></pre>
+      <p>Over HTTP: <code>POST /v1/files/read</code> with a multipart <code>file</code>, or JSON <code>{"name", "data"}</code> (a data: URL) or <code>{"name", "base64"}</code>. In JavaScript, <code>await gink.readFile(file)</code>; in a terminal, <code>gink read plan.pptx</code>, or <code>gink read plan.pptx "what's the first step?"</code> for an answer from it.</p>
+
+      <h2 id="websites">Websites</h2>
+      <p>The same websites Gink makes in its apps, hosted by Gink at <code>/s/&lt;id&gt;</code>: made from a description, published from your own HTML, changed with an instruction. Outside scripts and password fields are taken out of every page.</p>
+<pre><code>site = client.websites.create("A one-page site for Ama's bakery in Osu, Accra, with opening hours")
+print(site.url)
+client.websites.edit(site.id, "make the header green and add a menu section")
+html = client.websites.get(site.id).html</code></pre>
+      <p>Over HTTP: <code>POST /v1/websites</code>, <code>POST /v1/websites/publish</code>, <code>POST /v1/websites/{id}/edit</code>, <code>GET /v1/websites</code>, <code>GET /v1/websites/{id}</code>, <code>DELETE /v1/websites/{id}</code>. Making or changing a website counts as a message. In JavaScript, <code>gink.websites</code>; in a terminal, <code>gink site "description"</code> and <code>gink sites</code>.</p>
 
       <h2 id="maps">Maps and places</h2>
       <p>Ask with <code>gink_maps</code> and answers about places end with a map block: a title, and each place&rsquo;s name, coordinates and kind (museum, cafe, park and so on), ready to draw on your own map. Places by name or address come from OpenStreetMap, and a picture of a place comes from its Wikipedia article, like the photos on Gink&rsquo;s map cards.</p>
@@ -102,6 +136,12 @@ client.geo("Zeitz MOCAA, Cape Town")                  # name, address, lat, lon,
 client.place_photo("Zeitz MOCAA", -33.9085, 18.4228)  # image, title, page, credit (None when there's none)</code></pre>
       <p>In JavaScript, <code>gink.placePhoto(name, lat, lon)</code>; in a terminal, <code>gink map "Zeitz MOCAA, Cape Town" --photos</code>.</p>
 
+      <h2 id="news">The news</h2>
+      <p>Today&rsquo;s top stories from newsrooms around the world (BBC News, Al Jazeera, France 24, DW, Africanews, CNA, ABC News Australia, NPR, Euronews), each with its own video when it has one: the newsroom&rsquo;s own, or a recent video of the same story. <code>spoken</code> is what Gink reads for it.</p>
+<pre><code>for story in client.news():
+    print(story.source, story.title, story.get("video"))</code></pre>
+      <p>Over HTTP: <code>GET /v1/news</code>. In JavaScript, <code>await gink.news()</code>; in a terminal, <code>gink news</code>.</p>
+
       <h2 id="voice">Voice messages</h2>
       <p>Speech to text in any language (WAV, WebM, OGG, M4A, MP3, FLAC), and Gink&rsquo;s natural voice back.</p>
 <pre><code>text = client.audio.transcribe("voice-note.m4a")
@@ -111,9 +151,20 @@ open("reply.wav", "wb").write(wav)</code></pre>
 
       <h2 id="memory">Memory</h2>
       <p>The same memory as the app, with the same rules: sensitive topics only if you ask for them, and never passwords, codes or card numbers. <a href="memory.html">How memory works</a>.</p>
-<pre><code>client.memories.generate(messages)       # the lasting facts in a conversation, remembered
-prompt = client.memories.import_prompt() # what to ask your other AI assistant
-client.memories.import_text(its_answer)  # add what it remembered about you</code></pre>
+<pre><code>for m in client.memories.list():                     # everything Gink remembers, like Settings &gt; Memory
+    print(m.id, m.text)
+client.memories.add("I moved to Kigali")             # a fact said again replaces the old one
+client.memories.update(m.id, "I teach maths in Kigali")  # new words; it keeps its id
+client.memories.forget(m.id)
+client.memories.generate(messages)                   # the lasting facts in a conversation, remembered
+prompt = client.memories.import_prompt()             # what to ask your other AI assistant
+client.memories.import_text(its_answer)              # add what it remembered about you</code></pre>
+      <p>Over HTTP: <code>GET</code> and <code>POST /v1/memories</code>, <code>PATCH</code> and <code>DELETE /v1/memories/{id}</code> with <code>{"text"}</code>. In JavaScript, <code>gink.memories.update(id, text)</code>; in a terminal, <code>gink memories</code>, <code>gink memories edit ID "new words"</code> and <code>gink forget ID</code>. A change reaches your apps and the web app on their next sync.</p>
+      <p>A conversation can have its own memory too, like each chat in Gink&rsquo;s apps: what it&rsquo;s about, what was decided and what&rsquo;s still to do. Send the newest messages and the memory you had; send <code>system_message</code> with the chat once older messages no longer fit.</p>
+<pre><code>mem = client.chat_memory(messages, memory=mem, title="Kofi's portfolio")
+print(mem.summary, mem.facts)
+history = [{"role": "system", "content": mem.system_message}] + messages[-20:]</code></pre>
+      <p>Over HTTP: <code>POST /v1/chat/memory</code> with <code>{"messages", "memory", "title"}</code>. In JavaScript, <code>await gink.chatMemory(messages, { memory })</code>; in <code>gink chat</code>, <code>/memory</code> shows it and <code>/forget</code> clears it.</p>
 
       <h2 id="batches">Many requests at once</h2>
       <p>Up to 100 chat requests, answered in the background.</p>
@@ -127,6 +178,12 @@ for r in client.batches.results(batch["id"]):
 
       <h2 id="limits">Limits</h2>
       <p>Your key uses your plan&rsquo;s daily messages: 30 on Free, 500 with <a href="pricing.html">Gink Pro</a>. A long agent task counts one message for every 10 steps. Photos and screen images need Gink Pro.</p>
+      <p>To see where you are, ask for your usage: today&rsquo;s messages and images against the limit, when the count starts again, and each of the last days (up to 90), the same numbers as Settings &gt; Usage.</p>
+<pre><code>u = client.usage(days=14)
+print(f"{u.used} of {u.limit} today")
+for d in u.days:
+    print(d["day"], d["messages"], d["images"])</code></pre>
+      <p>Over HTTP: <code>GET /v1/usage?days=14</code>. In JavaScript, <code>await gink.usage({ days: 14 })</code>; in a terminal, <code>gink usage</code>.</p>
     </div>
   </div>
 </section>

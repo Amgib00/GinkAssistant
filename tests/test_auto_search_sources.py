@@ -104,7 +104,7 @@ def test_streamed_searches_say_searching_first(tmp_path, monkeypatch):
     assert first["gink_status"] == "searching" and first["choices"] == []     # no text: apps and web app skip it as text
     assert any("Mahama." in l for l in lines)
     worker = open(os.path.join(ROOT, "src", "ginkassistant", "services", "groq_worker.py"), encoding="utf-8").read()
-    assert 'getattr(chunk, "gink_status", None)' in worker and "save_user, on_status=on_status)" in worker
+    assert 'getattr(chunk, "gink_status", None)' in worker and "save_user, on_status=on_status," in worker
     assert 'if (d.gink_status === "searching") setSpinLabel(aid' in open(os.path.join(ROOT, "webapp", "bridge.js"), encoding="utf-8").read()
     b._groq_models.update(ids=set(), at=0.0)
 

@@ -154,3 +154,42 @@ A chat completion SHALL fit the model's limit by shrinking only the room for the
 #### Scenario: Too many links
 - **WHEN** a developer sends four links at once
 - **THEN** the answer is a 400 "too_many_links"
+
+### Requirement: Files in the API
+POST /v1/files/read (a multipart file, or JSON with a data: URL or base64) SHALL return a file's text -- PDF, Word, Excel, PowerPoint, LibreOffice, text and code -- with its name, size in characters, pages or slides; over 20 MB SHALL be a 413; photos and videos SHALL point to see() and watch(). The Python and JavaScript SDKs and `gink read FILE` SHALL use it.
+
+#### Scenario: A slide deck
+- **WHEN** a developer reads plan.pptx with client.files.read
+- **THEN** they get every slide's text in order, with the number of slides
+
+### Requirement: Websites in the API
+/v1/websites SHALL make a website from a description, publish one from HTML, change one with an instruction, list them, show one with its HTML and take one down, with the apps' limits and cleaning; errors SHALL use the API's error shape. The SDKs and `gink site` / `gink sites` SHALL use it.
+
+#### Scenario: A bakery's page
+- **WHEN** a developer calls client.websites.create("A page for Ama's bakery in Accra")
+- **THEN** they get its id, title and address under /s/
+
+### Requirement: Documents in environments
+An environment SHALL accept PDF, Word, Excel, PowerPoint and LibreOffice uploads by their file ending, SHALL list them as documents, and agents SHALL read their text with read_file.
+
+#### Scenario: An agent reads a menu
+- **WHEN** a developer uploads menu.pdf to an environment and asks an agent about a price on it
+- **THEN** the agent reads the PDF's text and answers from it
+
+### Requirement: Chat memory and the news in the API
+The API SHALL offer a conversation's own memory (POST /v1/chat/memory, with a system message to send back), today's news stories with their videos (GET /v1/news), and "gink_continue" for answers cut off by their length; both SDKs and the CLI SHALL offer the same.
+
+#### Scenario: A developer keeps a long conversation on track
+- **WHEN** a developer posts a conversation's newest messages and its memory to /v1/chat/memory
+- **THEN** the reply has the updated summary, facts and a system message for the next request
+
+### Requirement: Memory edits and usage in the API
+The API SHALL let developers change a memory's words while keeping its id, and read today's allowance with each of the last days' messages, images and songs, the same as Settings; the SDKs and the CLI SHALL offer both.
+
+#### Scenario: Editing a memory
+- **WHEN** a developer sends PATCH /v1/memories/{id} with new text
+- **THEN** the memory keeps its id with the new words, and an unknown id gets a not_found error
+
+#### Scenario: Usage over time
+- **WHEN** a developer asks GET /v1/usage?days=14
+- **THEN** they get today's used and limit, the plan, when it resets, and 14 days, oldest first and today last

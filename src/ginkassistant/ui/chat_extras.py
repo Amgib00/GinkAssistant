@@ -196,6 +196,40 @@ CSS = r"""
   .code-tip { position: absolute; top: 40px; right: 8px; z-index: 2; padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
     background: var(--code-text); color: var(--code-bg); pointer-events: none; opacity: 0; transition: opacity 0.15s; }
   .code-tip.show { opacity: 1; }
+  /* the answer stopped inside this block (0.1.166): it shows as code, with a quiet note under it */
+  .code-cut { padding: 8px 14px 10px; font-size: 12.5px; color: var(--code-muted); border-top: 1px dashed var(--code-border); }
+  /* ```markdown blocks (0.1.166): shown formatted, never as ** and #; Source shows the Markdown, Copy copies it */
+  .md-block { margin: 14px 0; border: 1px solid var(--code-border); border-radius: 12px; overflow: hidden; background: var(--bg); }
+  .md-block-bar { display: flex; align-items: center; gap: 4px; padding: 5px 7px 5px 14px; background: var(--code-bg);
+    border-bottom: 1px solid var(--code-border); }
+  .md-block-label { flex: 1; min-width: 0; color: var(--code-muted); font-size: 12.5px; font-weight: 500; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .md-block-bar button { flex: none; border: 0; background: transparent; color: var(--code-muted); font: inherit; font-size: 12.5px;
+    padding: 4px 10px; border-radius: 7px; cursor: pointer; }
+  .md-block-bar button:hover, .md-block-bar button.on { background: var(--code-hover); color: var(--code-text); }
+  .md-block-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .md-block-body { padding: 2px 16px 4px; }
+  .md-block-body > *:first-child { margin-top: 10px; }
+  .md-block.md-quick { background: transparent; }
+  .md-block-src { margin: 0; padding: 12px 16px 14px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--code-text);
+    background: var(--code-bg); font: 13px/1.62 ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
+  .artk .artcut { margin-left: 6px; color: var(--text-muted); }
+  /* Chat memory sheet (0.1.166) */
+  .modal.cm-modal { max-width: 460px; width: calc(100vw - 32px); }
+  .cm-sub { margin: 2px 0 12px; color: var(--text-muted); font-size: 13.5px; line-height: 1.45; }
+  .cm-list { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow-y: auto; }
+  .cm-list li { display: flex; align-items: flex-start; gap: 8px; padding: 8px 2px 8px 0; border-top: 1px solid var(--border);
+    font-size: 14px; line-height: 1.45; }
+  .cm-list li:first-child { border-top: 0; }
+  .cm-list li.cm-about .cm-t { font-weight: 600; }
+  .cm-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .cm-x { flex: none; width: 26px; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted);
+    font-size: 18px; line-height: 1; cursor: pointer; }
+  .cm-x:hover { background: var(--elevated); color: var(--text-main); }
+  .cm-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .cm-empty { margin: 6px 0 4px; color: var(--text-muted); font-size: 13.5px; line-height: 1.45; }
+  .cm-on { display: flex; align-items: center; gap: 8px; margin: 14px 0 2px; font-size: 14px; cursor: pointer; }
+  .cm-on input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
   .assistant-text p code, .assistant-text li code { background: var(--elevated); color: var(--text-main); border: 1px solid var(--border); padding: 1px 5px; border-radius: 5px; font-size: 0.9em; }
   /* ---------- file cards (files Gink made) ---------- */
   .fcard {
@@ -225,6 +259,25 @@ CSS = r"""
   .icard .ibar button { font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--bg); color: var(--text-main);
     border-radius: 999px; padding: 5px 12px; margin-left: 6px; cursor: pointer; }
   .icard .ibar button:hover { border-color: var(--accent); color: var(--accent); }
+  /* ---------- links Gink opened (0.1.165): a card for each, above the answer ---------- */
+  .glinks { margin: 0 0 10px; }
+  .glink { display: flex; align-items: center; box-sizing: border-box; width: 100%; max-width: 460px; margin: 0 0 8px;
+    padding: 10px 14px 10px 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg);
+    color: var(--text-main); text-decoration: none; }
+  a.glink:hover { border-color: var(--accent); }
+  a.glink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .glink .gl-pic { flex: none; width: 56px; height: 56px; margin-right: 12px; border-radius: 10px; overflow: hidden;
+    background: var(--elevated); color: var(--text-muted); display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 700; }
+  .glink .gl-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .glink .gl-body { flex: 1; min-width: 0; }
+  .glink .gl-what { display: block; font-size: 12.5px; color: var(--text-muted); }
+  .glink .gl-title { display: block; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    font-size: 14px; font-weight: 600; line-height: 1.35; margin-top: 1px; }
+  .glink .gl-meta { display: block; font-size: 12.5px; color: var(--text-muted); margin-top: 2px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .glink .gl-note { display: block; font-size: 12.5px; color: var(--text-muted); margin-top: 3px; }
+  .glink.failed .gl-pic { font-size: 18px; }
   /* ---------- sidebar: the day headings (Pinned, Today, Yesterday...) -- small, plain, sentence case ---------- */
   .recents-head { font-size: 12.5px; font-weight: 500; color: var(--text-muted); padding: 16px 10px 6px; }
   .recents-head:first-child { padding-top: 10px; }
@@ -439,6 +492,58 @@ JS = r"""
     if (/creating your image|creating an image/i.test(text)) showGenerating(el, 'image', 'Creating your image\u2026');
     else if (/making your file|creating your (pdf|document|file)/i.test(text)) showGenerating(el, 'file', 'Making your file\u2026');
   }
+  // ---- links Gink opened (0.1.165): what each is, its title, who posted it, its length and counts, and the picture
+  // Gink looked at (kept 15 minutes by the server, so cards are for this answer, not saved with the chat)
+  var LINK_CARDS = {};
+  function linkCount(n) {
+    n = Number(n) || 0;
+    return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+  }
+  function linkCardsFor(id) {
+    var d = LINK_CARDS[id]; if (!d || !d.links || !d.links.length) return null;
+    var box = document.createElement('div'); box.className = 'glinks';
+    d.links.slice(0, 3).forEach(function (l) {
+      var url = String(l.url || ''), safe = /^https?:\/\//i.test(url);
+      var card = document.createElement(safe ? 'a' : 'div');
+      card.className = 'glink' + (l.error ? ' failed' : '');
+      if (safe) { card.href = url; card.target = '_blank'; card.rel = 'noopener noreferrer'; card.title = url; }
+      var pic = document.createElement('span'); pic.className = 'gl-pic';
+      pic.textContent = String(l.site || l.what || '?').replace(/^www\./i, '').charAt(0).toUpperCase();
+      if (l.picture && /^\/links\/picture\/[\w-]+$/.test(l.picture)) {
+        var im = document.createElement('img'); im.alt = '';
+        im.onload = function () { pic.textContent = ''; pic.appendChild(im); };
+        im.src = (d.base || '') + l.picture;
+      }
+      var body = document.createElement('span'); body.className = 'gl-body';
+      function line(cls, text) { var x = document.createElement('span'); x.className = cls; x.textContent = text; body.appendChild(x); }
+      var what = String(l.what || l.kind || 'link');
+      line('gl-what', what.charAt(0).toUpperCase() + what.slice(1));
+      if (l.title) line('gl-title', String(l.title));
+      var meta = [l.author || '', l.length || '', l.views ? linkCount(l.views) + ' views' : '', l.likes ? linkCount(l.likes) + ' likes' : '',
+                  l.pages ? l.pages + (l.pages == 1 ? ' page' : ' pages') : '', l.slides ? l.slides + (l.slides == 1 ? ' slide' : ' slides') : '']
+                 .filter(function (x) { return x; }).join(' \u00b7 ');
+      if (meta) line('gl-meta', meta);
+      var note = l.error ? 'Couldn\u2019t open it: ' + l.error : l.walled ? 'Only its sign-in page showed' :
+                 l.preview_only ? 'Only its preview could be seen \u2014 attach the video and Gink watches it' : '';
+      if (note) line('gl-note', note);
+      card.appendChild(pic); card.appendChild(body); box.appendChild(card);
+    });
+    return box;
+  }
+  function placeLinkCards(el, id) {
+    var old = el.querySelector('.glinks'); if (old) old.parentNode.removeChild(old);
+    var box = linkCardsFor(id); if (!box) return;
+    var steps = el.querySelector('.gsteps');
+    el.insertBefore(box, steps ? steps.nextSibling : el.firstChild);
+  }
+  window.showLinks = function (id, links, base) {      // the server's gink_links, as the answer starts
+    var el = document.getElementById(id); if (!el || !links || !links.length) return;
+    LINK_CARDS[id] = { links: links, base: String(base || '').replace(/\/+$/, '') };
+    placeLinkCards(el, id);
+  };
+  window.restoreLinkCards = function (el, id) {        // the answer is finished: its cards stay above it
+    if (el && LINK_CARDS[id]) placeLinkCards(el, id);
+  };
   function setStepMedia(id, label, items) {
     var el = document.getElementById(id); if (!el) return;
     var st = spinState[id] || (spinState[id] = {t0: Date.now(), steps: []});
@@ -490,7 +595,7 @@ JS = r"""
   // ---- buttons under Gink's replies ----
   function replyText(el) {
     var c = el.cloneNode(true);
-    Array.prototype.forEach.call(c.querySelectorAll('.gactions, .msg-logo, .gink-spin, .vcards, .code-block-bar'), function (n) { n.parentNode.removeChild(n); });
+    Array.prototype.forEach.call(c.querySelectorAll('.gactions, .msg-logo, .gink-spin, .vcards, .code-block-bar, .gsteps, .glinks'), function (n) { n.parentNode.removeChild(n); });
     return (c.innerText || c.textContent || '').trim();
   }
   function questionBefore(el) {
@@ -555,8 +660,42 @@ JS = r"""
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>',
     wrap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h13a3 3 0 0 1 0 6h-4M4 17h5"/><path d="M15 16l-2 2 2 2"/></svg>',
-    open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>'
+    open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>',
+    run: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
   };
+  // Run it (0.1.166): Python (Pyodide, the same pinned version as Genie's runner: backend_server.PYODIDE_URL) and
+  // JavaScript run in the sealed preview -- in the person's browser engine, never on Gink's server; an HTML or SVG
+  // snippet is previewed there. What they print shows as the output.
+  var RUN_LANGS = { python: 'python', py: 'python', python3: 'python', javascript: 'javascript', js: 'javascript' };
+  var PYODIDE_JS = 'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.js';
+  function cvRunPage(code, lang, title, dark) {
+    var data = JSON.stringify(String(code || '')).replace(/</g, '\\u003c');
+    var css = 'body{margin:0;background:' + (dark ? '#181c19' : '#ffffff') + ';color:' + (dark ? '#e2e8e1' : '#1f2420') +
+      ';font:13px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace}#s{padding:12px 16px 6px;color:' + (dark ? '#98a196' : '#687066') +
+      ';font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12.5px}#o{margin:0;padding:4px 16px 16px;' +
+      'white-space:pre-wrap;overflow-wrap:anywhere}.e{color:#d9480f}';
+    var run = lang === 'python'
+      ? '<script src="' + PYODIDE_JS + '"><\/script><script>(async function(){var o=document.getElementById("o"),s=document.getElementById("s");' +
+        'function out(t,e){var n=document.createElement("span");if(e)n.className="e";n.textContent=t+"\\n";o.appendChild(n);}' +
+        'var code=' + data + ';try{s.textContent="Starting Python\u2026 (the first time takes a little while)";' +
+        'var py=await loadPyodide({stdout:function(t){out(t);},stderr:function(t){out(t,1);}});' +
+        'py.setStdin({stdin:function(){return null;}});s.textContent="Running\u2026";await py.loadPackagesFromImports(code);' +
+        'var r=await py.runPythonAsync(code);if(r!==undefined&&r!==null)out(String(r));' +
+        's.textContent=o.childNodes.length?"Done.":"Done \u2014 it printed nothing.";}catch(e){s.textContent="It stopped with an error:";' +
+        'out(String(e&&e.message||e).split("\\n").filter(function(l){return l.indexOf("/lib/python")<0&&l.indexOf("pyodide")<0;}).join("\\n"),1);}})();<\/script>'
+      : '<script>(function(){var o=document.getElementById("o"),s=document.getElementById("s");' +
+        'function out(a,e){var n=document.createElement("span");if(e)n.className="e";n.textContent=Array.prototype.map.call(a,function(x){' +
+        'try{return typeof x==="string"?x:JSON.stringify(x);}catch(_){return String(x);}}).join(" ")+"\\n";o.appendChild(n);}' +
+        'console.log=console.info=function(){out(arguments);};console.warn=console.error=function(){out(arguments,1);};' +
+        'window.onerror=function(m){out([m],1);s.textContent="It stopped with an error:";};s.textContent="Running\u2026";' +
+        'try{(0,eval)(' + data + ');s.textContent=o.childNodes.length?"Done.":"Done \u2014 it printed nothing.";}' +
+        'catch(e){s.textContent="It stopped with an error:";out([String(e&&e.message||e)],1);}})();<\/script>';
+    return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<title>' + mdEsc(title || 'Run') + '</title><style>' + css + '</style></head><body><div id="s" role="status"></div>' +
+      '<pre id="o"></pre>' + run + '</body></html>';
+  }
+  window.cvRunPage = cvRunPage;
   function codeText(block) { var c = block.querySelector('pre code') || block.querySelector('pre'); return c ? (c.innerText || c.textContent || '') : ''; }
   function codeButton(what, title, icon) {
     return '<button type="button" data-code="' + what + '" title="' + title + '" aria-label="' + title + '">' + icon + '</button>';
@@ -568,7 +707,11 @@ JS = r"""
       Array.prototype.forEach.call(bar.querySelectorAll('button'), function (b) { b.parentNode.removeChild(b); });
       var text = codeText(block).replace(/\n$/, ''), n = text ? text.split('\n').length : 0;
       var wide = text.split('\n').some(function (l) { return l.length > 90; });
+      var lang = (block.getAttribute('data-lang') || '').toLowerCase(), runs = RUN_LANGS[lang] && !block.closest('.artcard, #codeview');
+      var shows = !runs && !block.closest('.artcard, #codeview') && text &&
+                  ((lang === 'html' && /<[a-z][\s\S]*>/i.test(text)) || (lang === 'svg' || (lang === 'xml' && /^\s*<svg\b/i.test(text))));
       bar.insertAdjacentHTML('beforeend',
+        (runs ? codeButton('run', 'Run it', CODE_ICONS.run) : shows ? codeButton('show', 'Preview it', CODE_ICONS.eye) : '') +
         (wide ? codeButton('wrap', 'Wrap long lines', CODE_ICONS.wrap) : '') +
         (n >= 15 ? codeButton('open', 'Open in the code viewer', CODE_ICONS.open) : '') +
         codeButton('save', 'Save to a file', CODE_ICONS.save) + codeButton('copy', 'Copy code', CODE_ICONS.copy));
@@ -587,6 +730,16 @@ JS = r"""
     e.preventDefault(); e.stopPropagation();
     var block = b.closest('.code-block'), what = b.getAttribute('data-code');
     if (what === 'open') { openCodeViewer(block); return; }
+    if (what === 'run' || what === 'show') {            // the sealed preview: its output, or the snippet drawn
+      var lang = (block.getAttribute('data-lang') || '').toLowerCase(), body = block.querySelector('.code-block-body');
+      var label = ((block.querySelector('.code-block-label') || {}).textContent || lang || 'code').trim();
+      var src = codeText(block).replace(/\n$/, ''), svg = /^\s*<svg\b/i.test(src);
+      cvOpen({ id: 'run' + Date.now().toString(36), title: (what === 'run' ? 'Run: ' : 'Preview: ') + label,
+               kind: what === 'run' ? 'run' : svg ? 'image' : 'page', text: src, lang: RUN_LANGS[lang] || lang,
+               name: label.indexOf('.') > 0 ? label : 'gink-code.' + ({python: 'py', javascript: 'js'}[RUN_LANGS[lang]] || lang || 'txt'),
+               codeHTML: body ? body.outerHTML : '', badge: what === 'run' ? 'RUN' : (svg ? 'SVG' : 'HTML'), versions: [] });
+      return;
+    }
     if (what === 'copy') {
       copyText(codeText(block).replace(/\n$/, ''), function () {
         b.innerHTML = CODE_ICONS.check; b.classList.add('on'); b.setAttribute('aria-label', 'Copied');
@@ -603,6 +756,21 @@ JS = r"""
                  swift: 'swift', go: 'go', rust: 'rs', c: 'c', cpp: 'cpp', csharp: 'cs', php: 'php', ruby: 'rb', sql: 'sql',
                  bash: 'sh', shell: 'sh', json: 'json', yaml: 'yml', dart: 'dart', r: 'r'}[label.toLowerCase()];
       ginkEmit('save_code', {name: label.indexOf('.') > 0 ? label : 'gink-code.' + (ext || 'txt'), code: codeText(block).replace(/\n$/, '')});
+    }
+  }, true);
+  // ```markdown blocks (0.1.166): Source shows the Markdown itself, Copy copies it (a README to paste somewhere)
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.md-block-bar button[data-md-act]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    var block = b.closest('.md-block'), act = b.getAttribute('data-md-act');
+    if (act === 'source') {
+      var src = block.querySelector('.md-block-src'), body = block.querySelector('.md-block-body'), show = !!(src && src.hidden);
+      if (!src || !body) return;
+      src.hidden = !show; body.hidden = show; b.classList.toggle('on', show); b.textContent = show ? 'Formatted' : 'Source';
+    } else if (act === 'copy') {
+      copyText(block.getAttribute('data-md') || '', function () {
+        b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+      });
     }
   }, true);
   // the older inline handlers (still in replies being streamed) use the same working paths
@@ -669,7 +837,69 @@ JS = r"""
     else if (what === 'archive') { closeMenus(); ginkEmit('archive_session', {id: id, archived: true}); }
     else if (what === 'share') { closeMenus(); ginkEmit('share_session', id); }
     else if (what === 'export') { closeMenus(); ginkEmit('export_session', id); }
+    else if (what === 'memory') { closeMenus(); ginkEmit('chat_memory_open', id); }
   });
+  // ---- Chat memory (0.1.166): what Gink keeps about ONE chat -- its thread after older messages go. Shown here to
+  // read, forget a line of, forget all of, or turn off for this chat; it's used in this chat only.
+  var cmFor = null, cmModalOld = null;
+  function cmClose() {
+    var back = document.getElementById('modal-back'), modal = back.querySelector('.modal');
+    back.classList.remove('open'); if (cmModalOld !== null) { modal.innerHTML = cmModalOld; cmModalOld = null; rebindDeleteModal(); }
+    modal.classList.remove('cm-modal'); cmFor = null;
+  }
+  function cmFill(mem) {
+    var modal = document.querySelector('#modal-back .modal'); if (!modal || !cmFor) return;
+    mem = mem || {};
+    var facts = Array.isArray(mem.facts) ? mem.facts : [], list = modal.querySelector('.cm-list'), empty = modal.querySelector('.cm-empty');
+    list.innerHTML = '';
+    if (mem.summary) {
+      var about = document.createElement('li'); about.className = 'cm-about';
+      about.innerHTML = '<span class="cm-t"></span><button type="button" class="cm-x" data-i="-1" aria-label="Forget this">\u00d7</button>';
+      about.querySelector('.cm-t').textContent = mem.summary; list.appendChild(about);
+    }
+    facts.forEach(function (f, i) {
+      var li = document.createElement('li');
+      li.innerHTML = '<span class="cm-t"></span><button type="button" class="cm-x" aria-label="Forget this">\u00d7</button>';
+      li.querySelector('.cm-t').textContent = f; li.querySelector('.cm-x').setAttribute('data-i', String(i)); list.appendChild(li);
+    });
+    var off = mem.off === true;
+    empty.hidden = !!(mem.summary || facts.length);
+    empty.textContent = off ? 'Off for this chat: Gink keeps nothing about it.' :
+      'Nothing yet \u2014 after a few messages, Gink keeps what this chat is about, what was decided and what\u2019s still to do.';
+    modal.querySelector('#cm-on').checked = !off;
+    modal.querySelector('#cm-forget').disabled = !(mem.summary || facts.length);
+  }
+  window.showChatMemory = function (id, mem) {
+    var back = document.getElementById('modal-back'), modal = back.querySelector('.modal');
+    if (cmModalOld === null) cmModalOld = modal.innerHTML;
+    cmFor = id; modal.classList.add('cm-modal');
+    var s = sessions.filter(function (x) { return x.id === id; })[0] || {};
+    modal.innerHTML = '<h3>Chat memory</h3><p class="cm-sub"></p><ul class="cm-list"></ul><p class="cm-empty"></p>' +
+      '<label class="cm-on"><input type="checkbox" id="cm-on"> Keep a memory for this chat</label>' +
+      '<div class="actions"><button class="pill ghost" id="cm-forget">Forget all</button>' +
+      '<button class="pill" id="cm-done" style="background:var(--accent);color:var(--on-accent);border:1px solid var(--accent)">Done</button></div>';
+    modal.querySelector('.cm-sub').textContent = (s.title ? '\u201c' + s.title + '\u201d \u2014 ' : '') +
+      'what Gink keeps about this chat, used only here.';
+    cmFill(mem);
+    modal.querySelector('.cm-list').addEventListener('click', function (e) {
+      var x = e.target.closest('.cm-x'); if (!x || !cmFor) return;
+      var i = parseInt(x.getAttribute('data-i'), 10); x.closest('li').remove();
+      ginkEmit('chat_memory_forget', {id: cmFor, index: i});
+      var left = modal.querySelectorAll('.cm-list li').length;
+      modal.querySelector('.cm-empty').hidden = left > 0; modal.querySelector('#cm-forget').disabled = !left;
+    });
+    modal.querySelector('#cm-forget').addEventListener('click', function () {
+      if (!cmFor) return; ginkEmit('chat_memory_forget', {id: cmFor, index: null}); cmFill({off: !modal.querySelector('#cm-on').checked});
+    });
+    modal.querySelector('#cm-on').addEventListener('change', function () {
+      if (!cmFor) return; ginkEmit('chat_memory_off', {id: cmFor, off: !this.checked});
+      if (!this.checked) cmFill({off: true});
+    });
+    modal.querySelector('#cm-done').addEventListener('click', cmClose);
+    back.classList.add('open'); setTimeout(function () { var d = modal.querySelector('#cm-done'); if (d) d.focus(); }, 30);
+  };
+  window.setChatMemory = function (id, mem) { if (cmFor === id) cmFill(mem); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && cmFor) cmClose(); });
   function promptRename(id, current) {
     var back = document.getElementById('modal-back'), modal = back.querySelector('.modal'), old = modal.innerHTML;
     modal.innerHTML = '<h3>Rename chat</h3><input class="s-input" id="rn-input" style="width:100%" maxlength="120">' +
@@ -728,6 +958,16 @@ JS = r"""
       var all = document.querySelectorAll('.row .assistant-text'), last = all.length ? all[all.length - 1] : null;
       if (last) copyText(replyText(last), function () { setStatus('Copied the last reply'); setTimeout(function () { setStatus(''); }, 1800); });
     }
+    else if (mod && e.shiftKey && (e.code === 'Semicolon' || k === ';' || k === ':')) {   // the last code block (0.1.167)
+      e.preventDefault();
+      var blocks = document.querySelectorAll('#feed .code-block'), lastB = blocks.length ? blocks[blocks.length - 1] : null;
+      if (lastB) copyText(codeText(lastB), function () { setStatus('Copied the last code block'); setTimeout(function () { setStatus(''); }, 1800); });
+    }
+    else if (mod && e.shiftKey && (k === 'backspace' || k === 'delete') && !overlay) {        // delete this chat (it asks first)
+      var cur = (typeof sessions !== 'undefined' ? sessions : []).filter(function (x) { return x.current; })[0];
+      if (cur && typeof openDelete === 'function') { e.preventDefault(); openDelete(cur.id); }
+    }
+    else if (mod && !e.shiftKey && k === '/' && typeof openSettings === 'function') { e.preventDefault(); openSettings('keyboard'); }
     else if (mod && !e.shiftKey && (k === '.' || k === '\\')) { e.preventDefault(); setPinned(!document.body.classList.contains('pinned')); }
     else if (mod && !e.shiftKey && k === 'k') {
       e.preventDefault(); setPinned(true); document.body.classList.add('searching');
@@ -1081,8 +1321,10 @@ JS = r"""
       lns.textContent = nums.join('\n'); cvb.insertBefore(lns, cvb.firstChild);
     }
     v.querySelector('.cvdoc').innerHTML = o.kind === 'document' ? '<div class="cvdoc-in">' + (o.docHTML || '') + '</div>' : '';
-    var design = o.kind === 'diagram' || o.kind === 'image' || ART_PAGES.test(o.kind || '');
+    var design = o.kind === 'diagram' || o.kind === 'image' || o.kind === 'run' || ART_PAGES.test(o.kind || '');
     v.querySelector('.cvtabs').hidden = !design;
+    var ptab = v.querySelector('.cvtabs button[data-tab="preview"]');
+    if (ptab) ptab.textContent = o.kind === 'run' ? 'Output' : 'Preview';       // what ran: its output
     var pub = v.querySelector('.cvpub'); pub.hidden = !(o.kind === 'image' || ART_PAGES.test(o.kind || '')); pub.disabled = false; pub.textContent = 'Publish';
     var bar = v.querySelector('.cvpubbar'); if (bar) bar.remove();
     cvShow(o.kind === 'document' ? 'doc' : design ? 'preview' : 'code');
@@ -1296,6 +1538,7 @@ JS = r"""
   function cvPage(o) {
     var t = (o && o.text) || CV.text, title = (o && o.title) || '', dark = artDark(), kind = o && o.kind;
     if (kind === 'diagram') return cvDiagramPage(t);
+    if (kind === 'run') return cvRunPage(t, o.lang, title, dark);
     if (kind === 'react') return cvReactPage(t, title, dark, /^tsx|typescript$/.test(o.lang || ''));
     if (kind === 'chart') return cvChartPage(t, title, dark);
     if (kind === 'table') return cvTablePage(t, title, dark);
@@ -1326,20 +1569,80 @@ JS = r"""
     t = t.replace(/(^|[\s(])(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, function (m, pre, u) { var v = mdUrl(u); return v ? pre + hold('<a href="' + v + '" target="_blank" rel="noopener noreferrer">') + u + hold('</a>') : m; });
     t = t.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
       .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?=[^*\w]|$)/g, '$1<em>$2</em>').replace(/(^|[^_\w])_([^_\s][^_\n]*?)_(?=[^_\w]|$)/g, '$1<em>$2</em>')
-      .replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+      .replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
+      // a ** or ``` whose partner was cut off never shows (0.1.166); "2**10" keeps its stars
+      .replace(/(^|[^\w*])\*\*(?=\S)/g, '$1').replace(/(\S)\*\*(?![\w*])/g, '$1').replace(/```[\w+#.-]*/g, '');
     return t.replace(/\u0001(\d+)\u0002/g, function (m, i) { return keep[+i]; });
   }
   function mdCells(row) { return row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); }); }
+  // Fenced blocks, read like services/md_fences.py (0.1.166): a ```python example inside a ```markdown (or document,
+  // or unlabelled) block nests, and a block an answer was cut off in runs to the end -- never raw ``` on screen.
+  var MD_NEST = { '': 1, markdown: 1, md: 1, mdx: 1, text: 1, txt: 1, plaintext: 1, document: 1, readme: 1, rmd: 1 };
+  var MD_OPEN = /^([ \t]*)(`{3,}|~{3,})[ \t]*([^\n]*?)[ \t]*$/, MD_CLOSE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
+  function mdFence(lines, i) {                       // the block starting at lines[i] (null: not a fence)
+    var m = MD_OPEN.exec(lines[i]);
+    if (!m || (m[2].charAt(0) === '`' && m[3].indexOf('`') >= 0)) return null;
+    var indent = m[1], fence = m[2], lm = /^([\w+#.\-]*)([\s\S]*)$/.exec(m[3]), lang = lm ? lm[1] : '', rest = lm ? lm[2] : m[3];
+    var nests = Object.prototype.hasOwnProperty.call(MD_NEST, lang.toLowerCase()), depth = 0, code = [], j = i + 1, closed = false;
+    while (j < lines.length) {
+      var ln = lines[j], c = MD_CLOSE.exec(ln);
+      if (c && c[1].charAt(0) === fence.charAt(0)) {
+        if (depth) depth--;
+        else if (c[1].length >= fence.length) { closed = true; break; }
+        code.push(ln); j++; continue;
+      }
+      if (nests) { var o = MD_OPEN.exec(ln); if (o && o[2].charAt(0) === fence.charAt(0) && o[3].trim() && o[3].indexOf('`') < 0) depth++; }
+      code.push(ln); j++;
+    }
+    if (indent) code = code.map(function (l) { return l.indexOf(indent) === 0 ? l.slice(indent.length) : l.replace(/^[ \t]+/, ''); });
+    return { lang: lang, info: rest.trim(), code: code.join('\n'), closed: closed, next: closed ? j + 1 : j };
+  }
+  window.mdFence = mdFence;
+  // Text without Markdown's marks (0.1.166) -- what is read aloud and shown in notifications: a code block becomes a
+  // few words (or nothing), question, map and task blocks go, and ** and ``` never show (services/md_fences.plain).
+  function plainText(md, codeWords) {
+    var lines = String(md == null ? '' : md).replace(/\r\n?/g, '\n').split('\n'), out = [], buf = [], i = 0;
+    function words(t) {
+      t = t.replace(/^[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, '')
+           .replace(/^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/gm, '')
+           .replace(/^[ \t]{0,3}#{1,6}[ \t]+(.*?)[ \t]*#*[ \t]*$/gm, '$1')
+           .replace(/^[ \t]{0,3}>[ \t]?/gm, '').replace(/^([ \t]*)[-*+][ \t]+/gm, '$1')
+           .replace(/!?\[([^\]\n]*)\]\([^)\s]*\)/g, '$1')
+           .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '$2')
+           .replace(/(^|[^\w*])\*([^*\s][^*\n]*?)\*(?=[^\w*]|$)/g, '$1$2')
+           .replace(/`{1,2}([^`\n]+)`{1,2}/g, '$1').replace(/\*\*|```|~~/g, '');
+      return t.split('\n').map(function (l) {
+        return /^\s*\|/.test(l) ? l.trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return c.trim(); }).join(', ') : l;
+      }).join('\n');
+    }
+    while (i < lines.length) {
+      var f = mdFence(lines, i);
+      if (!f) { buf.push(lines[i]); i++; continue; }
+      if (buf.length) { out.push(words(buf.join('\n'))); buf = []; }
+      i = f.next;
+      var low = f.lang.toLowerCase();
+      if (low === 'ask' || low === 'map' || low === 'schedule') continue;
+      if (low === 'markdown' || low === 'md' || low === 'document') out.push(plainText(f.code, codeWords));
+      else if (codeWords) out.push(codeWords);
+    }
+    if (buf.length) out.push(words(buf.join('\n')));
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  window.plainText = plainText;
   function quickMarkdown(md) {
     var lines = String(md == null ? '' : md).replace(/\r\n?/g, '\n').split('\n'), out = [], para = [], i = 0, m;
     function flush() { if (para.length) { out.push('<p>' + para.map(function (l) { return mdInline(mdEsc(l)); }).join('<br>') + '</p>'); para = []; } }
     while (i < lines.length) {
-      var ln = lines[i];
-      if ((m = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)/.exec(ln))) {
-        flush(); var fence = m[1], lang = m[2], code = []; i++;
-        while (i < lines.length && lines[i].trim().indexOf(fence) !== 0) { code.push(lines[i]); i++; }
-        i++;
-        out.push('<pre><code' + (lang ? ' class="language-' + mdEsc(lang) + '"' : '') + '>' + mdEsc(code.join('\n')) + '</code></pre>');
+      var ln = lines[i], f = mdFence(lines, i);
+      if (f) {
+        flush(); i = f.next;
+        var low = f.lang.toLowerCase();
+        if (low === 'ask' || low === 'map' || low === 'schedule') continue;     // cards, maps: drawn once it's formatted
+        if ((low === 'markdown' || low === 'md' || low === 'document') && !/\btitle\s*=/.test(f.info)) {
+          out.push('<div class="md-block md-quick"><div class="md-block-body">' + quickMarkdown(f.code) + '</div></div>');
+          continue;
+        }
+        out.push('<pre><code' + (f.lang ? ' class="language-' + mdEsc(f.lang) + '"' : '') + '>' + mdEsc(f.code) + '</code></pre>');
         continue;
       }
       if (!ln.trim()) { flush(); i++; continue; }
@@ -1537,6 +1840,10 @@ JS = r"""
         kind === 'slides' ? 'Slides, ' + slideParts(text).length : kind === 'table' ? 'Table, ' + Math.max(0, csvRows(text).length - 1) + ' rows' :
         ART_KIND[kind][0];
       if (entry.version > 1) { var vb = document.createElement('span'); vb.className = 'artv'; vb.textContent = 'v' + entry.version; card.querySelector('.artk').appendChild(vb); }
+      if (block.getAttribute('data-cut')) {               // the answer stopped inside it (0.1.166): say so on the card
+        var cutNote = document.createElement('span'); cutNote.className = 'artcut'; cutNote.textContent = '\u00b7 cut off, ask Gink to continue';
+        card.querySelector('.artk').appendChild(cutNote); entry.cut = true;
+      }
       card.setAttribute('aria-label', 'Open ' + title + ', ' + card.querySelector('.artk span').textContent + (entry.version > 1 ? ', version ' + entry.version : ''));
       card.addEventListener('click', function () { artOpen(entry); });
       card.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); artOpen(entry); } });

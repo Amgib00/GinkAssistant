@@ -158,7 +158,7 @@ JS = r"""
   // places marked, named and listed under it with their photos. Devices that can't draw it (no WebGL, an old
   // browser, an older Gink server) get the old map of picture squares (/tiles) -- the same places, the same cards.
   var GMAP = { tile: 256, minZ: 2, maxZ: 18 };
-  var MAPLIBRE_VERSION = '5.24.1';
+  var MAPLIBRE_VERSION = '5.24.1', MAPLIBRE_LEGACY_VERSION = '1.15.3';
   function gmServer() { return typeof window.GINK_ICONS === 'string' ? window.GINK_ICONS : ''; }
   function gmProject(lat, lon, z) {                  // world pixels at zoom z (Web Mercator)
     var s = GMAP.tile * Math.pow(2, z), r = Math.max(-85.05, Math.min(85.05, lat)) * Math.PI / 180;
@@ -287,25 +287,32 @@ JS = r"""
   }
 
   // ---- the vector map ----
-  var GM_LIB = null, GM_VECTOR = { broken: '' };
+  // Which MapLibre this device can run (0.1.166): the current one needs WebGL 2 and a 2022 JavaScript engine; an older
+  // engine (a Mac on Catalina with Safari 14, an older Android WebView) gets MapLibre 1.15 (WebGL 1) -- still a real
+  // vector map; only a device with no WebGL at all gets the picture squares.
+  var GM_LIB = null, GM_VECTOR = { broken: '', lib: '' };
   function gmCanVector() {
     if (window.ginkVectorMaps === false || GM_VECTOR.broken) return false;
-    if (!window.Worker || !window.Blob || !window.URL || !URL.createObjectURL || !Object.hasOwn || !Array.prototype.at) return false;
+    if (!window.Worker || !window.Blob || !window.URL || !URL.createObjectURL) return false;
     if (navigator.deviceMemory && navigator.deviceMemory < 2) return false;     // a phone with very little memory: squares
     if (GM_VECTOR.gl == null) {
       try {
-        var cv = document.createElement('canvas'), gl = cv.getContext('webgl2') || cv.getContext('webgl');
-        GM_VECTOR.gl = !!gl;
+        var cv = document.createElement('canvas'), gl2 = cv.getContext('webgl2'), gl = gl2 || cv.getContext('webgl');
+        GM_VECTOR.gl = gl2 ? 2 : gl ? 1 : 0;
         var lose = gl && gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
-      } catch (e) { GM_VECTOR.gl = false; }
+      } catch (e) { GM_VECTOR.gl = 0; }
+      GM_VECTOR.lib = GM_VECTOR.gl === 2 && Object.hasOwn && Array.prototype.at && window.structuredClone ? 'modern'
+                    : GM_VECTOR.gl ? 'legacy' : '';
     }
-    return GM_VECTOR.gl;
+    return !!GM_VECTOR.lib;
   }
   function gmLib() {                                  // MapLibre, from Gink's server, only once a map is needed
     if (window.maplibregl && window.maplibregl.Map) return Promise.resolve(window.maplibregl);
     if (GM_LIB) return GM_LIB;
     GM_LIB = new Promise(function (ok, fail) {
-      var base = gmServer() + '/vendor/maplibre-gl', v = '?v=' + MAPLIBRE_VERSION, amd = window.define;
+      var legacy = GM_VECTOR.lib === 'legacy';
+      var base = gmServer() + '/vendor/maplibre-gl' + (legacy ? '-legacy' : ''),
+          v = '?v=' + (legacy ? MAPLIBRE_LEGACY_VERSION : MAPLIBRE_VERSION), amd = window.define;
       if (!document.querySelector('link[data-gink-maplibre]')) {
         var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = base + '.css' + v;
         css.setAttribute('data-gink-maplibre', '1'); document.head.appendChild(css);
@@ -453,7 +460,10 @@ JS = r"""
             kind: 'vector',
             pick: function (i) { pick(i, false); },
             resize: function () { map.resize(); declutter(); },
-            big: function (on) { if (on) map.cooperativeGestures.disable(); else map.cooperativeGestures.enable(); map.resize(); declutter(); },
+            big: function (on) {
+              if (map.cooperativeGestures) { if (on) map.cooperativeGestures.disable(); else map.cooperativeGestures.enable(); }
+              map.resize(); declutter();
+            },
             theme: function (t) {                         // the app switched light / dark
               if (map._ginkTheme === t) return;
               map._ginkTheme = t;
@@ -592,7 +602,12 @@ JS = r"""
     }, function (err) {
       var why = String((err && err.message) || err || '');
       window.ginkMapProblem = why;                    // for support: why this map is the old one
+      if (/^(load|no maplibre)/.test(why) && GM_VECTOR.lib === 'modern') {
+        GM_VECTOR.lib = 'legacy'; GM_LIB = null;      // this engine couldn't run the current MapLibre: the older one
+        g.starting = false; gmWake(box); return;
+      }
       if (/^(load|no maplibre|style 404)/.test(why)) GM_VECTOR.broken = why;   // this server or device can't: stop trying
+      try { ginkEmit('map_problem', (GM_VECTOR.lib || 'none') + ': ' + why); } catch (e) {}   // the owner sees why
       g.mode = 'raster'; raster();
     });
   }

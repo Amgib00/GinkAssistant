@@ -85,3 +85,46 @@ In the web app, an answer SHALL be formatted as it arrives and an opened chat SH
 #### Scenario: Opening a chat with a question card
 - **WHEN** the person opens a chat where Gink asked a question and they answered it
 - **THEN** the card shows their answer, closed, and the artifact that followed shows as its card
+
+### Requirement: Spreadsheets and slide decks
+Excel (.xlsx, .xlsm), PowerPoint (.pptx) and LibreOffice (.odt, .ods, .odp) files attached in the apps or the web app SHALL be read: every sheet row by row with dates shown as dates, every slide in the deck's order with its speaker notes. Each part SHALL be checked for its unpacked size before it is read, entity tricks SHALL be refused, and old formats (.doc, .xls, .ppt) SHALL be answered with how to save them in the new one.
+
+#### Scenario: A budget workbook
+- **WHEN** someone attaches budget.xlsx and asks when the school fees are due
+- **THEN** the answer uses the sheet's rows, with the due date as a date
+
+#### Scenario: A zip bomb
+- **WHEN** an attached file would unpack to more than 40 MB in one part
+- **THEN** it isn't read and the person is told it's too big
+
+### Requirement: Link cards
+When Gink's server opens the links in a message, the answer in the apps and the web app SHALL start with a card for each: what it is, its title, who posted it, its length and counts, and the picture Gink looked at, or why it couldn't be opened. The picture SHALL be served only under an unguessable address for 15 minutes; developers' streams SHALL never carry cards.
+
+#### Scenario: A reel
+- **WHEN** someone sends a Facebook reel link
+- **THEN** a "Facebook reel" card with its title, who posted it and its picture shows above the answer
+
+### Requirement: Each chat keeps its own memory
+Every few messages, a chat SHALL keep a short memory of what it is about, what was decided and what is still to do, used in that chat only and synced with it. The chat's menu SHALL show it, with forgetting one line, forgetting all of it and turning it off for that chat. Temporary chats and healthcare workspaces SHALL keep none.
+
+#### Scenario: A long chat stays on track
+- **WHEN** a chat about a portfolio has grown past the messages the AI can take
+- **THEN** Gink still knows what the chat is about and what was decided, from that chat's memory
+
+#### Scenario: Turned off for one chat
+- **WHEN** someone turns off "Keep a memory for this chat"
+- **THEN** nothing is kept for that chat and nothing from it is sent as its memory
+
+### Requirement: An answer stays in its chat
+An answer SHALL be shown and saved only in the chat it was asked in, even when the person opens another chat while it is being written.
+
+#### Scenario: Switching chats mid-answer
+- **WHEN** someone asks in chat A and opens chat B before the answer is finished
+- **THEN** the answer is saved in chat A and nothing appears in chat B
+
+### Requirement: Links into Settings on the web
+The web app SHALL open Settings at a section from a link (/app#settings/<section>) and open Gink's memory from /app#memory, keeping the link through sign-in and removing it once used.
+
+#### Scenario: Gink Genie's settings link
+- **WHEN** someone chooses Gink's settings in Gink Genie
+- **THEN** Gink on the web opens with Settings showing

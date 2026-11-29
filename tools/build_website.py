@@ -14,7 +14,7 @@ Every page in website/pages/ holds only its own content plus a small header:
 The shared layout (head, menu, footer) lives here, so a menu change is one edit.
 The snowflake (header, footer, the hero's "thinking" Gink) comes from the app's own
 src/ginkassistant/ui/logo_svg.py. Placeholders in pages: {{SNOWFLAKE}} (big),
-{{FLAKE}} (small, for a Gink avatar), {{REPO}}, {{YEAR}}, {{API}} (the server).
+{{FLAKE}} (small, for a Gink avatar), {{REPO}}, {{YEAR}}, {{API}} (the server), {{RELEASE_NOTES}} (CHANGELOG.md).
 No trackers or third-party requests: the one font (Lexend, SIL Open Font License)
 is self-hosted in website/assets/fonts, so the site loads nothing from anyone else
 (privacy.html says so).
@@ -24,9 +24,14 @@ Every page names this build's styles and scripts with a version (assets/styles.c
 and says which build it is (<meta name="gink-build">). A browser that kept an older page (a tab brought back, the
 back button) but fetched the new styles showed the old page half-styled -- light grey words on white, a crowded
 menu (0.1.163). Now the new site.js sees the page is older than itself and loads the page fresh, once.
+
+The home page's map is a real one (0.1.166): assets/hero-map.js draws it with MapLibre GL (copied here from the web
+app's vendor folder into assets/vendor) in Gink's light style (written here as assets/map/style.json) from the
+tiles and letters in website/assets/map (tools/make_hero_map.py) -- all from this website.
 """
 import hashlib
 import html
+import json
 import os
 import re
 import shutil
@@ -36,15 +41,21 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "website")
 OUT = os.path.join(SRC, "_site")
 sys.path.insert(0, os.path.join(ROOT, "src"))
+if os.path.join(ROOT, "tools") not in sys.path:
+    sys.path.insert(1, os.path.join(ROOT, "tools"))                  # make_hero_map (the hero map's area and fonts)
 from ginkassistant.ui.logo_svg import logo_svg          # noqa: E402
+
+VENDOR = os.path.join(ROOT, "src", "ginkassistant", "services", "web_app", "vendor")
+MAP_VENDOR = ("maplibre-gl.js", "maplibre-gl.css", "MAPLIBRE-LICENSE.txt")       # -> assets/vendor (the hero's map)
+MAP_STYLE = os.path.join(ROOT, "src", "ginkassistant", "services", "map_style.py")
 
 SITE_NAME = "Gink"
 YEAR = "2026"
-NAV = [("features.html", "Features"), ("pricing.html", "Pricing"), ("demo.html", "Demo"),
+NAV = [("features.html", "Features"), ("docs.html", "Docs"), ("pricing.html", "Pricing"), ("demo.html", "Demo"),
        ("developers.html", "Developers"), ("blog.html", "Blog"), ("contact.html", "Contact")]
 FOOTER = [
-    ("Product", [("features.html", "Features"), ("pricing.html", "Pricing"), ("demo.html", "Try the demo"),
-                 ("download.html", "Download")]),
+    ("Product", [("features.html", "Features"), ("docs.html", "How to use Gink"), ("pricing.html", "Pricing"),
+                 ("demo.html", "Try the demo"), ("download.html", "Download"), ("release-notes.html", "Release notes")]),
     ("Gink", [("vision.html", "Vision and mission"), ("blog.html", "Blog"), ("community.html", "Community"),
               ("developers.html", "Developers"), ("https://gink-server.onrender.com/developers#docs", "API reference"),
               ("contact.html", "Contact")]),
@@ -121,6 +132,43 @@ LAYOUT = """<!doctype html>
 """
 
 
+def _inline(text: str) -> str:
+    """A changelog line's Markdown -> HTML: `code`, **bold**, [links](https://...); everything else escaped."""
+    t = html.escape(text, quote=False).replace(" -- ", " &mdash; ").replace("...", "&hellip;")
+    t = re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
+    t = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", t)
+    return re.sub(r"\[([^\]]+)\]\((https?://[^)\s\"]+)\)", r'<a href="\2">\1</a>', t)
+
+
+def release_notes(limit: int = 40) -> str:
+    """The release notes page's content: CHANGELOG.md (the notes the apps show under What's new), newest first."""
+    path = os.path.join(ROOT, "CHANGELOG.md")
+    if not os.path.exists(path):
+        return "<p>No release notes yet.</p>"
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    out = []
+    for block in re.split(r"^## ", text, flags=re.M)[1:limit + 1]:
+        head, _, body = block.partition("\n")
+        m = re.match(r"(\S+)\s*(?:\((.*?)\))?", head.strip())
+        version, when = m.group(1), (m.group(2) or "")
+        items, cur = [], None
+        for line in body.splitlines():
+            if line.startswith("- "):
+                cur = [line[2:].strip()]
+                items.append(cur)
+            elif line.startswith("  ") and line.strip() and cur is not None:
+                cur.append(line.strip())
+            elif line.strip():
+                cur = [line.strip()]
+                items.append(cur)
+        anchor = "v" + re.sub(r"[^0-9a-z]+", "-", version.lower()).strip("-")
+        listed = "".join(f"<li>{_inline(' '.join(i))}</li>" for i in items)
+        out.append(f'    <article class="post release" id="{anchor}">\n      <time>{html.escape(when)}</time>\n'
+                   f'      <h2>Gink {html.escape(version)}</h2>\n      <ul>{listed}</ul>\n    </article>')
+    return "\n".join(out)
+
+
 def parse_page(text):
     m = re.match(r"\s*<!--(.*?)-->\s*", text, re.S)
     meta = {}
@@ -131,6 +179,27 @@ def parse_page(text):
                 meta[k.strip()] = v.strip()
         text = text[m.end():]
     return meta, text
+
+
+def hero_map_style():
+    """The home page map's style: Gink's light style (services/map_style.py) for the tiles and letters in
+    website/assets/map, or None without them. "GINK_MAP" stands for that folder's address: hero-map.js puts it in
+    (tiles are fetched by the map's worker, so their addresses must be whole)."""
+    import make_hero_map
+    from ginkassistant.services import map_style
+    tiles = os.path.join(SRC, "assets", "map", "t")
+    zooms = sorted(int(z) for z in os.listdir(tiles) if z.isdigit()) if os.path.isdir(tiles) else []
+    if not zooms:
+        return None
+    st = map_style.style("light", "", "en")
+    st["sources"]["omt"].update(tiles=["GINK_MAP/t/{z}/{x}/{y}.pbf"], minzoom=zooms[0], maxzoom=zooms[-1],
+                                bounds=list(make_hero_map.AREA))
+    st["glyphs"] = "GINK_MAP/fonts/{fontstack}/{range}.pbf"
+    for layer in st["layers"]:
+        fonts = layer.get("layout", {}).get("text-font")
+        if fonts:
+            layer["layout"]["text-font"] = [make_hero_map.FONTS.get(f, f) for f in fonts]
+    return st
 
 
 def build_id() -> str:
@@ -145,7 +214,15 @@ def build_id() -> str:
                 h.update(os.path.relpath(path, SRC).encode())
                 with open(path, "rb") as f:
                     h.update(f.read())
+    for path in [os.path.join(VENDOR, n) for n in MAP_VENDOR] + [MAP_STYLE]:     # the map's library and style
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                h.update(f.read())
     h.update(LAYOUT.encode())
+    changelog = os.path.join(ROOT, "CHANGELOG.md")                # the release notes page comes from it
+    if os.path.exists(changelog):
+        with open(changelog, "rb") as f:
+            h.update(f.read())
     return h.hexdigest()[:10]
 
 
@@ -154,6 +231,13 @@ def build():
         shutil.rmtree(OUT)
     os.makedirs(OUT)
     shutil.copytree(os.path.join(SRC, "assets"), os.path.join(OUT, "assets"))
+    os.makedirs(os.path.join(OUT, "assets", "vendor"))
+    for name in MAP_VENDOR:                                       # the hero's map library, from this website
+        shutil.copy2(os.path.join(VENDOR, name), os.path.join(OUT, "assets", "vendor", name))
+    style = hero_map_style()
+    if style:
+        with open(os.path.join(OUT, "assets", "map", "style.json"), "w", encoding="utf-8") as f:
+            json.dump(style, f, ensure_ascii=False, separators=(",", ":"))
     version = build_id()
     site_js = os.path.join(OUT, "assets", "site.js")             # the script knows its build (an older page: fresh)
     with open(site_js, encoding="utf-8") as f:
@@ -178,6 +262,8 @@ def build():
         extra = "".join(f'\n<script src="assets/{s.strip()}?v={version}"></script>' for s in meta.get("scripts", "").split(",") if s.strip())
         body = (body.replace("{{SNOWFLAKE}}", snowflake).replace("{{FLAKE}}", small).replace("{{REPO}}", REPO)
                 .replace("{{API}}", API).replace("{{YEAR}}", YEAR))
+        if "{{RELEASE_NOTES}}" in body:
+            body = body.replace("{{RELEASE_NOTES}}", release_notes())
         page = LAYOUT.format(title=html.escape(full_title), description=html.escape(meta.get("description", "")),
                              slug=slug, nav=nav, body=body, flake=flake, site_url=SITE_URL,
                              url=SITE_URL + ("" if name == "index.html" else name),

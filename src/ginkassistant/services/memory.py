@@ -77,6 +77,22 @@ class MemoryStore:
             out["replaced"] = replaced["text"]
         return out
 
+    def update(self, uid: str, text: str) -> dict:
+        """Settings > Memory > Gink's memory > Edit (0.1.167): the same memory (it keeps its id, so the edit reaches
+        every device), with new words."""
+        text = " ".join((text or "").split()).strip().rstrip(".")[:300]
+        if not text:
+            raise ValueError("A memory can't be empty. Forget it instead.")
+        text = text[0].upper() + text[1:]
+        now = time.time()
+        with self._lock:
+            n = self._db.execute("UPDATE memories SET text=?, updated=? WHERE uid=? AND deleted=0", (text, now, str(uid))).rowcount
+            self._db.commit()
+        if not n:
+            raise ValueError("That memory isn't here any more.")
+        self._changed()
+        return {"uid": str(uid), "text": text}
+
     def forget(self, query: str) -> List[dict]:
         """Forget by uid, or every memory whose text contains all the words
         of `query` ("forget my exam date" -> anything mentioning exam + date)."""

@@ -222,7 +222,7 @@ def test_schedule_prompt_is_the_same_everywhere_and_in_the_system_prompts():
     js = open(os.path.join(ROOT, "webapp", "bridge.js"), encoding="utf-8").read()
     line = next(x for x in js.splitlines() if x.strip().startswith("var SCHEDULE_PROMPT = "))
     assert json.loads(line.split("= ", 1)[1].rstrip(";")) == g.SCHEDULE_PROMPT
-    assert '" " + SCHEDULE_PROMPT' in js
+    assert '+ SCHEDULE_PROMPT)' in js and '" " + (W.prefs.maps === false ? "" : MAP_PROMPT + " ") + (W.prefs.artifacts === false ? "" : ARTIFACT_PROMPT + " ") + SCHEDULE_PROMPT)' in js
     assert "```schedule" not in g.SCHEDULE_PROMPT and "language schedule" in g.SCHEDULE_PROMPT
 
 

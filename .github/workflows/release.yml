@@ -9,6 +9,7 @@
 #   https://github.com/<owner>/<repo>/releases/latest/download/Gink-mac-arm64.dmg
 #   https://github.com/<owner>/<repo>/releases/latest/download/Gink-mac-x86_64.dmg
 #   https://github.com/<owner>/<repo>/releases/latest/download/Gink-android.apk
+#   ... Gink-linux-arm64.deb, Gink-linux-x86_64.flatpak, Gink-linux-aarch64.flatpak, Gink-android.aab (0.1.168)
 name: Release
 
 on:
@@ -81,6 +82,7 @@ jobs:
     needs: check
     if: needs.check.outputs.version != ''          # empty = already released: skip quietly
     uses: ./.github/workflows/android.yml
+    secrets: inherit                               # Gink's Android release key, when it's there (0.1.168)
   windows:
     needs: check
     if: needs.check.outputs.version != ''          # empty = already released: skip quietly
@@ -93,6 +95,7 @@ jobs:
     needs: check
     if: needs.check.outputs.version != ''          # empty = already released: skip quietly
     uses: ./.github/workflows/genie.yml
+    secrets: inherit
   publish:
     needs: [check, mac, android, windows, linux, genie]      # check: for its version output
     runs-on: ubuntu-24.04
@@ -110,38 +113,61 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
           FOR_USERS: ${{ inputs.for_users }}
         run: |
-          cat > notes.md <<'NOTES'
-          ## Download Gink
-
-          | | File | Needs |
-          |---|---|---|
-          | **Mac (Apple Silicon: M1 to M4)** | `Gink-mac-arm64.dmg` | macOS 12 or later |
-          | **Mac (Intel)** | `Gink-mac-x86_64.dmg` | macOS 11 or later |
-          | **Android** | `Gink-android.apk` | Android 7 or later, 64-bit (most phones) |
-          | **Android (32-bit)** | `Gink-android-32bit.apk` | 32-bit phones such as TECNO POP and itel |
-          | **Windows** | `Gink-windows-x64.msi` | Windows 10 or 11 (64-bit) |
-          | **Linux** | `Gink-linux-amd64.deb` | Ubuntu 24.04+ or Debian 13+ (64-bit) |
-
-          **Mac:** open the .dmg and drag Gink to Applications. The first time, **right-click Gink and choose Open**
-          (the app isn't notarized by Apple yet).
-          **Android:** open the .apk on your phone and allow installing apps from this source when asked.
-          If it says the app isn't compatible with your phone, use the 32-bit version.
-          **Windows:** if SmartScreen warns you, choose **More info**, then **Run anyway** (the installer isn't signed yet).
-          **Linux:** `sudo apt install ./Gink-linux-amd64.deb` (installs what Gink needs automatically).
-
-          ## Download Gink Genie (the coding workspace)
-
-          | | File |
-          |---|---|
-          | **Mac (Apple Silicon)** | `Gink-Genie-mac-arm64.dmg` |
-          | **Mac (Intel)** | `Gink-Genie-mac-x86_64.dmg` |
-          | **Android** | `Gink-Genie-android.apk` (32-bit phones: `Gink-Genie-android-32bit.apk`) |
-          | **Windows** | `Gink-Genie-windows-x64.msi` |
-          | **Linux** | `Gink-Genie-linux-amd64.deb` |
-
-          Gink Genie signs in with your Gink account. The same install tips apply.
-          This is a test build.
-          NOTES
+          # a row only for the files this run built: the ARM and Flatpak builds may not have made it (0.1.168)
+          has() { [ -f "dist/$1" ]; }
+          row() { if has "$2"; then echo "| **$1** | \`$2\` | $3 |"; fi; }
+          {
+            echo "## Download Gink"
+            echo
+            echo "| | File | Needs |"
+            echo "|---|---|---|"
+            row "Mac (Apple Silicon: M1 to M4)" Gink-mac-arm64.dmg "macOS 12 or later"
+            row "Mac (Intel)" Gink-mac-x86_64.dmg "macOS 11 or later"
+            row "Android" Gink-android.apk "Android 7 or later, 64-bit (most phones)"
+            row "Android (32-bit)" Gink-android-32bit.apk "32-bit phones such as TECNO POP and itel"
+            row "Windows" Gink-windows-x64.msi "Windows 10 or 11 (64-bit)"
+            row "Linux" Gink-linux-amd64.deb "Ubuntu 24.04+ or Debian 13+ (64-bit PCs)"
+            row "Linux (ARM)" Gink-linux-arm64.deb "Ubuntu 24.04+ or Debian 13+ on ARM (Raspberry Pi 5, ARM laptops)"
+            row "Linux (Flatpak)" Gink-linux-x86_64.flatpak "Any Linux with Flatpak: Fedora, Arch, openSUSE, Mint..."
+            row "Linux (Flatpak, ARM)" Gink-linux-aarch64.flatpak "Any Linux with Flatpak, on ARM"
+            echo
+            echo "**Mac:** open the .dmg and drag Gink to Applications. The first time, **right-click Gink and choose Open**"
+            echo "(the app isn't notarized by Apple yet)."
+            echo "**Android:** open the .apk on your phone and allow installing apps from this source when asked."
+            echo "If it says the app isn't compatible with your phone, use the 32-bit version."
+            if has Gink-android.aab; then
+              echo "These APKs are signed with Gink's own release key. If your phone has an older Gink from before"
+              echo "that key and Android says the app can't be installed, uninstall Gink first, then install this one:"
+              echo "your chats, tasks and memory come back when you sign in."
+            fi
+            echo "**Windows:** if SmartScreen warns you, choose **More info**, then **Run anyway** (the installer isn't signed yet)."
+            echo "**Linux:** \`sudo apt install ./Gink-linux-amd64.deb\` (or the arm64 file on ARM; it installs what Gink needs)."
+            if has Gink-linux-x86_64.flatpak || has Gink-linux-aarch64.flatpak; then
+              echo "**Flatpak:** \`flatpak install --user ./Gink-linux-x86_64.flatpak\` (\`aarch64\` on ARM), then"
+              echo "\`flatpak run com.amgib.ginkassistant\`. Flatpak fetches the GNOME runtime from Flathub the first time."
+              echo "The Flatpak has everything except the offline AI, which needs the .deb."
+            fi
+            if has Gink-android.aab; then
+              echo
+              echo "**Google Play:** \`Gink-android.aab\` is the bundle to upload in the Play Console (signed with the upload key)."
+            fi
+            echo
+            echo "## Download Gink Genie (the coding workspace)"
+            echo
+            echo "| | File |"
+            echo "|---|---|"
+            for f in Gink-Genie-mac-arm64.dmg:"Mac (Apple Silicon)" Gink-Genie-mac-x86_64.dmg:"Mac (Intel)" \
+                     Gink-Genie-android.apk:"Android" Gink-Genie-android-32bit.apk:"Android (32-bit)" \
+                     Gink-Genie-windows-x64.msi:"Windows" Gink-Genie-linux-amd64.deb:"Linux" \
+                     Gink-Genie-linux-arm64.deb:"Linux (ARM)" Gink-Genie-linux-x86_64.flatpak:"Linux (Flatpak)" \
+                     Gink-Genie-linux-aarch64.flatpak:"Linux (Flatpak, ARM)"; do
+              if has "${f%%:*}"; then echo "| **${f#*:}** | \`${f%%:*}\` |"; fi
+            done
+            echo
+            echo "Gink Genie signs in with your Gink account. The same install tips apply."
+            echo "This is a test build."
+          } > notes.md
+          cat notes.md
           if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::$VERSION was released by another run while this one was building. Nothing is wrong with Gink: the release already exists."
             exit 1

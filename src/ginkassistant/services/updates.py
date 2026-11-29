@@ -35,7 +35,10 @@ def asset_name() -> Optional[str]:
     if sys.platform.startswith("win"):
         return "Gink-windows-x64.msi"
     if sys.platform.startswith("linux"):
-        return "Gink-linux-amd64.deb"
+        arm = platform.machine().lower() in ("aarch64", "arm64")         # ARM computers (0.1.168)
+        if os.environ.get("FLATPAK_ID") or os.path.exists("/.flatpak-info"):   # the Flatpak edition: its own file
+            return "Gink-linux-aarch64.flatpak" if arm else "Gink-linux-x86_64.flatpak"
+        return "Gink-linux-arm64.deb" if arm else "Gink-linux-amd64.deb"
     return None
 
 

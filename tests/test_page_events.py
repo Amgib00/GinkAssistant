@@ -107,6 +107,7 @@ def test_main_screen_shows_and_saves_a_message_once_on_a_slow_phone(tmp_path, mo
     monkeypatch.setattr(toga.WebView, "evaluate_javascript", evaluate)
     async def no(*a, **k): return ""
     monkeypatch.setattr(main_screen.voice_bridge, "speak", no)
+    monkeypatch.setattr(main_screen.briefing, "is_due", lambda *a, **k: False)    # 07:30-12:00 would add a briefing
 
     async def go():
         main_screen.build_main_screen(app, "ib@example.com")

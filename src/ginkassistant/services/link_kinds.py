@@ -17,7 +17,7 @@ import html as html_module
 import json
 import re
 from typing import Dict, List, Optional
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 
 # ---------------------------------------------------------------- the sites
 # name, hosts (a host or anything under it), [(path pattern, kind)], the kind otherwise, its official oEmbed address
@@ -85,8 +85,31 @@ def site_of(url: str) -> Dict[str, str]:
     name = host[4:] if host.startswith("www.") else host
     ext = path.lower().rsplit(".", 1)[-1] if "." in path.rsplit("/", 1)[-1] else ""
     kind = ("PDF" if ext == "pdf" else "picture" if ext in ("jpg", "jpeg", "png", "gif", "webp", "avif", "heic") else
-            "video" if ext in ("mp4", "mov", "webm", "m4v") else "audio" if ext in ("mp3", "m4a", "wav", "ogg", "flac", "aac") else "page")
+            "video" if ext in ("mp4", "mov", "webm", "m4v") else "audio" if ext in ("mp3", "m4a", "wav", "ogg", "flac", "aac") else
+            FILE_KINDS.get(ext, "page"))
     return {"name": name, "kind": kind, "oembed": ""}
+
+
+# Office and LibreOffice files behind a link (0.1.165): read like attached ones
+FILE_KINDS = {"docx": "Word document", "odt": "document", "xlsx": "spreadsheet", "xlsm": "spreadsheet",
+              "ods": "spreadsheet", "pptx": "slide deck", "odp": "slide deck"}
+OFFICE_TYPES = (("wordprocessingml", "docx"), ("spreadsheetml", "xlsx"), ("ms-excel.sheet.macroenabled", "xlsm"),
+                ("presentationml", "pptx"), ("opendocument.text", "odt"), ("opendocument.spreadsheet", "ods"),
+                ("opendocument.presentation", "odp"))
+
+
+def office_ext(url: str, content_type: str = "") -> str:
+    """The Office extension of a link's file ("" when it isn't one): from its type, else from its address."""
+    kind = (content_type or "").lower()
+    for marker, ext in OFFICE_TYPES:
+        if marker in kind:
+            return ext
+    try:
+        last = urlsplit(url).path.rsplit("/", 1)[-1].lower()
+    except ValueError:
+        return ""
+    ext = last.rsplit(".", 1)[-1] if "." in last else ""
+    return ext if ext in FILE_KINDS else ""
 
 
 def meta_oembed(url: str, token: str, version: str = "v22.0") -> str:
@@ -121,9 +144,11 @@ def busy_label(text: str) -> str:
     if len(urls) > 1:
         return "Opening the links\u2026"
     kind = site_of(urls[0])["kind"]
+    if kind == "video" and site_of(urls[0])["name"] not in {s[0] for s in SITES}:
+        return "Watching the video\u2026"                  # a video file itself: watched whole (0.1.166)
     if kind in VIDEO_KINDS or kind == "picture":
         return f"Looking at the {kind}\u2026"
-    if kind in ("PDF", "page", "article"):
+    if kind in ("PDF", "page", "article") or kind in FILE_KINDS.values():
         return f"Reading the {kind}\u2026"
     if kind == "audio":
         return "Listening to the audio\u2026"
@@ -473,12 +498,48 @@ def a_kind(info: Dict[str, object]) -> str:
     return ("an " if words[:1].lower() in "aeiou" or words.startswith(("X ", "MP", "SVG", "HTML ")) else "a ") + words
 
 
+_DRIVE_FILE = re.compile(r"^https://drive\.google\.com/(?:file/d/([\w-]{20,})|open\?id=([\w-]{20,}))")
+_MEDIA_FILE = re.compile(r"\.(mp4|m4v|mov|webm|mkv|avi|mp3|m4a|wav|ogg|oga|opus|flac|aac)$", re.I)
+
+
+def direct_file(url: str) -> str:
+    """The file itself behind a share link its owner made (0.1.166): Dropbox's dl=1, Google Drive's download address.
+    Anything else: the link as it is."""
+    u = str(url or "")
+    parts = urlsplit(u)
+    host = parts.netloc.lower()
+    if host in ("www.dropbox.com", "dropbox.com") and (parts.path.startswith(("/s/", "/scl/fi/", "/sh/"))):
+        query = [p for p in parts.query.split("&") if p and not p.startswith(("dl=", "raw="))]
+        return urlunsplit((parts.scheme, parts.netloc, parts.path, "&".join(query + ["dl=1"]), ""))
+    m = _DRIVE_FILE.match(u)
+    if m:
+        return "https://drive.google.com/uc?export=download&id=" + (m.group(1) or m.group(2))
+    return u
+
+
+def page_video(meta: Dict[str, str], found: Dict[str, object], base: str) -> str:
+    """The video FILE a page publishes for previews (og:video, twitter:player:stream, JSON-LD contentUrl) -- not an
+    embedded player page, not a stream playlist -- as a full address ("" when there's none)."""
+    kind = str(meta.get("og:video:type") or "").lower()
+    if kind and not kind.startswith(("video/", "audio/")):
+        return ""                                        # text/html (a player), x-shockwave-flash...
+    for raw in (meta.get("og:video:secure_url"), meta.get("og:video:url"), meta.get("og:video"),
+                meta.get("twitter:player:stream"), found.get("video")):
+        if not raw:
+            continue
+        link = urljoin(base, html_module.unescape(str(raw)).strip())
+        path = urlsplit(link).path
+        if link.startswith(("https://", "http://")) and (_MEDIA_FILE.search(path) or kind.startswith(("video/", "audio/"))):
+            return link
+    return ""
+
+
 def describe(info: Dict[str, object], n: int, code: str, limit: int = 12000) -> str:
     """One link, for the AI: what it is, who posted it, what it says, what its picture shows, what's said in it --
     at most `limit` characters of its words (a page's own text goes last, so it is what gets shortened)."""
     what = a_kind(info)
     head = f"[Link {n}] {what[:1].upper() + what[1:]} · {info.get('url')}"
-    if info.get("error") and not any(info.get(k) for k in ("text", "title", "seen", "heard", "body")):
+    if info.get("error") and not any(info.get(k) for k in ("text", "title", "seen", "heard", "watched", "body")):
         return head + f"\nCouldn't be opened: {info['error']}."
     facts = []
     if info.get("author"):
@@ -501,12 +562,20 @@ def describe(info: Dict[str, object], n: int, code: str, limit: int = 12000) -> 
         lines.append("The pictures' descriptions (by the author): " + str(info["alt"]))
     if info.get("seen"):
         lines.append("What its picture shows (Gink looked at it): " + str(info["seen"]))
+    if info.get("watched"):
+        lines.append(f"What it shows from start to end (Gink watched it -- {info.get('frames') or 'its'} frames from across "
+                     "the whole video): " + str(info["watched"]))
     if info.get("heard"):
-        lines.append("What's said in it (Gink listened): " + str(info["heard"]))
+        lines.append("What's said in it (Gink listened" + (f", to the first {int(info['heard_upto']) // 60} minutes"
+                                                            if info.get("heard_upto") else "") + "): " + str(info["heard"]))
     if info.get("transcript"):
         lines.append("Its transcript: " + str(info["transcript"]))
     if info.get("pages"):
-        lines.append(f"(A PDF of {info['pages']} pages; its text follows.)")
+        n_ = int(info["pages"])
+        lines.append(f"(A PDF of {n_} page{'s' if n_ != 1 else ''}; its text follows.)")
+    if info.get("slides"):
+        n_ = int(info["slides"])
+        lines.append(f"(A slide deck of {n_} slide{'s' if n_ != 1 else ''}; each slide's text follows, with its speaker notes.)")
     if info.get("body"):
         lines.append("Its words: " + str(info["body"]))
     words = "\n".join(lines)

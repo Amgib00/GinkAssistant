@@ -253,6 +253,50 @@ class ApiClient:
                                json={"messages": messages, "sensitive": bool(sensitive), "save": False})
         return [str(x) for x in (j.get("memories") or []) if isinstance(x, str)]
 
+    # -- Settings, 0.1.167 ------------------------------------------------------
+    async def usage_history(self, token: str, days: int = 30) -> dict:
+        """Settings > Usage: messages, images and songs per day for the last `days` days (today last)."""
+        return await self._authed("GET", f"/ai/usage/history?days={int(days)}", token)
+
+    async def account_info(self, token: str) -> dict:
+        """Settings > Account: when the account was made and the ways to sign in to it."""
+        return await self._authed("GET", "/account/info", token)
+
+    async def receipt(self, token: str, reference: str) -> bytes:
+        """Settings > Billing: one payment's receipt (an HTML page to keep or print)."""
+        try:
+            async with httpx.AsyncClient(headers=device_headers(), timeout=30) as client:
+                resp = await client.get(f"{self.base_url}/billing/receipt/{reference}", headers={"Authorization": f"Bearer {token}"})
+        except httpx.HTTPError as e:
+            raise unreachable(e)
+        if resp.status_code != 200:
+            detail = self._json(resp).get("detail", "Couldn't get the receipt.")
+            raise ApiError(detail if isinstance(detail, str) else "Couldn't get the receipt.")
+        return resp.content
+
+    async def status(self) -> dict:
+        """Gink's status (Settings > Help): {"status": "ok" | ..., "message"}."""
+        try:
+            async with httpx.AsyncClient(headers=device_headers(), timeout=10) as client:
+                resp = await client.get(f"{self.base_url}/status")
+        except httpx.HTTPError as e:
+            raise unreachable(e)
+        return self._json(resp) if resp.status_code == 200 else {}
+
+    async def latest_version(self) -> dict:
+        """The newest release (Settings > Advanced > Check for updates): {"version", "page", "assets"}."""
+        try:
+            async with httpx.AsyncClient(headers=device_headers(), timeout=15) as client:
+                resp = await client.get(f"{self.base_url}/app/version")
+        except httpx.HTTPError as e:
+            raise unreachable(e)
+        return self._json(resp) if resp.status_code == 200 else {}
+
+    async def news_stories(self, token: str) -> dict:
+        """Live News (0.1.166): {"stories", "markdown", "player"} -- each story with the video the player shows while
+        Gink reads it (the article's own, or the same story on YouTube; else its picture)."""
+        return await self._authed("POST", "/news/stories", token, timeout=40, json={})
+
     async def family_invite(self, token: str, teen: str) -> dict:
         return await self._authed("POST", "/family/invite", token, json={"teen": teen})
 

@@ -4,9 +4,10 @@
 pip install gink-ai
 gink login                                   # opens your browser to approve -- a passkey works (or: gink login --key)
 gink "What's the weather where I am?"
-gink                                         # chat: /new, /model NAME, /models, /search on|off, /exit
+gink                                         # chat: /new, /model NAME, /models, /search on|off, /memory, /forget, /exit
 cat notes.txt | gink "summarise this"
 gink -s "latest news in my country"             # search the web (with sources)
+gink news                                     # today's top stories from newsrooms around the world, with their videos
 gink --image "a baobab at sunset" -o tree.png
 gink see label.jpg "what does this say?"     # about a photo (Gink Pro)
 gink models
@@ -45,8 +46,24 @@ gink "what does this say about rainy season roads? https://www.bbc.com/news/..."
 ```
 
 Pages, PDFs, pictures, audio files, and social media posts and reels (Facebook, Instagram, TikTok, YouTube, X,
-Threads, Bluesky...). For a reel, Gink sees what a messaging app's preview shows -- the caption, the cover picture,
-who posted it -- and says so; `gink watch` a saved video to have it watched whole.
+Threads, Bluesky...). A link to a video file, or to a page with its own video (a news site, a shared Dropbox or Google
+Drive file), is watched whole: moments from start to end, and what's said in the first 30 minutes. For a reel, Gink
+sees what a messaging app's preview shows -- the caption, the cover picture, who posted it -- and says so; `gink
+watch` a saved video to have it watched whole.
+
+In `gink` (chat), a long conversation keeps its own memory -- what it's about, what was decided, what's left --
+so it stays on track after older messages no longer fit: `/memory` shows it, `/forget` clears it. Answers print as
+clean text: headings, lists and code without their Markdown marks.
+
+## Files and websites
+
+```bash
+gink read budget-2027.xlsx                        # every sheet, row by row (dates as dates)
+gink read rainy-season-plan.pptx "what's the first step?"   # an answer from the file
+gink site "A one-page site for Ama's bakery in Osu, Accra, with opening hours"
+gink sites                                        # yours, with their addresses
+gink site edit ID "make the header green"  |  gink site get ID page.html  |  gink site rm ID
+```
 
 ## Workspaces
 
@@ -56,6 +73,29 @@ gink workspace safety --days 30 # admins, healthcare mode: patient details remov
 ```
 
 The safety report is counts only, never what anyone wrote. In Python: `client.workspace.safety(days=30)`.
+
+## Projects
+
+```bash
+gink projects new "Kyoto in April" --kind travel     # gink projects kinds lists every kind
+gink projects add ID hotel-shortlist.pdf notes.md   # files Gink reads in the project's chats
+gink projects add ID --text packing.md "An umbrella and comfortable shoes"
+gink --project ID "Plan day two"                     # an answer that knows the project
+gink projects show ID   |   gink projects instructions ID "Prices in euros"   |   gink projects rm ID
+```
+
+They're the same projects as in the Workspace of Gink's apps. In Python: `client.projects.create(...)`, then
+`client.chat("Plan day two", project=id)`.
+
+## Smarter agents
+
+```bash
+gink agent "Compare three phone plans and write plans.md" --effort high --project ID
+gink run analysis.py              # Python or JavaScript in Gink's sandbox, where it's switched on
+```
+
+Agents plan, check facts in more than one source, work out numbers exactly and review a substantial answer before
+they give it (`--no-review` skips that). `--effort` is auto by default: high to plan and to check.
 
 ## Agents fix their work
 
@@ -95,6 +135,8 @@ print(client.see("receipt.jpg", "add these up"))                       # about a
 print(client.watch("clip.mp4", "what happens here?"))                  # about a video: its frames (ffmpeg; Gink Pro)
 reel = client.read_link("https://www.facebook.com/reel/2322629778521786")   # a link: page, PDF, post, reel...
 print(reel.kind, reel.get("author"), reel.get("text"), reel.get("seen"))    # "reel", who posted it, caption, picture
+print(client.read_file("budget-2027.xlsx"))                                 # PDF, Word, Excel, PowerPoint, LibreOffice
+site = client.websites.create("A page for Kofi's tailoring shop in Kumasi")  # hosted by Gink: site.url
 answer = client.chat("Make a habit tracker in React", gink_artifacts=True, gink_fit=True)
 for a in client.artifacts(answer):                                     # page, react, chart, table, slides, image, ...
     open(a["filename"], "w").write(a["content"])

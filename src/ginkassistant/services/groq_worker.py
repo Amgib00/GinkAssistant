@@ -139,7 +139,9 @@ DEFAULT_SYSTEM_PROMPT = (
     "stopping to ask. Keep replies as short as the moment calls for; "
     "match their energy rather than always expanding. Skip stock opener "
     "phrases like 'Great question!' or 'I'd be happy to help' -- just help. "
-    "Wrap code in properly formatted Markdown blocks. When asked to write "
+    "Wrap code in properly formatted Markdown blocks, and close every block you open. Never put ordinary "
+    "answers, guides or lists inside a ```markdown block -- write them as normal text; and never open a "
+    "code block inside another one. When asked to write "
     "a substantial piece of long-form content -- an essay, article, "
     "report, letter, story, or similar writing meant to be copied or "
     "saved rather than just read in the chat -- write it in natural, "
@@ -259,8 +261,12 @@ class GroqBrain:
         try:
             kw = {"http_client": http_client} if http_client is not None else {}
             from .device_region import place_headers
+            import httpx
+            # a linked video is watched whole before the answer starts (0.1.166): up to a few minutes, so the wait for
+            # the first words is longer than the SDK's 60 seconds (and never asked twice)
             self.client = AsyncGroq(api_key=session_token, base_url=server_url.rstrip("/") + "/ai",
-                                    max_retries=1, default_headers=place_headers(), **kw)
+                                    max_retries=1, default_headers=place_headers(),
+                                    timeout=httpx.Timeout(300.0, connect=10.0), **kw)
             self.api_key = session_token
             self.cloud = True
             self.active_models = []
@@ -304,6 +310,7 @@ class GroqBrain:
         "meta-llama/llama-4-maverick-17b-128e-instruct",
     )
     memory_provider = None          # callable -> extra system-prompt text (services/memory.py)
+    capabilities = None             # callable -> {"maps", "artifacts", "read_links", "chat_memory"}: Settings (0.1.167)
     city_fn = None                  # callable -> the user's city (Settings -> Location)
 
     reply_language_note = None      # callable -> "Always reply in French." etc.
@@ -324,7 +331,18 @@ class GroqBrain:
             city = ""
         from . import device_info
         from .about_gink import about_gink
+        caps = self._caps()
+        if caps.get("maps") is False:                     # Settings > Capabilities > Maps / Artifacts off (0.1.167)
+            system_prompt = system_prompt.replace(" " + MAP_PROMPT, "")
+        if caps.get("artifacts") is False:
+            system_prompt = system_prompt.replace(" " + ARTIFACT_PROMPT, "")
         return system_prompt + live_context(city) + device_info.prompt_note() + about_gink() + (extra or "")
+
+    def _caps(self) -> dict:
+        try:
+            return dict(self.capabilities() or {}) if self.capabilities else {}
+        except Exception:
+            return {}
 
     last_turn = None
     TITLE_MODELS = ("openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.1-8b-instant")   # small + fast first
@@ -443,6 +461,7 @@ class GroqBrain:
         on_status: Optional[Callable[[str], None]] = None,
         attachments: Optional[list] = None,
         save_user: bool = True,
+        on_links: Optional[Callable[[list], None]] = None,
     ) -> str:
         """`on_token`, if given, must be an async callable -- it's awaited
         for every streamed chunk (e.g. ui/web_chat_view.py's append_token,
@@ -454,13 +473,15 @@ class GroqBrain:
         system_prompt = self._with_memory(system_prompt or DEFAULT_SYSTEM_PROMPT)
 
         if self.client and self.api_key:
-            return await self._cloud_reply(query, on_token, system_prompt, attachments, save_user, on_status=on_status)
+            return await self._cloud_reply(query, on_token, system_prompt, attachments, save_user, on_status=on_status,
+                                           on_links=on_links)
 
         if any(a.kind in ("image", "video") for a in attachments):
             return await self._emit("Looking at photos and videos needs the Groq connection (`GROQ_API_KEY`), "
                                     "which isn't available right now.", on_token)
         from .attachments import build_prompt_text, history_text
         saved_query, query = history_text(query, attachments), build_prompt_text(query, attachments)
+        sid = self.session_id                        # the chat it was asked in, even if another one is open by the end
 
         # No Groq key -- try the optional local GGUF model before giving up.
         try:
@@ -470,8 +491,8 @@ class GroqBrain:
             # themselves too, or it lands in history twice.
             if reply:
                 if save_user:
-                    self.history.save_message(self.session_id, "user", saved_query)
-                self.history.save_message(self.session_id, "assistant", reply)
+                    self.history.save_message(sid, "user", saved_query)
+                self.history.save_message(sid, "assistant", reply)
             return await self._emit(reply, on_token)
         except LocalLLMUnavailable:
             return await self._emit(
@@ -481,9 +502,29 @@ class GroqBrain:
                 on_token,
             )
 
+    def _project_messages(self, sid: str, query: str) -> list:
+        """A project's chat starts knowing the project: its instructions, the files that matter for this question
+        and what its other chats are about (services/projects.py). [] for a chat in no project."""
+        store = getattr(self, "projects", None)
+        if store is None or not hasattr(self.history, "get_project"):
+            return []
+        try:
+            pid = self.history.get_project(sid)
+            project = store.get(pid) if pid else None
+            if not project:
+                return []
+            from . import projects as _projects
+            others = [{"title": c["title"], "summary": c["summary"]} for c in self.history.chats_in_project(pid, exclude=sid)]
+            return _projects.context_messages(project, query, others)
+        except Exception as exc:
+            logger.warning(f"project context left out ({type(exc).__name__})")
+            return []
+
     async def _with_links(self, messages: list, query: str) -> list:
         """Straight to Groq with your own key: the links in the message opened on this device -- pages, PDFs, posts'
         and reels' previews -- and given to the AI as data, just before the message, as Gink's server does (0.1.164)."""
+        if self._caps().get("read_links") is False:      # Settings > Capabilities > "Open links in my messages" off
+            return messages
         try:
             from . import web_reader
             if not web_reader.find_links(query):
@@ -509,6 +550,7 @@ class GroqBrain:
         attachments: Optional[list] = None,
         save_user: bool = True,
         on_status: Optional[Callable[[str], None]] = None,
+        on_links: Optional[Callable[[list], None]] = None,
     ) -> str:
         from .attachments import build_prompt_text, history_text
         attachments = attachments or []
@@ -516,6 +558,10 @@ class GroqBrain:
         prompt_text = build_prompt_text(query, attachments)
         saved_query = history_text(query, attachments)
 
+        # The chat it was asked in (0.1.166): the answer is saved there even when the person opens another chat while
+        # it's being written -- it used to land in whichever chat was open at the end (a portfolio page answered a
+        # question about a camera).
+        sid = self.session_id
         history = self.get_history()
         if not save_user and history and history[-1].get("role") == "user":
             history = history[:-1]           # the caller already saved this message -- don't send it twice
@@ -524,6 +570,14 @@ class GroqBrain:
         # large for the AI ("Request too large ... Limit 8000, Requested 17295"); the newest version stays
         history = context_fit.drop_old_versions(history)[0]
         messages = [{"role": "system", "content": system_prompt}]
+        messages += self._project_messages(sid, query)   # its Workspace project: instructions, files, other chats (0.1.169)
+        try:                                         # this chat's own memory: its thread, after older messages go
+            from . import chat_memory
+            remembered = "" if self._caps().get("chat_memory") is False else chat_memory.note(self.history.get_chat_memory(sid))
+        except Exception:
+            remembered = ""
+        if remembered:
+            messages.append({"role": "system", "content": remembered})
         messages.extend(history)
         if images:
             from .attachments import picture_parts
@@ -623,6 +677,12 @@ class GroqBrain:
                             on_status("Searching the web\u2026")
                         except Exception:
                             pass
+                    links = getattr(chunk, "gink_links", None)          # the server opened links: their cards
+                    if links and on_links and isinstance(links, list):
+                        try:
+                            on_links([dict(x) for x in links if isinstance(x, dict)])
+                        except Exception:
+                            pass
                     if chunk.choices and chunk.choices[0].delta:
                         token = chunk.choices[0].delta.content
                         if token:
@@ -651,7 +711,41 @@ class GroqBrain:
 
         if full_response:
             if save_user:
-                self.history.save_message(self.session_id, "user", saved_query)
-            self.history.save_message(self.session_id, "assistant", full_response)
+                self.history.save_message(sid, "user", saved_query)
+            self.history.save_message(sid, "assistant", full_response)
 
         return full_response
+
+    async def update_chat_memory(self, session_id: str, title: str = "", turn: Optional[str] = None) -> bool:
+        """This chat's own memory, brought up to date when it's due (services/chat_memory.py): a small, fast model
+        reads the messages since the last update. On Gink Cloud it shares the answer's X-Gink-Turn, so it never
+        counts as another message. True when it changed."""
+        from . import chat_memory
+        if not self.client or not session_id or self.history.is_temporary(session_id):
+            return False
+        if self._caps().get("chat_memory") is False:      # Settings > Memory > "Keep a memory for each chat" off
+            return False
+        mem = self.history.get_chat_memory(session_id)
+        count = self.history.count_messages(session_id)
+        if not chat_memory.due(count, mem):
+            return False
+        models = self.active_models or await self.refresh_active_models()
+        model = next((m for m in self.TITLE_MODELS if m in (models or [])), None)
+        if not model:
+            return False
+        new = self.history.get_history(session_id, limit=max(1, min(count - min(mem["upto"], count), 24)))
+        headers = {"X-Gink-Turn": turn or self.last_turn} if (turn or self.last_turn) else {}
+        try:
+            r = await self.client.chat.completions.create(
+                model=model, temperature=0, extra_headers=headers, **self._short_answer_args(model, 900),
+                messages=[{"role": "system", "content": chat_memory.SYSTEM},
+                          {"role": "user", "content": chat_memory.transcript(new, title, mem)}])
+            answer = r.choices[0].message.content or ""
+        except Exception as exc:
+            logger.warning(f"chat memory not updated ({type(exc).__name__})")
+            return False
+        updated = chat_memory.parse(answer, mem, upto=count)
+        if updated is None or self.history.get_chat_memory(session_id)["off"]:   # turned off while it was reading
+            return False
+        self.history.set_chat_memory(session_id, updated)
+        return True

@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 # Must be a valid package name (letters, digits, "-", "_", "."; no spaces).
 # Briefcase 0.4.6+ reads this name, so "gink ai assistant" could break builds.
 name = "ginkassistant"
-version = "0.1.164"
+version = "0.1.169"
 description = "Your AI assistant for work, study and everyday life"
 readme = "README.md"
 requires-python = ">=3.11"            # 3.10 reached end of life (Oct 2026); 32-bit Android stops at 3.11
@@ -22,7 +22,7 @@ license = "MIT"          # Briefcase 0.3.15 reads this one (it can't read the [p
 # "Gink Ai Assistant" will become an error). Users see formal_name ("Gink") below.
 project_name = "ginkassistant"
 bundle = "com.amgib"
-version = "0.1.164"
+version = "0.1.169"
 url = "https://github.com/amgib00/ginkassistant"
 author = "Amgib00"
 author_email = "kargboi131ik667957@gmail.com"
@@ -246,8 +246,31 @@ linuxdeploy_plugins = ["DEPLOY_GTK_VERSION=3 gtk"]
 # GNOME runtime: GTK + WebKitGTK (needed for Gink's chat page). The KDE runtime
 # used before was left over from the old PySide6/Qt version of the app.
 flatpak_runtime = "org.gnome.Platform"
-flatpak_runtime_version = "50"
+flatpak_runtime_version = "50"          # supported until GNOME 52 (spring 2027)
 flatpak_sdk = "org.gnome.Sdk"
+# PortAudio (the microphone for voice and "Hey Gink", and song recognition) isn't in the GNOME runtime: built
+# into the Flatpak first, so pyaudio and sounddevice find it. Pinned to the v19.7.0 release's commit.
+modules_extra_content = """
+  - name: portaudio
+    buildsystem: autotools
+    config-opts:
+      - --disable-static
+      - --without-jack
+    sources:
+      - type: git
+        url: https://github.com/PortAudio/portaudio.git
+        tag: v19.7.0
+        commit: 147dd722548358763a8b649b3e4b41dfffbcfbb6
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+"""
+
+[tool.briefcase.app.ginkassistant.linux.flatpak.finish_arg]
+# Besides Briefcase's defaults (network, sound, the display, Gink's own folders...): the home folder, for the
+# files Gink reads and edits for you, and every device, for the camera and the microphone.
+"filesystem=home" = true
+"device=all" = true
 
 
 # --- Android ----------------------------------------------------------------
@@ -369,6 +392,12 @@ system_runtime_requires = [
     "gir1.2-gtk-3.0", "gir1.2-webkit2-4.1", "libgirepository-2.0-0", "libcanberra-gtk3-module",
     "libgtk-3-0", "libwebkit2gtk-4.1-0",
 ]
+
+[tool.briefcase.app.ginkgenie.linux.flatpak]
+# Gink Genie as a Flatpak (0.1.168): the GNOME runtime has the GTK and WebKitGTK its web view needs
+flatpak_runtime = "org.gnome.Platform"
+flatpak_runtime_version = "50"
+flatpak_sdk = "org.gnome.Sdk"
 
 [tool.briefcase.app.ginkgenie.android]
 splash_background_color = "#151D23"

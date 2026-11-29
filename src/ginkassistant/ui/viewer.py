@@ -119,6 +119,15 @@ class Viewer:
             self.host.add(self.divider)
             self.host.add(self.view)
 
+    async def run_js(self, js: str) -> None:
+        """Run a line of JavaScript in the page it shows (the news player: newsShow(i) as Gink reads, 0.1.166)."""
+        try:
+            got = self.web.evaluate_javascript(js)
+            if hasattr(got, "__await__"):
+                await got
+        except Exception:
+            pass                                          # a page that isn't ready yet: the next story moves it on
+
     def close(self):
         if not self.is_open:
             return

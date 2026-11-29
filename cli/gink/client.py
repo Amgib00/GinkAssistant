@@ -1,4 +1,4 @@
-"""Gink Developer API client: managed agents (interactions), environments, chat, photos (see), links, images."""
+"""Gink Developer API client: managed agents (interactions), environments, chat, photos (see), links, files, websites, images."""
 import json
 import os
 import time
@@ -298,6 +298,10 @@ class Client:
         self.audio = _Audio(self)
         self.batches = _Batches(self)
         self.links = _Links(self)
+        self.files = _Files(self)
+        self.websites = _Websites(self)
+        self.projects = _Projects(self)
+        self.code = _Code(self)
 
     # ---- plumbing
     def _headers(self) -> dict:
@@ -321,6 +325,10 @@ class Client:
     def _chat_data(self, message, model: str = "", system: str = "", **extra) -> dict:
         messages = message if isinstance(message, list) else (
             ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": str(message)}])
+        if extra.get("project"):                        # a Workspace project (0.1.169): the answer knows it
+            extra["gink_project"] = extra.pop("project")
+        else:
+            extra.pop("project", None)
         body = dict({"messages": messages}, **({"model": model} if model else {}), **extra)
         return self.request("POST", "/chat/completions", json=body).json()
 
@@ -332,7 +340,9 @@ class Client:
         read), gink_artifacts=True (finished things in titled blocks: artifacts()), gink_tasks=True ("every morning..."
         gets a ```schedule block: schedules_in()), gink_maps=True (```map blocks: maps()), gink_fit=True (a long
         conversation is fitted to the AI's limits -- earlier versions of an artifact and older turns left out --
-        instead of a 413 "too large")."""
+        instead of a 413 "too large"), gink_continue=True (an answer cut off by its length goes on by itself, joined
+        without repeats -- for long pages and documents), project="prj_..." (a Workspace project: the answer follows
+        its instructions and reads its files and other chats)."""
         data = self._chat_data(message, model=model, system=system, **extra)
         return ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
 
@@ -440,6 +450,26 @@ class Client:
     def models(self) -> list:
         return [m["id"] for m in self.request("GET", "/models").json().get("data", [])]
 
+    def usage(self, days: int = 30) -> _Obj:
+        """Settings > Usage (0.1.167): today's .used of .limit messages (.images_used of .images_limit), the .plan,
+        when the count .resets_at (Unix time), and .days: {day, messages, images, songs} for each of the last `days`
+        days (1-90), today last."""
+        return _Obj(self.request("GET", "/usage", params={"days": int(days)}).json())
+
+    def news(self) -> list:
+        """Today's top stories from newsrooms around the world, each with its own video when it has one (0.1.166):
+        story.video is {"kind": "youtube", "id"}, {"kind": "file", "url"} or {"kind": "embed", "url"}; story.spoken is
+        what Gink reads for it."""
+        return [_Obj(x) for x in self.request("GET", "/news").json().get("data", [])]
+
+    def chat_memory(self, messages: list, memory=None, title: str = "") -> _Obj:
+        """A conversation's own memory (see client.memories.for_chat): summary, facts, system_message."""
+        return self.memories.for_chat(messages, memory=memory, title=title)
+
+    def read_file(self, file, name: str = "") -> str:
+        """A file's text (see client.files.read): PDF, Word, Excel, PowerPoint, LibreOffice, text and code."""
+        return self.files.read(file, name=name).text
+
     def read_link(self, url: str, look: bool = True, listen: bool = True) -> _Obj:
         """What one link is and says (see client.links.read): its site, kind ("reel", "video", "post", "PDF",
         "page"...), title, author, date, text (its caption), body (a page's words), seen (what its picture shows)..."""
@@ -452,9 +482,19 @@ class _Interactions:
 
     def create(self, input: str, agent: str = "gink-agent", environment: str = "remote", previous_interaction_id: str = "",
                background: bool = False, stream: bool = False, max_steps: int = 30, tools: Optional[list] = None,
-               webhook_url: str = "", notify_email: bool = False):
-        """Run the managed agent. Returns an Interaction -- or, with stream=True, an iterator of live Events."""
+               webhook_url: str = "", notify_email: bool = False, project: str = "", effort: str = "",
+               review: bool = True):
+        """Run the managed agent. Returns an Interaction -- or, with stream=True, an iterator of live Events.
+        tools: any of "files", "web_search", "calculate", "code" (code: when the server runs code); project: a Workspace
+        project's id (its instructions, files and chats); effort: "auto" (default: high to plan and to check, medium in
+        between), "low", "medium" or "high"; review=False: no check of the answer against the task before it's given."""
         body = {"agent": agent, "input": input, "max_steps": max_steps, "background": bool(background), "stream": bool(stream)}
+        if project:
+            body["project"] = project
+        if effort:
+            body["effort"] = effort
+        if not review:
+            body["review"] = False
         if previous_interaction_id:
             body["previous_interaction_id"] = previous_interaction_id
         if environment and not previous_interaction_id:
@@ -674,6 +714,11 @@ class _Memories:
     def forget(self, memory_id: str) -> None:
         self.c.request("DELETE", f"/memories/{memory_id}")
 
+    def update(self, memory_id: str, text: str) -> _Obj:
+        """New words for a memory (0.1.167), like editing it in Settings > Memory: it keeps its id, and the change
+        reaches your apps and the web app on their next sync."""
+        return _Obj(self.c.request("PATCH", f"/memories/{memory_id}", json={"text": text}).json())
+
     def suggest(self, text: str, sensitive: bool = False):
         """A lasting fact in `text` worth offering to remember ("I live in Nairobi"), or None. Saves nothing.
         sensitive=True also considers health, religion and other sensitive topics (never for teens' accounts)."""
@@ -685,6 +730,17 @@ class _Memories:
         [{"text"}])."""
         body = {"messages": list(messages), "save": bool(save), "sensitive": bool(sensitive)}
         return [_Obj(m) for m in self.c.request("POST", "/memories/generate", json=body).json().get("data", [])]
+
+    def for_chat(self, messages: list, memory=None, title: str = "") -> _Obj:
+        """A conversation's OWN memory (0.1.166) -- not about you, about one chat: what it's about, what was decided,
+        what was made, what's still to do. Send .system_message with the chat once older messages no longer fit;
+        pass the last memory back (memory=...) with the newest messages to bring it up to date. Nothing is saved."""
+        body = {"messages": list(messages)}
+        if memory:
+            body["memory"] = dict(memory)
+        if title:
+            body["title"] = str(title)
+        return _Obj(self.c.request("POST", "/chat/memory", json=body).json())
 
     def import_prompt(self) -> str:
         """What to ask your other AI assistant so it lists what it remembers about you (then use import_text)."""
@@ -765,6 +821,137 @@ class _Audio:
         if speed:
             body["speed"] = speed
         return self.c.request("POST", "/audio/speech", json=body).content
+
+
+class _Files:
+    """Files, read like attachments in Gink's apps (0.1.165): client.files.read("budget.xlsx")."""
+
+    def __init__(self, client: Client):
+        self.c = client
+
+    def read(self, file, name: str = "") -> _Obj:
+        """file: a path or bytes (name says what it is: "plan.pptx") -> {"name", "kind", "text", "characters", "pages",
+        "slides", "note"}. PDF (every page), Word, Excel (every sheet, row by row, dates as dates), PowerPoint (every
+        slide with its speaker notes), LibreOffice (.odt, .ods, .odp), text and code; up to 20 MB."""
+        if isinstance(file, (bytes, bytearray)):
+            raw, fname = bytes(file), name or "file"
+        else:
+            with open(str(file), "rb") as f:
+                raw = f.read()
+            fname = name or os.path.basename(str(file))
+        return _Obj(self.c.request("POST", "/files/read", files={"file": (fname, raw)}).json())
+
+
+class _Websites:
+    """Websites Gink hosts (0.1.165): client.websites.create("A page for my bakery in Accra, with opening hours")."""
+
+    def __init__(self, client: Client):
+        self.c = client
+
+    def create(self, prompt: str) -> _Obj:
+        """A website made from a description -> {"id", "title", "url"} (counts as a message)."""
+        return _Obj(self.c.request("POST", "/websites", json={"prompt": prompt}).json())
+
+    def publish(self, html: str, title: str = "") -> _Obj:
+        """Your own HTML published as a website (no outside scripts, no password fields) -> {"id", "title", "url"}."""
+        body = {"html": html}
+        if title:
+            body["title"] = title
+        return _Obj(self.c.request("POST", "/websites/publish", json=body).json())
+
+    def edit(self, site_id: str, instruction: str) -> _Obj:
+        """A website changed by an instruction ("make the header green") -> {"id", "title", "url"}."""
+        return _Obj(self.c.request("POST", f"/websites/{site_id}/edit", json={"instruction": instruction}).json())
+
+    def list(self) -> list:
+        return [_Obj(x) for x in self.c.request("GET", "/websites").json().get("sites", [])]
+
+    def get(self, site_id: str) -> _Obj:
+        """One website, with its HTML."""
+        return _Obj(self.c.request("GET", f"/websites/{site_id}").json())
+
+    def delete(self, site_id: str) -> None:
+        self.c.request("DELETE", f"/websites/{site_id}")
+
+
+class _Projects:
+    """The Workspace's projects (0.1.169), the same as in Gink's apps: client.projects.create("Kyoto in April",
+    kind="travel"), .add_file(id, "notes.pdf"), then client.chat("Plan day two", project=id)."""
+
+    def __init__(self, client: Client):
+        self.c = client
+
+    def list(self) -> list:
+        """Every project, newest first, with its files (names and sizes) and chats."""
+        return [_Obj(x) for x in self.c.request("GET", "/projects").json().get("data", [])]
+
+    def kinds(self) -> list:
+        """What a project can be for: id, label, emoji, colour, blurb, starter instructions and ideas to ask."""
+        return [_Obj(x) for x in self.c.request("GET", "/projects/kinds").json().get("data", [])]
+
+    def create(self, name: str, kind: str = "general", instructions: Optional[str] = None, pinned: bool = False) -> _Obj:
+        """A new project; instructions left out: the kind's own (pass "" for none)."""
+        body = {"name": name, "kind": kind, "pinned": bool(pinned)}
+        if instructions is not None:
+            body["instructions"] = instructions
+        return _Obj(self.c.request("POST", "/projects", json=body).json())
+
+    def get(self, project_id: str) -> _Obj:
+        return _Obj(self.c.request("GET", f"/projects/{project_id}").json())
+
+    def update(self, project_id: str, **fields) -> _Obj:
+        """name=, kind=, instructions=, pinned=."""
+        body = {k: v for k, v in fields.items() if k in ("name", "kind", "instructions", "pinned") and v is not None}
+        return _Obj(self.c.request("PATCH", f"/projects/{project_id}", json=body).json())
+
+    def delete(self, project_id: str) -> _Obj:
+        """Its chats stay (back in Recents) -> {"deleted": true, "chats_kept": n}."""
+        return _Obj(self.c.request("DELETE", f"/projects/{project_id}").json())
+
+    def add_file(self, project_id: str, file=None, name: str = "", text: Optional[str] = None) -> _Obj:
+        """A file Gink reads in the project's chats: a path or bytes (PDF, Word, Excel, PowerPoint, text, code -- read
+        like attachments), or text= with a name."""
+        if text is not None:
+            return _Obj(self.c.request("POST", f"/projects/{project_id}/files", json={"name": name or "Notes.md", "text": text}).json())
+        if isinstance(file, (bytes, bytearray)):
+            raw, fname = bytes(file), name or "file.txt"
+        else:
+            with open(str(file), "rb") as f:
+                raw = f.read()
+            fname = name or os.path.basename(str(file))
+        return _Obj(self.c.request("POST", f"/projects/{project_id}/files", files={"file": (fname, raw)}).json())
+
+    def file(self, project_id: str, name: str) -> str:
+        """A project file's text."""
+        return self.c.request("GET", f"/projects/{project_id}/files/{name}").json().get("text", "")
+
+    def remove_file(self, project_id: str, name: str) -> None:
+        self.c.request("DELETE", f"/projects/{project_id}/files/{name}")
+
+
+class _Code:
+    """Code run in Gink's WebAssembly sandbox (0.1.169) -- no internet, files read-only at /work, time and memory
+    limits: client.code.run("print(sum(range(10)))"). GinkAPIError code "code_not_enabled" until the server runs code."""
+
+    def __init__(self, client: Client):
+        self.c = client
+
+    def runtimes(self) -> _Obj:
+        """{"enabled", "languages": [{"id", "name"}], "limits"}."""
+        return _Obj(self.c.request("GET", "/code/runtimes").json())
+
+    def run(self, code: str, language: str = "python", stdin: str = "", files: Optional[dict] = None,
+            environment: str = "", timeout: float = 10) -> _Obj:
+        """-> {"exit_code", "stdout", "stderr", "timed_out", "out_of_memory", "truncated", "duration_ms"} (counts as a
+        message). files: {"data.csv": "a,b\n1,2"}; environment: an agent environment's id (its files)."""
+        body = {"code": code, "language": language, "timeout": timeout}
+        if stdin:
+            body["stdin"] = stdin
+        if files:
+            body["files"] = dict(files)
+        if environment:
+            body["environment"] = environment
+        return _Obj(self.c.request("POST", "/code/run", json=body).json())
 
 
 class _Links:

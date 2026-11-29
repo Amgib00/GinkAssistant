@@ -226,6 +226,13 @@ section { padding: 96px 0; }
 .mapcard-head svg { color: #646B63; }
 .mapcard .map { position: relative; display: block; width: 100%; aspect-ratio: 400 / 176; background: #F5F4F0; overflow: hidden; }
 .mapcard .map img { display: block; width: 100%; height: 100%; }
+.mapcard .map { isolation: isolate; }
+/* the real map (hero-map.js), drawn over its picture once it's ready; the pins then follow their places */
+.map .map-live { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s ease; }   /* (beats .maplibregl-map) */
+.map.is-live .map-live { opacity: 1; }
+.map.is-live .pin { pointer-events: none; }
+.map .pin, .map-credit { z-index: 2; }
+.map-live .maplibregl-cooperative-gesture-screen { font: 500 13px/1.4 var(--font); padding: 12px; }
 .map .pin { position: absolute; width: 23px; height: 23px; margin: -11.5px 0 0 -11.5px; box-sizing: border-box; border-radius: 50%;
             background: #7048E8; border: 2.5px solid #FFFFFF; color: #FFFFFF; font: 700 11px/18px var(--font); text-align: center;
             box-shadow: 0 1px 5px rgba(0, 0, 0, 0.3); }

@@ -15,25 +15,37 @@ def _actions():
     return out
 
 
+# The page does these by itself, on every platform: open Gink's memory or the licenses, show another section, copy the
+# diagnostic info, write the email to support, open a task's editor (0.1.167) -- nothing goes to the apps or the bridge.
+PAGE_ONLY = {"memory_view", "licenses", "open_panel", "copy_diagnostics", "report_problem", "tsk_edit", "tsk_edit_cancel"}
+
+
+def test_page_only_actions_are_done_by_the_page():
+    sp = read("src", "ginkassistant", "ui", "settings_page.py")
+    for a in PAGE_ONLY:
+        body = sp.split("if (name === '" + a + "')", 1)[1].split("\n      if (name === ", 1)[0]
+        assert "return;" in body and "ginkEmit('settings_action', {name: '" + a + "'" not in body, a
+
+
 def test_every_settings_action_works_in_the_apps():
     ctl = read("src", "ginkassistant", "ui", "settings_controller.py")
     handled = set(re.findall(r"def _a_([a-z_]+)\(", ctl))
     web_only = {"passkey_add"}                                     # passkeys are added in a browser
-    missing = sorted(a for a in _actions() if a not in handled and a not in web_only)
+    missing = sorted(a for a in _actions() if a not in handled and a not in web_only and a not in PAGE_ONLY)
     assert missing == [], f"Settings buttons that do nothing in the apps: {missing}"
 
 
 def test_every_settings_action_shown_on_the_web_works_there():
     bridge = read("webapp", "bridge.js")
     sa = bridge[bridge.index("settings_action: function"):]
-    handled = set(re.findall(r'name === "([a-z_]+)"', sa))
+    handled = set(re.findall(r'name === "([a-z_]+)"', sa)) | PAGE_ONLY
     missing = sorted(a for a, on_web in _actions().items() if on_web and a not in handled)
     # hidden on the web by their structure (the line check can't see it): save_city is on the City row's second
-    # line, forget_memory is inside the memories list, free_storage is in the apps' Storage panel, and
-    # remove_photo belongs to the photo row -- all of them marked apps: true (checked below)
-    explained = {"save_city", "forget_memory", "free_storage", "remove_photo"}
+    # line, free_storage is in the apps' Storage panel, and remove_photo belongs to the photo row -- all of them
+    # marked apps: true (checked below). Memories are edited and forgotten in Gink's memory on the web too (0.1.167).
+    explained = {"save_city", "free_storage", "remove_photo"}
     sp = read("src", "ginkassistant", "ui", "settings_page.py")
-    assert "{apps: true, type: 'photo'" in sp and "{apps: true, type: 'list', items: (L.memories" in sp
+    assert "{apps: true, type: 'photo'" in sp and 'name === "forget_memory"' in bridge and 'name === "memory_edit"' in bridge
     assert "{apps: true, type: 'input', key: 'city'" in sp and "sections: info.web ? [" in sp
     assert [a for a in missing if a not in explained] == [], f"buttons shown on the web that only say 'use the app': {missing}"
 

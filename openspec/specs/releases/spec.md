@@ -32,3 +32,17 @@ Every build of the website SHALL name its styles and scripts with that build's v
 #### Scenario: A tab brought back
 - **WHEN** a browser shows a page it kept from before a new build
 - **THEN** the page loads fresh with the new build, once
+
+### Requirement: Release notes on the website
+The website SHALL have a release notes page built from CHANGELOG.md -- every release, newest first, the same notes the apps show -- linked from the footer, and rebuilt whenever the changelog changes.
+
+#### Scenario: A new release
+- **WHEN** the changelog gets a new release
+- **THEN** the website's release notes show it first
+
+### Requirement: Docs on the website
+The website SHALL have a docs page, linked from every page's menu and footer, that explains how to use Gink and what to do when something isn't working.
+
+#### Scenario: Finding help
+- **WHEN** someone opens Docs from the website's menu
+- **THEN** they find how to use voice, chats and chat memory, links and videos, the news, maps, code and scheduled tasks

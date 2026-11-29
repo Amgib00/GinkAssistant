@@ -405,12 +405,18 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
   table { border-collapse: collapse; }
   th, td { border: 1px solid var(--border); padding: 6px 10px; }
   th { background: var(--surface); }
-  /* a soft shadow at an edge shows there's more to swipe to (the shadows stay put, the covers scroll) */
-  .table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; overscroll-behavior-x: contain;
-    background: linear-gradient(to right, var(--bg) 30%, transparent) left center / 28px 100% no-repeat local,
-                linear-gradient(to left, var(--bg) 30%, transparent) right center / 28px 100% no-repeat local,
-                radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, .16), transparent) left center / 10px 100% no-repeat scroll,
-                radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, .16), transparent) right center / 10px 100% no-repeat scroll; }
+  /* a soft shadow at an edge shows there's more to swipe to -- only on a table wider than the chat, set by wrapTables
+     (0.1.166: the background gradients it used before showed as grey stripes down every row on a Mac) */
+  .table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; overscroll-behavior-x: contain; }
+  /* the shadows sit over the table (header cells too), in a frame that doesn't scroll with it */
+  .table-shell { position: relative; margin: 10px 0; }
+  .table-shell > .table-wrap { margin: 0; }
+  .table-shell::before, .table-shell::after { content: ""; position: absolute; top: 0; bottom: 0; width: 18px; z-index: 1;
+    pointer-events: none; opacity: 0; transition: opacity .15s; }
+  .table-shell::before { left: 0; background: linear-gradient(to right, rgba(0, 0, 0, .13), rgba(0, 0, 0, 0)); }
+  .table-shell::after { right: 0; background: linear-gradient(to left, rgba(0, 0, 0, .13), rgba(0, 0, 0, 0)); }
+  .table-shell.more-left::before, .table-shell.more-right::after { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .table-shell::before, .table-shell::after { transition: none; } }
   .table-wrap table { margin: 0; min-width: 100%; }
   .table-wrap th, .table-wrap td { vertical-align: top; text-align: left; overflow-wrap: normal; word-break: normal; }
   hr { border: none; border-top: 1px solid var(--border); }
@@ -928,6 +934,8 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
   <div class="menu hidden" id="row-menu">
     <button data-row="rename">__ICON_RENAME__Rename</button>
     <button data-row="pin" id="row-pin">__ICON_PIN__<span>Pin</span></button>
+    <button data-row="project"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" style="width:16px;height:16px" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Move to project</button>
+    <button data-row="memory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" style="width:16px;height:16px" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 0 0-5.6-1.5A3 3 0 0 0 4 8a3 3 0 0 0 0 5 3 3 0 0 0 3 4.5A3 3 0 0 0 12 19z"/><path d="M12 5a3 3 0 0 1 5.6-1.5A3 3 0 0 1 20 8a3 3 0 0 1 0 5 3 3 0 0 1-3 4.5A3 3 0 0 1 12 19z"/><path d="M12 5v14"/></svg>Chat memory</button>
     <button data-row="export">__ICON_EXPORT__Export chat</button>
     <button data-row="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" style="width:16px;height:16px" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>Share link</button>
     <button data-row="archive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" style="width:16px;height:16px" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></svg>Archive</button>
@@ -1078,8 +1086,10 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
     for (var i = 0; i < list.length; i++) {
       var t = list[i], p = t.parentNode;
       if (!p || (p.classList && p.classList.contains('table-wrap'))) continue;
+      var shell = document.createElement('div'); shell.className = 'table-shell';
       var box = document.createElement('div'); box.className = 'table-wrap';
-      p.insertBefore(box, t); box.appendChild(t);
+      p.insertBefore(shell, t); shell.appendChild(box); box.appendChild(t);
+      box.addEventListener('scroll', function () { tableEdges(this); }, {passive: true});
       // columns as wide as their words need: a long "What we know" column gets room, short ones stay narrow
       var rows = t.rows || [], longest = [];
       for (var r = 0; r < rows.length; r++)
@@ -1090,8 +1100,25 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
           var n = longest[k] || 0;
           rows[0].cells[k].style.minWidth = (n > 90 ? 240 : n > 40 ? 180 : n > 14 ? 120 : 72) + 'px';
         }
+      tableEdges(box);
+      (function (b) { setTimeout(function () { tableEdges(b); }, 80); })(box);       // once it's laid out
     }
   }
+  // the edge shadows: only where the table goes on past the chat's edge (scrolled, or the window resized)
+  function tableEdges(box) {
+    var more = box.scrollWidth > box.clientWidth + 1, left = more && box.scrollLeft > 1,
+        right = more && box.scrollLeft + box.clientWidth < box.scrollWidth - 1, shell = box.parentNode;
+    box.classList.toggle('more-left', left); box.classList.toggle('more-right', right);
+    if (shell && shell.classList && shell.classList.contains('table-shell')) {
+      shell.classList.toggle('more-left', left); shell.classList.toggle('more-right', right);
+    }
+  }
+  window.tableEdges = tableEdges;
+  var edgesDue = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(edgesDue);
+    edgesDue = setTimeout(function () { Array.prototype.forEach.call(document.querySelectorAll('.table-wrap'), tableEdges); }, 150);
+  });
   // Tracks which message currently has the logo mark, so finalizeMessage()
   // can move it: remove from wherever it was, add to the reply that just
   // finished. It always sits at the end of the conversation so far,
@@ -1216,8 +1243,10 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
       if (head !== lastHead) { lastHead = head; recentsHead(box, head); }
       var b = document.createElement('div'); b.className = 'recent' + (s.current ? ' current' : '') + (s.pinned ? ' pinned' : '');
       b.setAttribute('data-id', s.id); b.setAttribute('role', 'button');
-      b.innerHTML = '<span class="t"></span><button class="more" title="More"><svg viewBox=\\"0 0 24 24\\" fill=\\"currentColor\\"><circle cx=\\"5\\" cy=\\"12\\" r=\\"1.6\\"/><circle cx=\\"12\\" cy=\\"12\\" r=\\"1.6\\"/><circle cx=\\"19\\" cy=\\"12\\" r=\\"1.6\\"/></svg></button>';
+      var pj = s.project && window.projectBadge ? projectBadge(s.project) : '';     // in a project: its emoji (0.1.169)
+      b.innerHTML = (pj ? '<span class="pj" aria-hidden="true"></span>' : '') + '<span class="t"></span><button class="more" title="More"><svg viewBox=\\"0 0 24 24\\" fill=\\"currentColor\\"><circle cx=\\"5\\" cy=\\"12\\" r=\\"1.6\\"/><circle cx=\\"12\\" cy=\\"12\\" r=\\"1.6\\"/><circle cx=\\"19\\" cy=\\"12\\" r=\\"1.6\\"/></svg></button>';
       b.title = s.title;
+      if (pj) b.querySelector('.pj').textContent = pj;
       var span = b.querySelector('.t');
       box.appendChild(b);                  // on the page FIRST: typeTitle stops if its element isn't on the page
       if (s.animate && typedTitles[s.id] !== s.title) {
@@ -1288,6 +1317,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
       var what = b.getAttribute('data-rail');
       if (what === 'new') ginkEmit('new_chat');
       else if (what === 'search') { setPinned(true); document.body.classList.add('searching'); setTimeout(function () { document.getElementById('side-q').focus(); }, 300); }
+      else if (what === 'tasks' && window.openProjects) openProjects();      // Workspace: its projects (0.1.169)
       else ginkEmit('open', what);
     });
     renderGreeting(); exTimer = setTimeout(cyclePlaceholder, 3500);
@@ -1303,6 +1333,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
       var what = b.getAttribute('data-nav');
       if (what === 'new') ginkEmit('new_chat');
       else if (what === 'scheduled') { if (window.openSettings) openSettings('schedules'); }   // scheduled tasks (0.1.161)
+      else if (what === 'tasks' && window.openProjects) openProjects();      // Workspace: its projects (0.1.169)
       else ginkEmit('open', what);
       if (window.innerWidth < 760) setPinned(false);
     });
@@ -2297,7 +2328,9 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
       if (dx > 80) ginkDismiss(id); else n.style.transform = ''; });
     // on the device too when Gink isn't in front (0.1.162): the web app's browser notifications. (The apps post
     // their own from Python: services/system_notify.py.) system: false = a quick confirmation, the page only.
-    if (o.system !== false && typeof window.ginkSystemNotify === 'function') { try { window.ginkSystemNotify(o); } catch (e) {} }
+    var hush = !!(window.ginkQuiet && ginkQuiet()) && !/^(due|reminder|alarm|timer)/.test(String(id));   // quiet hours (0.1.167)
+    if (o.system !== false && !hush && window.ginkChime) ginkChime('notify');
+    if (o.system !== false && !hush && typeof window.ginkSystemNotify === 'function') { try { window.ginkSystemNotify(o); } catch (e) {} }
     return id;
   }
   // Gink's status (GET /status): a notification while something on Gink's side isn't working; gone when it's fixed
@@ -2617,7 +2650,10 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
   window.streamView = streamView;
   function setPlainText(id, text) {
     var el = document.getElementById(id);
-    if (el) { el.innerText = streamView(text); scrollDown(); }
+    if (!el) return;
+    var follow = (typeof PAGE === 'undefined' || PAGE.follow_answer !== false) && atEnd(260);   // (0.1.167)
+    el.innerText = streamView(text);
+    if (follow) scrollDown();
   }
 
   function finalizeMessage(id, renderedHtml) {
@@ -2636,6 +2672,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
       if (prevLogo) { prevLogo.remove(); }
     }
     stopSpinClock(id);
+    if (window.restoreLinkCards) restoreLinkCards(el, id);          // the links Gink opened stay above it (0.1.165)
     wrapTables(el);
     upgradeVideoLinks(el);
     upgradeFileLinks(el);
@@ -2832,6 +2869,11 @@ class WebChatFeed:
     async def set_keyboard_prefs(self, prefs: dict):
         await self._js(f"setKeyboardPrefs({json.dumps(prefs)})")
 
+    async def set_page_prefs(self, prefs: dict):
+        """How the chat looks and behaves (Settings > General, Voice, Capabilities; 0.1.167): text size, width, following
+        answers, wrapping code, spelling, Run, notification sounds and quiet hours, voice sounds and captions."""
+        await self._js(f"window.setPagePrefs && setPagePrefs({json.dumps(prefs)})")
+
     async def wake_glow(self, state: str):
         """'listening' | 'thinking' | 'speaking' | 'off' (ui/wake_ui.py)."""
         await self._js(f"wakeGlow({json.dumps(state)})")
@@ -2856,9 +2898,37 @@ class WebChatFeed:
     async def set_file_thumb(self, name: str, data_url: str):
         await self._js(f"setFileThumb({json.dumps(name)}, {json.dumps(data_url)})")
 
+    async def show_chat_memory(self, session_id: str, memory: dict):
+        """Chat memory (the chat's menu, 0.1.166): what Gink keeps about this chat, to read, forget or turn off."""
+        await self._js(f"showChatMemory({json.dumps(session_id)}, {json.dumps(memory or {})})")
+
+    async def set_chat_memory(self, session_id: str, memory: dict):
+        """A chat's memory changed (updated after an answer): the sheet shows it if it's open."""
+        await self._js(f"window.setChatMemory && setChatMemory({json.dumps(session_id)}, {json.dumps(memory or {})})")
+
     async def set_sessions(self, sessions: list):
-        """Recents list: [{"id", "title", "current"}], newest first."""
+        """Recents list: [{"id", "title", "current", "pinned", "when", "project"}], newest first."""
         await self._js(f"setSessions({json.dumps(sessions)})")
+
+    # -- the Workspace's projects (0.1.169, ui/projects_page.py) ------------------------------------------
+    async def set_projects(self, projects: list):
+        """Every project, without its files' text: [{"id", "name", "kind", "instructions", "pinned", "updated",
+        "files": [{"name", "chars"}], "chats": [{"id", "title", "when"}]}]."""
+        await self._js(f"window.setProjects && setProjects({json.dumps(projects)})")
+
+    async def project_created(self, project_id: str):
+        await self._js(f"window.projectCreated && projectCreated({json.dumps(project_id)})")
+
+    async def show_project_file(self, project_id: str, name: str, text: str):
+        await self._js(f"window.showProjectFile && showProjectFile({json.dumps(project_id)}, {json.dumps(name)}, "
+                       f"{json.dumps(text)})")
+
+    async def set_chat_project(self, info):
+        """The chat on screen belongs to this project ({"id", "name", "kind"}) -- or to none (None)."""
+        await self._js(f"window.setChatProject && setChatProject({json.dumps(info or None)})")
+
+    async def open_projects(self, view: str = "list", project_id: str = ""):
+        await self._js(f"window.openProjects && openProjects({json.dumps(view)}, {json.dumps(project_id or None)})")
 
     async def set_user(self, name: str, photo: str = "", call_name: str = ""):
         await self._js(f"setUser({json.dumps(name)}, {json.dumps(photo or '')}, {json.dumps(call_name or '')})")
@@ -2913,7 +2983,8 @@ class WebChatFeed:
     def _device_too(self, title: str, body: str, nid: str = ""):
         if self.on_system_notify is not None:
             try:
-                self.on_system_notify(title, body, nid)
+                from ..services.md_fences import one_line, plain
+                self.on_system_notify(one_line(title or "", 120), plain(body or "", code="", limit=300), nid)
             except Exception:
                 pass                                       # a notification must never break the chat
 
@@ -2924,7 +2995,9 @@ class WebChatFeed:
     async def notify(self, title: str, body: str = "", icon: str = "", kind: str = "", timeout: int = 6000,
                      actions: list = None, nid: str = "", system: bool = True):
         """An Apple-style notification card in the window (ui: ginkNotify) -- and on the device when Gink isn't in
-        front (system=False: a quick confirmation of something the person just did)."""
+        front (system=False: a quick confirmation of something the person just did). Plain words: never ** or ```."""
+        from ..services.md_fences import one_line, plain
+        title, body = one_line(title or "", 120), plain(body or "", code="", limit=600)
         opts = {"title": title, "body": body, "icon": icon, "kind": kind, "timeout": timeout, "actions": actions or []}
         if nid:
             opts["id"] = nid
@@ -2952,6 +3025,11 @@ class WebChatFeed:
 
     async def start_assistant_message(self, message_id: str, label: str = "Thinking\u2026"):
         await self._js(f"addAssistantMessage({json.dumps(message_id)}, {json.dumps(label)})")
+
+    async def show_links(self, message_id: str, links: list, base: str = ""):
+        """The links Gink's server opened for this answer, as cards above it (0.1.165). base: the server's address
+        (the cards' pictures come from it)."""
+        await self._js(f"if (window.showLinks) showLinks({json.dumps(message_id)}, {json.dumps(links)}, {json.dumps(base)})")
 
     async def set_step_media(self, message_id: str, label: str, items: list):
         """Thumbnails at the right of a step line (created image, file badge, videos)."""
@@ -2984,9 +3062,9 @@ class WebChatFeed:
         await self.finalize_message(message_id, raw_markdown)
 
 def _build_page_html(welcome_title, welcome_subtitle, start_locked: bool = False):
-    from . import agent_ui, chat_extras, compat, live_media, settings_page, update_ui, voice_ui, wake_ui
+    from . import agent_ui, chat_extras, compat, live_media, projects_page, settings_page, update_ui, voice_ui, wake_ui
     page = live_media.inject(agent_ui.inject(update_ui.inject(wake_ui.inject(voice_ui.inject(chat_extras.inject(
-        settings_page.inject(_build_page_html_base(welcome_title, welcome_subtitle))))))))
+        projects_page.inject(settings_page.inject(_build_page_html_base(welcome_title, welcome_subtitle)))))))))
     page = compat.inject(page)                         # flex gap for older web engines (older Macs' app window)
     if start_locked:                                   # Lock Gink: covered from the very first frame
         i = page.rindex("</body>")

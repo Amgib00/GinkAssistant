@@ -23,6 +23,11 @@ MUST_MENTION = {
     "People: faces grouped on the device (0.1.154)": "Faces are found and grouped on your device only",
     "People asks once (0.1.156)": "Gink asks once, the first time you share a photo",
     "source logos through Gink's server (0.1.156)": "so your device never contacts them",
+    "linked videos downloaded and watched (0.1.166)": "our server downloads that video (up to 250 MB) to watch it",
+    "chat memory (0.1.166)": "Chat memory: for each chat",
+    "the news and its videos (0.1.166)": "so that site sees your device&rsquo;s visit",
+    "code libraries for Run (0.1.166)": "The first time you press Run on Python code",
+    "the website's map (0.1.166)": "the map on the home page are served from this website",
 }
 
 

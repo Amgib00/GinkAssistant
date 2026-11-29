@@ -1,5 +1,131 @@
 # Changelog
 
+## 0.1.169 (November 2026)
+
+- Projects in the Workspace: open Workspace in the sidebar to keep your work in projects of any kind -- work, school
+  and study, coding, writing, research, a business, marketing, personal goals, travel, health and fitness, money,
+  home and family, creative work, an event, a job search, a new language or paperwork. Each kind starts with
+  instructions Gink follows in every chat of the project, and ideas to ask; change them as you like
+- A project's chats know the project: its instructions, its files (PDF, Word, Excel, PowerPoint, text and code --
+  added from your device, dropped on the project or typed in) and what its other chats decided. When the files are
+  too long for one chat, Gink reads the parts that matter most for your question and names the rest
+- Start a chat in a project from its page, or move a chat in from its menu in the sidebar (Move to project). Chats in
+  a project show its emoji in Recents, and the project's name sits beside Gink's name at the top. Deleting a project
+  keeps its chats, back in Recents. Projects sync to all your devices, the web app included, and tasks and reminders
+  are one click away at the top of the Workspace
+- Smarter agents: Gink's managed agents plan, search several sources and check key facts in more than one, work out
+  every number exactly, think hardest when they plan and when they check, and review a substantial answer against
+  the task before giving it, fixing what's missing or wrong. They can work inside a project too. Gink Genie works
+  out numbers exactly as well
+- For developers: projects in the API (/v1/projects), the CLI (gink projects) and both SDKs, a project's context in
+  chat (gink_project) and agents (project), and agents' effort and review options. Running Python and JavaScript in
+  Gink's sandbox (/v1/code/run, the agents' code tool, gink run) is built and tested, and switched on once GitHub's
+  sandbox tests pass on the server
+
+## 0.1.168 (November 2026)
+
+- Gink on more Linux computers: a .deb for ARM computers (a Raspberry Pi 5, ARM laptops) next to the one for 64-bit
+  PCs, and a Flatpak that installs on any Linux, such as Fedora, Arch, openSUSE or Mint, on both kinds of computer.
+  The Flatpak has everything except the offline AI, which needs the .deb. Gink Genie comes the same ways. (An
+  AppImage can't carry the web view Gink's chat is built on, so the Flatpak is the portable choice)
+- Android release builds: once Gink's own release key is on GitHub (tools/make_android_key.sh makes it and adds it),
+  both Android editions are release builds signed with that key, and a bundle for the Google Play Store is made
+  too. Without the key, the builds stay as they were. Phones with a Gink from before the key may need to uninstall
+  it once and install the new one; chats, tasks and memory come back when they sign in
+- Updates fit your computer: on an ARM Linux computer Gink offers the ARM .deb, and the Flatpak edition offers the
+  Flatpak
+- Releases list only the files that were built, so a new kind of build can never hold a release back
+
+## 0.1.167 (November 2026)
+
+- The full Settings: every section has what was missing, in the apps and on the web. General has text size, chat
+  width, open Gink with a new chat or your last one, follow answers as they're written, wrap long lines of code and
+  spell checking, and notifications for answers that finish while you're away and for scheduled task results, with a
+  sound and quiet hours (reminders and alarms you set still come)
+- Gink's memory: Settings > Memory has one place for everything Gink remembers. The eye button opens it: search it,
+  add something, change a memory's words, or forget one thing or everything. Changes reach your other devices
+- Icons instead of words: "Share my Gink Genie sessions" has a share button, each privacy choice opens with its own
+  button, and Import memory from other AI providers starts with a link button
+- Voice: a soft tone when Gink listens and when it heard you, and the words on screen in voice conversations.
+  Keyboard: every shortcut, with new ones to copy the last code block and delete the open chat. Account: when you
+  joined and the ways you can sign in. Parental controls show each teen's messages this week, Workspace admins can
+  rename the workspace and make members admins, and scheduled tasks can be edited in place
+- Privacy: delete chats automatically after 30 days, 90 days or a year (pinned chats stay), and delete all shared links
+  at once. Billing: a receipt for each payment. Usage: images made today, a bar for each of the last 30 days, and what
+  counts as a message
+- Capabilities: how hard Gink thinks, and whether answers open links, watch videos, show maps and artifacts, and let
+  you run code. Personalization: about you, and units, temperature and time formats. Location: saved places for home
+  and work, and your time zone. Morning briefing: which days, and what's in it
+- Storage: what Gink keeps in this browser, and where its folder is on a computer. Connected apps: disconnect all, and
+  manage Gink's access in your Google Account. Sync: sync everything again, and what syncs. Advanced: check for
+  updates, the developer platform, copy diagnostic info and reset all settings. Help: Gink's status and report a
+  problem. About: your device, copy version info, and the open-source licenses Gink is built with
+- Links into Settings on the web: /app#settings/usage opens Usage and /app#memory opens Gink's memory, and Gink Genie
+  has a link to your settings. Gink Genie follows "Open links in my messages" too
+- Developers: `PATCH /v1/memories/{id}` changes a memory's words and `GET /v1/usage` gives today's allowance and each
+  of the last days. In the SDKs (gink-ai 0.3.22): `client.memories.update()`, `client.usage()`,
+  `gink.memories.update()`, `gink.usage()`; in the CLI: `gink memories edit ID "new words"` and `gink usage`
+
+## 0.1.166 (November 2026)
+
+- Videos from links, watched whole: send a link to a video file, or to a page with its own video (a news site,
+  a shared Dropbox or Google Drive file), and Gink watches it from beginning to end -- it looks at moments all the way
+  through and listens to what's said in the first 30 minutes -- then answers about the whole clip or film. While it
+  watches, the chat says "Watching the video...", and the link's card says it was watched and heard. Videos on
+  YouTube, TikTok, Instagram, Facebook, X and other social sites still can't be downloaded: Gink says it saw their
+  preview, and watches the saved video when you attach it (Gink Pro)
+- Chat memory, for every chat: after a few messages Gink keeps what each chat is about, what was decided and what's
+  still to do, and uses it in that chat only -- so a long chat stays on track. Open a chat's menu in the sidebar and
+  choose Chat memory to read it, forget a line, forget all of it, or turn it off for that chat. It syncs with the
+  chat, on all your devices and the web
+- Answers stay where you asked: switch chats while Gink is answering and the answer still lands in the chat you asked
+  in -- a question in one chat no longer gets an answer about another
+- Clean answers everywhere: no stray backticks or asterisks (the marks around code and bold words) in the chat, the
+  document viewer, voice, notifications, chat titles or emails. Code inside a Markdown example shows as it should, an
+  answer that ran long carries on by itself instead of stopping mid-block, and a block that was cut off says so.
+  Tables have no grey stripes, and the "busy" message never shows account details
+- The news, with the right video: ask "what's the news?" and Gink brings the top stories from newsrooms around the
+  world (BBC News, Al Jazeera, France 24, DW, Africanews, CNA, ABC News Australia, NPR, Euronews) and reads them one by
+  one, while the player shows each story as Gink reads it: the newsroom's own video of that story, a recent news clip
+  of the same story, or its picture -- never an unrelated channel. The green ring stops it
+- Code you can run: Python and JavaScript in an answer have Run, and the output shows beside the code; HTML and SVG
+  have Preview. Code runs in a sealed space on your device (the first Python run downloads its runtime)
+- Real maps on older computers too: where the newest map engine can't run (a Mac on macOS Catalina, an older Android
+  WebView), Gink draws the same vector map with an older engine instead of a picture
+- Website: the map on the home page is a real one -- drag it -- drawn from the website's own files, and a new Docs
+  page, "How to use Gink", covers voice, chats and chat memory, links and videos, the news, maps, code, scheduled
+  tasks, memory and what to do when something isn't working
+- Developers: `POST /v1/chat/memory` keeps a conversation's own memory (send it back as a system message), `GET
+  /v1/news` gives today's stories with their videos, and `"gink_continue": true` lets an answer cut off by its length
+  carry on. In the SDKs (gink-ai 0.3.21): `client.chat_memory()`, `client.memories.for_chat()`, `client.news()`,
+  `gink.chatMemory()`, `gink.memories.forChat()`, `gink.news()`; in the CLI: `gink news`, and `/memory` and `/forget`
+  in `gink chat`, whose answers now show as clean text in the terminal
+
+## 0.1.165 (November 2026)
+
+- Spreadsheets and slides: attach an Excel workbook and Gink reads every sheet, row by row, with dates shown as dates
+  (not numbers like 46353); attach a PowerPoint deck and it reads every slide in order with its speaker notes.
+  LibreOffice documents, spreadsheets and presentations (.odt, .ods, .odp) work too, in the apps and the web app, and
+  so do links to any of them. Old formats (.doc, .xls, .ppt) say how to save them in the new one
+- Link cards: when Gink opens the links in your message, the answer starts with a card for each -- what it is
+  ("Facebook reel"), its title, who posted it, how long it is and how many views it has, with the picture Gink looked
+  at. A link that couldn't be opened, or showed only a sign-in page, says so on its card. Tap a card to open the link
+- Gink Genie and agents read documents: add a PDF, Word, Excel, PowerPoint or LibreOffice file to a project (or a
+  ZIP with some in it) and Genie reads its text -- "build a price page from prices.xlsx", "make a site from menu.pdf".
+  Documents stay exactly as they are (the preview downloads them, the ZIP and GitHub get the same bytes) and are
+  never edited; open one in the Code tab to read its text. Agents read the documents uploaded to their environments
+  (`PUT /v1/environments/{id}/files/menu.pdf`, `env.upload()` in the SDKs)
+- "Search the web" off in Settings now really means it: Gink doesn't search or open links by itself (asking for a
+  web search with Gink Search still works)
+- Safer with files: Office files are opened part by part, each checked for its unpacked size first (a "zip bomb" isn't
+  opened), with a hardened reader that refuses the XML tricks used to crash servers
+- Release notes on the website: every release, newest first (Gink's website > Release notes), and the privacy policy
+  says how links you share are opened
+- Developers: `POST /v1/files/read` gives a file's text (PDF, Word, Excel, PowerPoint, LibreOffice, text and code);
+  `/v1/websites` makes, publishes, changes, lists, shows and takes down the websites Gink hosts. In the SDKs (gink-ai
+  0.3.20): `client.read_file()`, `client.files.read()`, `client.websites.*`, `gink.readFile()`, `gink.websites.*`; in
+  the CLI: `gink read FILE ["question"]`, `gink site "description"`, `gink sites`
+
 ## 0.1.164 (November 2026)
 
 - Links, seen and read by themselves: paste any link -- a Facebook or Instagram reel, a TikTok, a YouTube video or

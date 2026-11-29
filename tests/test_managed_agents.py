@@ -25,7 +25,7 @@ def test_one_call_runs_the_agent_in_a_new_environment(api):
     it = r.json()
     assert it["status"] == "completed" and it["output_text"] == "I wrote report.md with a short summary."
     assert it["files_changed"] == ["report.md"] and it["environment"].startswith("gp_")
-    assert SEEN[0]["messages"][0]["content"] == b.AGENT_SYSTEM
+    assert SEEN[0]["messages"][0]["content"] == b.AGENT_SYSTEM + "\n" + b.AGENT_NO_CODE        # the sandbox is off here
     assert "run_command" not in [t["function"]["name"] for t in SEEN[0]["tools"]]          # no code runs on the server
     env = c.get(f"/v1/environments/{it['environment']}", headers=k).json()
     assert [f["path"] for f in env["files"]] == ["report.md"]

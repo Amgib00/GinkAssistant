@@ -12,11 +12,12 @@ GinkHistoryManager.get_all_sessions()'s shape (session_id -> {"messages",
 built to consume, so that's reproduced here too.
 """
 
+import json
 import sqlite3
 import time
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import toga
 
@@ -59,6 +60,10 @@ class HistoryStore:
                 conn.execute("ALTER TABLE chat_meta ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
             if "archived" not in cols:
                 conn.execute("ALTER TABLE chat_meta ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+            if "memory" not in cols:                     # each chat's own memory (services/chat_memory.py, 0.1.166)
+                conn.execute("ALTER TABLE chat_meta ADD COLUMN memory TEXT DEFAULT ''")
+            if "project" not in cols:                    # the Workspace project it belongs to (services/projects.py, 0.1.169)
+                conn.execute("ALTER TABLE chat_meta ADD COLUMN project TEXT DEFAULT ''")
             conn.execute(
                 "INSERT OR IGNORE INTO chat_meta (session_id, updated, deleted)"
                 " SELECT DISTINCT session_id, ?, 0 FROM chat_history", (time.time(),)
@@ -121,6 +126,12 @@ class HistoryStore:
             ).fetchall()
         return [{"role": r[0], "content": r[1]} for r in reversed(rows)]
 
+    def count_messages(self, session_id: str) -> int:
+        if self.is_temporary(session_id):
+            return len(self._temp_store().get(session_id, []))
+        with self._connect() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM chat_history WHERE session_id = ?", (session_id,)).fetchone()[0])
+
     def get_all_sessions(self) -> Dict[str, Dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
@@ -146,6 +157,52 @@ class HistoryStore:
             conn.commit()
         self._changed()
 
+    def latest_session(self) -> Optional[str]:
+        """The chat touched last that's still in Recents (not archived or deleted, with messages): Settings > General >
+        "Open Gink with: My last chat" (0.1.167)."""
+        with self._connect() as conn:
+            meta = {sid: (upd or 0, bool(arch), bool(dele)) for sid, upd, arch, dele in
+                    conn.execute("SELECT session_id, updated, archived, deleted FROM chat_meta").fetchall()}
+            last = conn.execute("SELECT session_id, MAX(timestamp) FROM chat_history GROUP BY session_id").fetchall()
+        best, when = None, -1.0
+        for sid, ts in last:
+            upd, archived, deleted = meta.get(sid, (0, False, False))
+            if archived or deleted or self.is_temporary(sid):
+                continue
+            t = max(float(upd), self._ts(ts))
+            if t > when:
+                best, when = sid, t
+        return best
+
+    def delete_older_than(self, days: int, now: Optional[float] = None, keep=()) -> int:
+        """Settings > Privacy > "Delete chats automatically" (0.1.167): every chat untouched for `days` days is deleted
+        like one deleted by hand (it syncs, so it goes on every device). Pinned chats stay. -> how many went."""
+        cutoff = (now or time.time()) - max(1, int(days)) * 86400
+        with self._connect() as conn:
+            meta = {sid: (upd or 0, bool(pin), bool(dele)) for sid, upd, pin, dele in
+                    conn.execute("SELECT session_id, updated, pinned, deleted FROM chat_meta").fetchall()}
+            gone = []
+            for sid, ts in conn.execute("SELECT session_id, MAX(timestamp) FROM chat_history GROUP BY session_id").fetchall():
+                upd, pinned, deleted = meta.get(sid, (0, False, False))
+                if pinned or deleted or self.is_temporary(sid) or sid in keep:
+                    continue
+                if max(float(upd), self._ts(ts)) < cutoff:
+                    gone.append(sid)
+            for sid in gone:
+                conn.execute("DELETE FROM chat_history WHERE session_id = ?", (sid,))
+                self._touch(conn, sid, deleted=True)
+            conn.commit()
+        if gone:
+            self._changed()
+        return len(gone)
+
+    @staticmethod
+    def _ts(text) -> float:
+        try:
+            return datetime.strptime(str(text), "%Y-%m-%d %H:%M:%S").timestamp()
+        except (TypeError, ValueError):
+            return 0.0
+
     def new_session_id(self, temporary: bool = False) -> str:
         # random suffix: two devices starting a chat in the same second
         # must not collide once they sync
@@ -169,8 +226,8 @@ class HistoryStore:
         conn.execute("INSERT INTO chat_meta (session_id, updated, deleted) VALUES (?, ?, ?)"
                      " ON CONFLICT(session_id) DO UPDATE SET updated=excluded.updated, deleted=excluded.deleted",
                      (session_id, time.time(), int(deleted)))
-        if deleted:
-            conn.execute("UPDATE chat_meta SET title='', pinned=0 WHERE session_id=?", (session_id,))
+        if deleted:                                   # a deleted chat's memory goes with it (and it leaves its project)
+            conn.execute("UPDATE chat_meta SET title='', pinned=0, memory='', project='' WHERE session_id=?", (session_id,))
 
     # -- rename / pin (sidebar chat menu) -----------------------------------
     def set_title(self, session_id: str, title: str) -> None:
@@ -201,6 +258,74 @@ class HistoryStore:
             conn.commit()
         self._changed()
 
+    # -- each chat's own memory (0.1.166) ------------------------------------
+    def get_chat_memory(self, session_id: str) -> Dict[str, Any]:
+        from . import chat_memory
+        if self.is_temporary(session_id):
+            return chat_memory.empty()
+        with self._connect() as conn:
+            row = conn.execute("SELECT memory FROM chat_meta WHERE session_id=?", (session_id,)).fetchone()
+        return chat_memory.normal(row[0] if row else "")
+
+    def set_chat_memory(self, session_id: str, memory: Dict[str, Any]) -> None:
+        """Saved with the chat (and synced with it: other devices and the web app get it too)."""
+        from . import chat_memory
+        if self.is_temporary(session_id):
+            return
+        with self._connect() as conn:
+            self._touch(conn, session_id)
+            conn.execute("UPDATE chat_meta SET memory=? WHERE session_id=?",
+                         (json.dumps(chat_memory.normal(memory), ensure_ascii=False), session_id))
+            conn.commit()
+        self._changed()
+
+    # -- projects (0.1.169): a chat belongs to one Workspace project, or to none ------------------------------
+    def set_project(self, session_id: str, project_id: str) -> None:
+        """Moves the chat into a project ("" = out of any). Synced with the chat."""
+        if self.is_temporary(session_id):
+            return
+        with self._connect() as conn:
+            self._touch(conn, session_id)
+            conn.execute("UPDATE chat_meta SET project=? WHERE session_id=?", (str(project_id or "")[:40], session_id))
+            conn.commit()
+        self._changed()
+
+    def get_project(self, session_id: str) -> str:
+        if self.is_temporary(session_id):
+            return ""
+        with self._connect() as conn:
+            row = conn.execute("SELECT project FROM chat_meta WHERE session_id=? AND deleted=0", (session_id,)).fetchone()
+        return (row[0] or "") if row else ""
+
+    def chats_in_project(self, project_id: str, exclude: str = "") -> List[Dict[str, Any]]:
+        """The project's chats, newest first: [{"id", "title", "summary", "when"}] (summary: the chat's memory;
+        when: seconds since 1970). A chat without a title gets its first question's words."""
+        from . import chat_memory
+        if not project_id:
+            return []
+        with self._connect() as conn:
+            rows = conn.execute("SELECT session_id, updated, title, memory, archived FROM chat_meta "
+                                "WHERE deleted=0 AND project=?", (project_id,)).fetchall()
+            out = []
+            for sid, updated, title, memory, archived in rows:
+                if sid == exclude:
+                    continue
+                first = conn.execute("SELECT content FROM chat_history WHERE session_id=? AND role='user' ORDER BY id "
+                                     "LIMIT 1", (sid,)).fetchone()
+                if not first and not title:
+                    continue                             # nothing in it yet
+                name = " ".join(str(title or (first[0] if first else "")).split())[:80] or "A chat"
+                out.append({"id": sid, "title": name, "summary": chat_memory.normal(memory or "")["summary"],
+                            "when": float(updated or 0), "archived": bool(archived)})
+        return sorted(out, key=lambda c: -c["when"])
+
+    def clear_project(self, project_id: str) -> int:
+        """A deleted project's chats go back to Recents (kept, never deleted with it). -> how many."""
+        ids = [c["id"] for c in self.chats_in_project(project_id)]
+        for sid in ids:
+            self.set_project(sid, "")
+        return len(ids)
+
     def archive_all(self) -> int:
         ids = [sid for sid, m in self.get_meta().items() if not m["archived"]]
         for sid in ids:
@@ -209,22 +334,26 @@ class HistoryStore:
 
     def get_meta(self) -> Dict[str, Dict[str, Any]]:
         with self._connect() as conn:
-            rows = conn.execute("SELECT session_id, title, pinned, archived FROM chat_meta WHERE deleted=0").fetchall()
-        return {sid: {"title": t or "", "pinned": bool(p), "archived": bool(a)} for sid, t, p, a in rows}
+            rows = conn.execute("SELECT session_id, title, pinned, archived, project FROM chat_meta WHERE deleted=0").fetchall()
+        return {sid: {"title": t or "", "pinned": bool(p), "archived": bool(a), "project": pr or ""}
+                for sid, t, p, a, pr in rows}
 
     def changes_since(self, ts: float) -> List[Dict[str, Any]]:
+        from . import chat_memory
         with self._connect() as conn:
-            metas = conn.execute("SELECT session_id, updated, deleted, title, pinned, archived FROM chat_meta WHERE updated > ?",
-                                 (ts,)).fetchall()
+            metas = conn.execute("SELECT session_id, updated, deleted, title, pinned, archived, memory, project FROM chat_meta "
+                                 "WHERE updated > ?", (ts,)).fetchall()
             docs = []
-            for sid, updated, deleted, title, pinned, archived in metas:
+            for sid, updated, deleted, title, pinned, archived, memory, project in metas:
                 msgs = [] if deleted else [
                     {"role": r, "content": c, "ts": t} for r, c, t in conn.execute(
                         "SELECT role, content, timestamp FROM chat_history WHERE session_id = ? ORDER BY id",
                         (sid,)).fetchall()]
-                docs.append({"id": sid, "updated": updated, "deleted": bool(deleted),
-                             "payload": {"messages": msgs, "title": title or "", "pinned": bool(pinned),
-                                         "archived": bool(archived)}})
+                payload = {"messages": msgs, "title": title or "", "pinned": bool(pinned), "archived": bool(archived),
+                           "project": "" if deleted else (project or "")}
+                if memory and not deleted:
+                    payload["memory"] = chat_memory.normal(memory)
+                docs.append({"id": sid, "updated": updated, "deleted": bool(deleted), "payload": payload})
         return docs
 
     TASK_PREFIX = "task-"            # a scheduled task's chat: Gink's server adds each result (0.1.161)
@@ -242,7 +371,7 @@ class HistoryStore:
             self._task_news = []
         with self._connect() as conn:
             for d in docs:
-                row = conn.execute("SELECT updated FROM chat_meta WHERE session_id = ?", (d["id"],)).fetchone()
+                row = conn.execute("SELECT updated, project FROM chat_meta WHERE session_id = ?", (d["id"],)).fetchone()
                 if row and row[0] >= d["updated"]:
                     continue
                 if str(d["id"]).startswith(self.TASK_PREFIX) and not d.get("deleted"):
@@ -259,10 +388,16 @@ class HistoryStore:
                                          " VALUES (?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))",
                                          (d["id"], m.get("role", "user"), m["content"], m.get("ts")))
                 p = d.get("payload") or {}
-                conn.execute("INSERT OR REPLACE INTO chat_meta (session_id, updated, deleted, title, pinned, archived)"
-                             " VALUES (?, ?, ?, ?, ?, ?)",
+                from . import chat_memory
+                mem = "" if d.get("deleted") or not isinstance(p.get("memory"), dict) else \
+                    json.dumps(chat_memory.normal(p["memory"]), ensure_ascii=False)
+                # its project: as the newer copy says -- a copy from an older Gink doesn't say, so it stays (0.1.169)
+                project = "" if d.get("deleted") else (str(p.get("project") or "")[:40] if "project" in p
+                                                       else ((row[1] or "") if row else ""))
+                conn.execute("INSERT OR REPLACE INTO chat_meta (session_id, updated, deleted, title, pinned, archived, memory,"
+                             " project) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                              (d["id"], d["updated"], int(bool(d.get("deleted"))), p.get("title") or "",
-                              int(bool(p.get("pinned"))), int(bool(p.get("archived")))))
+                              int(bool(p.get("pinned"))), int(bool(p.get("archived"))), mem, project))
                 applied += 1
             conn.commit()
         if applied:

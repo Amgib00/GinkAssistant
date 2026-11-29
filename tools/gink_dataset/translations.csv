@@ -4436,3 +4436,422 @@ pt,Converta 100000 francos CFA para cedis,Pessoa: Converta 100000 francos CFA pa
 pt,Peux-tu mettre le volume à 30 ?,Você pode colocar o volume em 30 ?,Volume em 30.,Gink (via openai/gpt-oss-120b),yes
 pt,Coloque a música em pausa,,,Gink (via openai/gpt-oss-120b),no
 pt,"Hey, ouvre Calculator s'il te plaît","Ei, abra a Calculator, por favor",Calculator está aberto.,Gink (via openai/gpt-oss-120b),yes
+es,Ajuste o volume para 40,Ajusta el volumen a 40,Volumen ajustado a 40.,Gink (via openai/gpt-oss-120b),yes
+es,Quantos são 20 % de 250000?,¿Cuánto es el 20 % de 250000?,"Son 50,000.",Gink (via openai/gpt-oss-120b),yes
+es,Quantos são 18 % de 250000?,¿Cuánto es el 18 % de 250000?,Son 45.000.,Gink (via openai/gpt-oss-120b),yes
+es,Pessoa: Calcule 214 vezes 4,Persona: Persona: Calcula 214 veces 4,Gink: Eso da 856.,Gink (via openai/gpt-oss-120b),yes
+es,Qual é o tempo em Dhaka agora?,¿Cuál es el tiempo en Dhaka ahora?,"Dhaka ahora: soleado, alrededor de 34°C.",Gink (via openai/gpt-oss-120b),yes
+es,Clima Cairo agora,Clima Cairo ahora,"Cairo ahora: soleado, alrededor de 37°C.",Gink (via openai/gpt-oss-120b),yes
+es,Qual é o tempo em Karachi agora?,¿Cuál es el tiempo en Karachi ahora?,"En Karachi ahora: soleado, alrededor de 34 °C.",Gink (via openai/gpt-oss-120b),yes
+es,alarme às 06:45,alarma a las 06:45,"Hecho, te despertaré a las 6:45 de la mañana.",Gink (via openai/gpt-oss-120b),yes
+es,Converta 250 reais para libras,Convierte 250 reales a libras,"250 reales equivalen a aproximadamente 34,82 libras con la tasa de hoy.",Gink (via openai/gpt-oss-120b),yes
+es,Quanto são 5 % de 15000 ?,¿Cuánto son el 5 % de 15000?,Son 750.,Gink (via openai/gpt-oss-120b),yes
+es,Coloca um alarme para as 6h45,Pon una alarma para las 6h45,Hecho: te despertaré a las 6h45.,Gink (via openai/gpt-oss-120b),yes
+es,Quanto são 5000 Australian dollars em naira?,¿Cuánto son 5000 Australian dollars en naira?,"5000 Australian dollars son aproximadamente 5,032,894.74 naira al tipo de cambio de hoy.",Gink (via openai/gpt-oss-120b),yes
+es,Quanto é 412 vezes 50?,Persona: ¿Cuánto es 412 por 50?,"Gink: Son 20,600.",Gink (via openai/gpt-oss-120b),yes
+es,Person: How much is 1000 euros in yen?,Persona: ¿Cuánto son 1000 euros en yenes?,"Gink: 1000 euros son aproximadamente 165,217.39 yenes al tipo de cambio de hoy.",Gink (via openai/gpt-oss-120b),yes
+es,Calcule 185 vezes 25,Calcule 185 veces 25,"Eso da 4,625.",Gink (via openai/gpt-oss-120b),yes
+es,Quantos são 250 ienes em rúpias indonésias?,¿Cuántos son 250 ienes en rupias indonesias?,"250 ienes equivalen a aproximadamente 25,986.84 rupias indonesias, según la tasa actual.",Gink (via openai/gpt-oss-120b),yes
+es,Qual é 25% de 80000?,¿Cuál es el 25% de 80000?,"Son 20,000.",Gink (via openai/gpt-oss-120b),yes
+es,Quanto são 10000 Egyptian pounds em dólares?,Persona: ¿Cuánto son 10000 Egyptian pounds en dólares?,"Gink: 10000 Egyptian pounds son aproximadamente 206,19 dólares a la tasa de hoy.",Gink (via openai/gpt-oss-120b),yes
+es,Converta 1000 pounds para rupees,Convierte 1000 pounds a rupees,"1000 pounds son aproximadamente 107,692.31 rupees al tipo de cambio de hoy.",Gink (via openai/gpt-oss-120b),yes
+es,Quantos 1000 rands são em yuans?,¿Cuántos 1000 rands son en yuanes?,"1000 rands equivalen a cerca de 395.60 yuanes, a la tasa actual.",Gink (via openai/gpt-oss-120b),yes
+es,Quanto é 25 % de 250000 ?,¿Cuánto es el 25 % de 250000?,"Son 62,500.",Gink (via openai/gpt-oss-120b),yes
+es,Converta 25000 réaux em pesos,Convierte 25000 réaux a pesos,"25000 réaux equivalen a aproximadamente 82,589.29 pesos, en la tasa actual.",Gink (via openai/gpt-oss-120b),yes
+es,Quantos são 10 shillings quenianos em wons?,¿Cuántos son 10 shillings quenianos en wons?,"10 shillings quenianos valen cerca de 106.98 wons, en la tasa actual.",Gink (via openai/gpt-oss-120b),yes
+es,Quanto é 875 vezes 13?,Persona: ¿Cuánto es 875 veces 13?,"Gink: Es 11,375.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, open Notes for me.","Ei, abra o Notes para mim.",Notes aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,Timer de 1 hora e 30 minutos,,,Gink (via openai/gpt-oss-120b),no
+pt,Que tempo está fazendo em Accra agora?,Person: Que tempo está fazendo em Accra agora?,"Gink: Em Accra agora: leve chuva, cerca de 31 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Puedes abrir Mail?,Você pode abrir o Mail?,Mail aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Bonjour, pourriez-vous s'il vous plaît transformer 25000 shillings kényans en livres sterling ?","Pessoa: Bonjour, pourriez-vous s'il vous plaît transformer 25000 shillings kényans en livres sterling ?","Gink: 25000 shillings kényans correspondem a aproximadamente 151,16 libras esterlinas, à taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,اخفض الصوت,Abaixe o volume,Feito,Gink (via openai/gpt-oss-120b),yes
+pt,"Bonjour, pourriez-vous convertir 1000 leones en dollars, s'il vous plaît ?","Olá, poderia converter 1000 leões em dólares, por favor?","1000 leões equivalem a aproximadamente 44.25 dólares, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,Please wake me up at 6 am tomorrow.,"Por favor, me acorde às 6 am amanhã.","Feito, vou te acordar às 6 am.",Gink (via openai/gpt-oss-120b),yes
+pt,20 leones = how many dollars?,20 leones = quantos dólares?,"20 leones são cerca de 0,88 dólares na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Person: Wie ist das Wetter heute in Nairobi?,Person: Como está o tempo hoje em Nairobi?,"Gink: Em Nairobi hoje: nublado, cerca de 28 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, could you open Spotify for me?","Oi, você poderia abrir o Spotify para mim?",Spotify aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,Clima em Bamako hoje,,,Gink (via openai/gpt-oss-120b),no
+pt,Please let me know the conversion rate for 1000 euros to yen.,"Por favor, me informe a taxa de conversão de 1000 euros para ienes.","1000 euros são cerca de 165,217.39 ienes na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Clima Abidjan agora,,,Gink (via openai/gpt-oss-120b),no
+pt,Converter 10 francos CFA em euros,,,Gink (via openai/gpt-oss-120b),no
+pt,Pessoa: Calcule 297 vezes 14,,,Gink (via openai/gpt-oss-120b),no
+pt,¿Cuánto son 10 pesos filipinos en wons?,Person: Quanto são 10 pesos filipinos em wons?,"Gink: 10 pesos filipinos são aproximadamente 237.93 wons, ao tipo de câmbio atual.",Gink (via openai/gpt-oss-120b),yes
+pt,Que tempo vai fazer em London amanhã?,,,Gink (via openai/gpt-oss-120b),no
+pt,Abre Safari,,,Gink (via openai/gpt-oss-120b),no
+pt,Please set the volume to 10.,"Por favor, ajuste o volume para 10.",Volume ajustado para 10.,Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, mets un minuteur de 10 minutes.","Ei, coloca um temporizador de 10 minutos.",Temporizador de 10 minutos iniciado.,Gink (via openai/gpt-oss-120b),yes
+pt,Stelle die Lautstärke auf 20,Ajuste o volume para 20,Volume ajustado para 20.,Gink (via openai/gpt-oss-120b),yes
+pt,Ajuste o volume para 40,,,Gink (via openai/gpt-oss-120b),no
+pt,ما هو 248 مضروبًا في 44؟,Qual é 248 multiplicado por 44?,"O resultado é 10,912.",Gink (via openai/gpt-oss-120b),yes
+pt,حوّل 5000 يورو إلى جنيه,Converta 5000 euros para libras,"5000 euros são aproximadamente 4,239.13 libras segundo a taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, could you tell me what 35 × 29 equals?",,,Gink (via openai/gpt-oss-120b),no
+pt,Pode abrir o Calendar?,"Translate this conversation between a person and the phone assistant Gink into Portuguese. Write it the way a native speaker would naturally say it. Keep every number, time, amount, currency code, place name and app name exactly as written. Answer with JSON only: {""user"": ""..."", ""reply"": ""...""}
+
+Person: Pode abrir o Calendar?
+Gink: Calendário aberto.","Pessoa: Pode abrir o Calendar?
+Gink: Calendário aberto.",Gink (via openai/gpt-oss-120b),yes
+pt,What's the weather looking like in Casablanca tomorrow?,Como estará o tempo em Casablanca amanhã?,"Casablanca amanhã: chuva leve, cerca de 22°C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Salut, tu peux me dire quel temps il fait à Istanbul en ce moment ?",,,Gink (via openai/gpt-oss-120b),no
+pt,"Pourriez‑vous m'indiquer le résultat de 5 % de 5000, s'il vous plaît ?","Você poderia me indicar o resultado de 5 % de 5000, por favor?",São 250.,Gink (via openai/gpt-oss-120b),yes
+pt,Wie viel sind 15 % von 250000?,Pessoa: Quanto são 15 % de 250000?,Gink: São 37.500.,Gink (via openai/gpt-oss-120b),yes
+pt,"Open Mail, please.","Abra o Mail, por favor.",Mail aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, c’est quoi le temps à Istanbul maintenant ?",,,Gink (via openai/gpt-oss-120b),no
+pt,"Peux-tu mettre une alarme à 5h, s'il te plaît ?","Você pode colocar um alarme para as 5h, por favor?",Feito: vou te acordar às 5h.,Gink (via openai/gpt-oss-120b),yes
+pt,What's 875 multiplied by 13?,Quanto é 875 multiplicado por 13?,"É 11,375.",Gink (via openai/gpt-oss-120b),yes
+pt,What's the product of 722 and 22?,,,Gink (via openai/gpt-oss-120b),no
+pt,Got a quick question: 10 CFA francs in pounds?,Pessoa: Tenho uma pergunta rápida: 10 CFA francs em libras?,"Gink: 10 CFA francs equivalem a cerca de 0,01 libras na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Calcule 579 por 48,Person: Calcule 579 por 48,Gink: Dá 27.792.,Gink (via openai/gpt-oss-120b),yes
+pt,"Pouvez-vous convertir 10 livres égyptiennes en pesos philippins, s'il vous plaît ?","Você pode converter 10 libras egípcias em pesos filipinos, por favor?","10 libras egípcias equivalem a aproximadamente 11.96 pesos filipinos, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,Despiértame a las 6 a.m.,Acorde-me às 6h.,"Pronto, vou acordá-lo às 6h.",Gink (via openai/gpt-oss-120b),yes
+pt,"Salut, tu peux me convertir 10 dollars australiens en yens ?","Oi, você pode converter 10 dólares australianos em ienes?","10 dólares australianos equivalem a aproximadamente 1,000.00 ienes, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, j’ai besoin de savoir combien font 10000 shillings kényans en francs CFA.","Ei, preciso saber quanto são 10000 shillings quenianos em francos CFA.","10000 shillings quenianos equivalem a aproximadamente 46,899.22 francos CFA, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,I need to know the amount of Philippine pesos I get for 25000 Canadian dollars.,,,Gink (via openai/gpt-oss-120b),no
+pt,Despiértame a las 6:15,Acorde-me às 6:15,Pronto: vou acordá-lo às 6:15.,Gink (via openai/gpt-oss-120b),yes
+pt,Can you make sure I'm up by 5:45 am?,Você pode garantir que eu acorde às 5:45 da manhã?,"Feito, vou te acordar às 5:45 da manhã.",Gink (via openai/gpt-oss-120b),yes
+pt,What’s the naira equivalent of 20 Kenyan shillings?,Qual é o equivalente em naira de 20 Kenyan shillings?,"20 Kenyan shillings é cerca de 237,21 naira na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Please launch the Calendar app.,"Por favor, abra o aplicativo Calendar.",Calendário aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Salut, tu sais combien 1000 livres turques ça fait en shillings kényans ?","Oi, você sabe quanto 1000 liras turcas dão em xelins quenianos?","1000 liras turcas equivalem a aproximadamente 3,794.12 xelins quenianos, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you tell me the weather in Nairobi today?","Ei, pode me dizer a previsão do tempo em Nairobi hoje?","Nairobi hoje: ensolarado, cerca de 24°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Please give me the weather for Toronto right now.,"Por favor, me dê a previsão do tempo para Toronto agora.","Toronto agora: nublado, cerca de 34°C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Dhaka weather today, please.","Clima de Dhaka hoje, por favor.","Dhaka hoje: ensolarado, cerca de 37°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Ajusta el volumen a 50,Ajuste o volume para 50,Volume ajustado para 50.,Gink (via openai/gpt-oss-120b),yes
+pt,Peux‑tu ouvrir WhatsApp ?,Você pode abrir o WhatsApp?,WhatsApp está aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,Pouvez-vous me dire le résultat de 214 fois 4 ?,Você pode me dizer o resultado de 214 vezes 4?,É 856.,Gink (via openai/gpt-oss-120b),yes
+pt,Baja el volumen,Abaixe o volume,Pronto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you tell me what 10 CFA francs equals in pounds?","Oi, você pode me dizer quanto são 10 CFA francs em libras?",10 CFA francs equivalem a cerca de 0.01 libras na taxa de hoje.,Gink (via openai/gpt-oss-120b),yes
+pt,"50 reais in Canadian dollars, please?","50 reais em dólares canadenses, por favor?","50 reais equivalem a cerca de 12,23 dólares canadenses na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Weather in London today?,,,Gink (via openai/gpt-oss-120b),no
+pt,Clima em Freetown agora,,,Gink (via openai/gpt-oss-120b),no
+pt,"Yo, what's 15% of 80000?","Ei, quanto é 15% de 80000?","São 12,000.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, 15% de 15000, ça fait quoi ?","Ei, 15% de 15000, quanto dá?","Dá 2,250.",Gink (via openai/gpt-oss-120b),yes
+pt,Can you tell me how many reais 20 won is?,Você pode me dizer quantos reais são 20 won?,"20 won são cerca de 0,08 reais na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Cuánto es 343 por 10?,Person: Quanto é 343 por 10?,Gink: É 3.430.,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 20 % de 250000?,Person: Quantos são 20 % de 250000?,"Gink: São 50,000.",Gink (via openai/gpt-oss-120b),yes
+pt,"Launch Safari, please.","Abra o Safari, por favor.",Safari aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,Merci de me dire la valeur de 10 shillings kényans en wons.,"Por favor, diga-me o valor de 10 shillings quenianos em wons.","10 shillings quenianos equivalem a aproximadamente 106.98 wons, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,احسب 672 ضرب 42,Calcule 672 vezes 42,O resultado é 28.224.,Gink (via openai/gpt-oss-120b),yes
+pt,Calcule 579 vezes 48,Person: Calcule 579 vezes 48,"Gink: São 27,792.",Gink (via openai/gpt-oss-120b),yes
+pt,Calcule 650 por 55,,,Gink (via openai/gpt-oss-120b),no
+pt,Wie viel sind 18 % von 5000?,Pessoa: Quanto são 18 % de 5000?,Gink: São 900.,Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, fais le change de 10 dollars australiens en yens, merci.","Oi, faça a conversão de 10 dólares australianos para ienes, obrigado.","10 dólares australianos equivalem a cerca de 1,000.00 ienes, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,Canción siguiente,Música seguinte,Pronto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, tu peux mettre un minuteur de 2 minutes, s'il te plaît ?","Oi, você pode colocar um temporizador de 2 minutos, por favor?",Temporizador de 2 minutos iniciado.,Gink (via openai/gpt-oss-120b),yes
+pt,Defina o volume para 80,,,Gink (via openai/gpt-oss-120b),no
+pt,21 times 8 = ?,21 vezes 8 = ?,São 168.,Gink (via openai/gpt-oss-120b),yes
+pt,كم 20 ليون بالدولار؟,Quanto são 20 leu em dólares?,"20 leu são aproximadamente 0.88 dólares, de acordo com a cotação de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Open Safari.,"Translate this conversation between a person and the phone assistant Gink into Portuguese. Write it the way a native speaker would naturally say it. Keep every number, time, amount, currency code, place name and app name exactly as written. Answer with JSON only: {""user"": ""..."", ""reply"": ""...""}
+
+Person: Open Safari.
+Gink: Opened Safari.","Pessoa: Abra o Safari.
+Gink: Safari aberto.",Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 1000 leões em shillings kényans?,,,Gink (via openai/gpt-oss-120b),no
+pt,Pon el volumen a 10,Coloque o volume em 10,Volume ajustado para 10.,Gink (via openai/gpt-oss-120b),yes
+pt,"Person: Lance Safari
+Gink: Safari est ouvert.",,,Gink (via openai/gpt-oss-120b),no
+pt,"Person: Open Mail
+Gink: Opened Mail.","Pessoa: Abrir Mail
+Gink: Mail aberto.","Pessoa: Abrir Mail
+Gink: Mail aberto.",Gink (via openai/gpt-oss-120b),yes
+pt,Please let me know the conversion rate for 1000 CFA francs to pounds.,"Por favor, informe-me a taxa de conversão de 1000 CFA francs para pounds.",1000 CFA francs is about 1.29 pounds at today's rate.,Gink (via openai/gpt-oss-120b),yes
+pt,Qual é 18% de 250000?,,,Gink (via openai/gpt-oss-120b),no
+pt,Ouvre Safari s'il te plaît,"Abra o Safari, por favor",Safari está aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,Please wake me up at 5 am.,"Por favor, me acorde às 5 da manhã.","Feito, vou acordá-lo às 5 da manhã.",Gink (via openai/gpt-oss-120b),yes
+pt,"Yo, open Chrome.","Ei, abra o Chrome.",Chrome aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,Temporizador 1 hora 30 minutos,,,Gink (via openai/gpt-oss-120b),no
+pt,"Salut, tu sais combien 100 livres sterling ça fait en francs CFA ?","Oi, você sabe quanto 100 libras esterlinas dão em francos CFA?","100 libras esterlinas equivalem a aproximadamente 77,564.10 francos CFA, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,Qual é 526 vezes 24?,,,Gink (via openai/gpt-oss-120b),no
+pt,Persona: Convierte 100 cedis a dólares,Pessoa: Converte 100 cedis a dólares,"100 cedis equivalem a aproximadamente 6,49 dólares, ao tipo de câmbio atual.",Gink (via openai/gpt-oss-120b),yes
+pt,ضع الموسيقى في وضع الإيقاف المؤقت,Coloque a música em pausa,Feito,Gink (via openai/gpt-oss-120b),yes
+pt,Please open the Calculator app.,,,Gink (via openai/gpt-oss-120b),no
+pt,¿Cuánto es 526 por 24?,Pessoa: Quanto é 526 por 24?,Gink: É 12.624.,Gink (via openai/gpt-oss-120b),yes
+pt,حوّل 10 جنيه إلى ناييرا,Converta 10 جنيه para ناييرا,"10 جنيه são aproximadamente 19,615.38 ناييرا de acordo com a cotação de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,"15 % de 15000, c’est combien ?","15 % de 15000, quanto é?","São 2,250.",Gink (via openai/gpt-oss-120b),yes
+pt,Spiel die Musik,Toque a música,Feito.,Gink (via openai/gpt-oss-120b),yes
+pt,I need to know how much 100 leones is in Kenyan shillings.,Preciso saber quanto são 100 leones em Kenyan shillings.,"100 leones são cerca de 570,80 Kenyan shillings na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Person: Wie viel sind 5 % von 250000 ?,,,Gink (via openai/gpt-oss-120b),no
+pt,¿Cuánto son 20 leones en dólares?,Pessoa: ¿Cuánto son 20 leones en dólares?,20 leões são aproximadamente 0.88 dólares ao tipo de câmbio de hoje.,Gink (via openai/gpt-oss-120b),yes
+pt,Persona: Calcula 233 por 7,Pessoa: Calcula 233 por 7,"Gink: Isso dá 1,631.",Gink (via openai/gpt-oss-120b),yes
+pt,Calcule 819 por 59,,,Gink (via openai/gpt-oss-120b),no
+pt,Could you figure out the 25% amount of 80000?,Você pode calcular 25% de 80000?,São 20.000.,Gink (via openai/gpt-oss-120b),yes
+pt,Aumente o som,"Translate this conversation between a person and the phone assistant Gink into Portuguese. Write it the way a native speaker would naturally say it. Keep every number, time, amount, currency code, place name and app name exactly as written. Answer with JSON only: {""user"": ""..."", ""reply"": ""...""}
+
+Person: Aumente o som
+Gink: Feito.","Person: Aumente o som
+Gink: Feito.",Gink (via openai/gpt-oss-120b),yes
+pt,"Start a 10 minutes timer, thanks.","Inicie um timer de 10 minutos, obrigado.",Seu timer de 10 minutos está em execução.,Gink (via openai/gpt-oss-120b),yes
+pt,"Pouvez-vous me dire la météo à London pour aujourd'hui, s'il vous plaît ?","Você pode me dizer a previsão do tempo em London para hoje, por favor?","Em London hoje: ensolarado, cerca de 21 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,Abra o WhatsApp,Person: Abra o WhatsApp,Gink: WhatsApp está aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Salut, tu sais quel temps il fait à Conakry aujourd'hui ?","Oi, você sabe que tempo está fazendo em Conakry hoje?","Em Conakry hoje: nublado, cerca de 30 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,Persona: Abre Notes,,,Gink (via openai/gpt-oss-120b),no
+pt,Pon un temporizador de 45 minutos,Defina um temporizador de 45 minutos,Seu temporizador de 45 minutos está em andamento.,Gink (via openai/gpt-oss-120b),yes
+pt,Persona: Calcula 349 por 29,,,Gink (via openai/gpt-oss-120b),no
+pt,Alarm 08:30.,Alarme 08:30.,"Feito, vou te acordar às 8:30 da manhã.",Gink (via openai/gpt-oss-120b),yes
+pt,"Bonjour, pourriez-vous calculer 5 % de 15000, s'il vous plaît ?","Olá, poderia calcular 5 % de 15000, por favor?",São 750.,Gink (via openai/gpt-oss-120b),yes
+pt,افتح Safari,Abra o Safari,Safari aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you tell me what 946 times 4 is?",,,Gink (via openai/gpt-oss-120b),no
+pt,Can you launch Safari?,Você pode abrir o Safari?,Safari aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you tell me what 131 times 43 is?",,,Gink (via openai/gpt-oss-120b),no
+pt,¿Cuánto son 5000 leones en chelines kenianos?,Quanto são 5000 leões em chelines quenianos?,"5000 leões são aproximadamente 28,539.82 chelines quenianos ao tipo de câmbio de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, need the forecast for Berlin tomorrow.","Oi, preciso da previsão para Berlin amanhã.","Berlin amanhã: nublado, cerca de 28°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Could you give me the result of 506 times 7?,Você poderia me dar o resultado de 506 vezes 7?,"É 3,542.",Gink (via openai/gpt-oss-120b),yes
+pt,Could you please let me know what the weather will be like in Casablanca tomorrow?,Você poderia me dizer como estará o tempo em Casablanca amanhã?,"Casablanca amanhã: chuva leve, cerca de 19°C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, what's the weather like in Abidjan tomorrow?","Ei, como vai estar o tempo em Abidjan amanhã?","Abidjan amanhã: nublado, cerca de 18°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Peux-tu lancer WhatsApp ?,Você pode abrir o WhatsApp?,O WhatsApp está aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,Please set an alarm for 6:45 am.,"Por favor, defina um alarme para as 6:45 da manhã.","Pronto, vou te acordar às 6:45 da manhã.",Gink (via openai/gpt-oss-120b),yes
+pt,Pon el volumen a 50,Coloque o volume em 50,Volume em 50.,Gink (via openai/gpt-oss-120b),yes
+pt,"Open Chrome, thanks!","Abra o Chrome, obrigado!",Chrome aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Salut, tu sais combien font 10000 dollars en livres égyptiennes ?","Oi, você sabe quanto são 10000 dollars em libras egípcias?","10000 dollars equivalem a aproximadamente 485,000.00 libras egípcias, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, could you tell me what 343 times 10 is?",,,Gink (via openai/gpt-oss-120b),no
+pt,"Hey, open Calendar.","Person: Hey, open Calendar.
+Gink: Opened Calendar.","Pessoa: Ei, abra o Calendar.
+Gink: Calendar aberto.",Gink (via openai/gpt-oss-120b),yes
+pt,ضبط منبه على الساعة 8h,Definir alarme para as 8h,Feito: vou te acordar às 8h,Gink (via openai/gpt-oss-120b),yes
+pt,Pouvez-vous me dire quel temps il fait à Bangkok aujourd'hui ?,Você pode me dizer como está o tempo em Bangkok hoje?,"Em Bangkok hoje: chuva leve, cerca de 22 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,Persona: Weather Nairobi tomorrow,Persona: Clima em Nairobi amanhã,"Gink: Nairobi amanhã: ensolarado, cerca de 32°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Please calculate 5% of 250000 for me.,"Por favor, calcule 5% de 250000 para mim.","Isso dá 12,500.",Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 18 % de 250000?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Veuillez calculer 536 fois 42, s'il vous plaît.","Por favor, calcule 536 vezes 42.",São 22.512.,Gink (via openai/gpt-oss-120b),yes
+pt,I need to know how much 1000 pounds is in naira.,,,Gink (via openai/gpt-oss-120b),no
+pt,"Translate this conversation between a person and the phone assistant Gink into Spanish. Write it the way a native speaker would naturally say it. Keep every number, time, amount, currency code, place name and app name exactly as written. Answer with JSON only: {""user"": ""..."", ""reply"": ""...""}
+
+Person: Open Chrome
+Gink: Opened Chrome.","Translate this conversation between a person and the phone assistant Gink into Portuguese. Write it the way a native speaker would naturally say it. Keep every number, time, amount, currency code, place name and app name exactly as written. Answer with JSON only: {""user"": ""..."", ""reply"": ""...""}
+
+Person: Open Chrome
+Gink: Opened Chrome.
+Gink: Persona: Abrir Chrome
+Gink: Chrome abierto.","Person: Abrir Chrome
+Gink: Chrome aberto.
+Gink: Pessoa: Abrir Chrome
+Gink: Chrome aberto.",Gink (via openai/gpt-oss-120b),yes
+pt,Please let me know how many euros 20 CFA francs equals.,,,Gink (via openai/gpt-oss-120b),no
+pt,ما هو 675 مضروبًا في 25؟,Qual é 675 multiplicado por 25?,"O resultado é 16,875.",Gink (via openai/gpt-oss-120b),yes
+pt,What’s the naira equivalent of 100 Kenyan shillings?,Qual é o equivalente em naira de 100 Kenyan shillings?,"100 Kenyan shillings equivalem a cerca de 1,186.05 naira na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Pessoa: Calcule 214 vezes 4,,,Gink (via openai/gpt-oss-120b),no
+pt,حوّل 25000 يورو إلى دولارات,Converta 25000 euros para dólares,"25000 euros equivalem a aproximadamente 27,173.91 dólares, segundo a taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,Please set an alarm for 9:45 am.,"Por favor, defina um alarme para as 9h45.","Feito, vou acordá‑lo às 9h45.",Gink (via openai/gpt-oss-120b),yes
+pt,Pon un temporizador de 30 minutos,Defina um temporizador de 30 minutos,Temporizador de 30 minutos iniciado.,Gink (via openai/gpt-oss-120b),yes
+pt,Pouvez-vous calculer 470 fois 6 s'il vous plaît ?,"Você pode calcular 470 vezes 6, por favor?","São 2,820.",Gink (via openai/gpt-oss-120b),yes
+pt,Can you launch Chrome?,Você pode abrir o Chrome?,Chrome aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you tell me what 1000 pounds is in rupees?",,,Gink (via openai/gpt-oss-120b),no
+pt,Quantos são 10 nairas em francos CFA?,,,Gink (via openai/gpt-oss-120b),no
+pt,Pessoa: Converta 20 Kenyan shillings para naira,,,Gink (via openai/gpt-oss-120b),no
+pt,Quantos são 10000 shillings quenianos em nairas?,,,Gink (via openai/gpt-oss-120b),no
+pt,Qual é o tempo em Dhaka agora?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Hey, alarm 08:00 please.","Ei, alarme 08:00, por favor.","Feito, vou te acordar às 8h.",Gink (via openai/gpt-oss-120b),yes
+pt,"I need the conversion for 250 CFA francs into pounds, thanks.","Preciso da conversão de 250 francos CFA para libras, obrigado.","250 francos CFA equivalem a cerca de 0,32 libras na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Qué tiempo hará en Lima mañana?,Pessoa: Que tempo vai fazer em Lima amanhã?,"Lima amanhã: nublado, cerca de 35°C.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Cuánto son 10000 francos CFA en libras?,Quanto são 10000 francos CFA em libras?,10000 francos CFA são aproximadamente 12.89 libras ao câmbio de hoje.,Gink (via openai/gpt-oss-120b),yes
+pt,"Person: Launch Calculator
+Gink: Opened Calculator",,,Gink (via openai/gpt-oss-120b),no
+pt,Calcule 672 por 42,,,Gink (via openai/gpt-oss-120b),no
+pt,What's the weather like right now in Dhaka?,Como está o tempo agora em Dhaka?,"Dhaka agora: ensolarado, cerca de 34°C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Bonjour, pourriez-vous me dire la conversion de 250 réaux en dollars canadiens, s'il vous plaît ?","Olá, você poderia me dizer a conversão de 250 réaux em dólares canadenses, por favor?","250 réaux equivalem a aproximadamente 61.16 dólares canadenses, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"Could you give me the present weather conditions for Abidjan, please?","Você poderia me dar as condições meteorológicas atuais de Abidjan, por favor?","Abidjan agora: chuva leve, cerca de 23°C.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Cuánto son 25000 Philippine pesos en lira?,Pessoa: ¿Cuánto son 25000 Philippine pesos en lira?,"Gink: 25000 Philippine pesos são aproximadamente 14,655.17 lira ao tipo de câmbio de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Pouvez‑vous me dire quel temps il fait à Karachi en ce moment ?,Você pode me dizer que tempo está fazendo em Karachi agora?,"Em Karachi agora: ensolarado, cerca de 34 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,What's the current weather for London?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Hey, could you tell me how much 250 naira equals in rupees?","Oi, você pode me dizer quanto 250 naira equivalem em rúpias?",250 naira equivalem a cerca de 13.73 rúpias na taxa de hoje.,Gink (via openai/gpt-oss-120b),yes
+pt,Despiértame a las 6h,Acorde-me às 6h,Feito: te acordo às 6h.,Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, règle le volume à 10.","Ei, ajuste o volume para 10.",Volume em 10.,Gink (via openai/gpt-oss-120b),yes
+pt,احسب 149 × 51,Calcule 149 × 51,"O resultado é 7,599.",Gink (via openai/gpt-oss-120b),yes
+pt,"Salut, tu sais me dire combien 100000 pesos philippins valent en livres égyptiennes ?","Oi, você pode me dizer quanto valem 100000 pesos filipinos em libras egípcias?","100000 pesos filipinos valem cerca de 83,620.69 libras egípcias, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"Pouvez-vous me dire ce que ça donne, 15 % de 15000 ?","Você pode me dizer quanto dá, 15 % de 15000 ?","São 2,250.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Cuánto son 50 Philippine pesos en rupias?,Quantos são 50 Philippine pesos em rupias?,50 Philippine pesos são aproximadamente 72.41 rupias ao câmbio de hoje.,Gink (via openai/gpt-oss-120b),yes
+pt,"Convertis 250 leones en dollars, s'il te plaît.","Converte 250 leões em dólares, por favor.","250 leões equivalem a aproximadamente 11.06 dólares, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, tu peux faire le calcul 498 fois 55 ?","Ei, você pode fazer o cálculo 498 vezes 55?",São 27.390.,Gink (via openai/gpt-oss-120b),yes
+pt,أيقظني في الساعة 6:15 ص,Acorde-me às 6:15 da manhã,"Feito, vou acordá-lo às 6:15 da manhã",Gink (via openai/gpt-oss-120b),yes
+pt,Dis-moi la météo de London pour demain.,Me diga a previsão do tempo de London para amanhã.,"Em London amanhã: pequena chuva, cerca de 30 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Wake me at 8 am, thanks.","Acorde-me às 8h, obrigado.","Feito, vou acordá-lo às 8h.",Gink (via openai/gpt-oss-120b),yes
+pt,كم يساوي 5000 سيدي في اليورو؟,Pessoa: quanto vale 5000 سيدي em euros?,Gink: 5000 سيدي equivale a cerca de 298.70 euros conforme a taxa de hoje.,Gink (via openai/gpt-oss-120b),yes
+pt,Pon un temporizador de 1 hora,Defina um temporizador de 1 hora,Seu temporizador de 1 hora está em andamento.,Gink (via openai/gpt-oss-120b),yes
+pt,¿Qué tiempo hace en London hoy?,Que tempo está fazendo em London hoje?,"Em London hoje: ensolarado, cerca de 21 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,Clima Cairo agora,,,Gink (via openai/gpt-oss-120b),no
+pt,Clima en Karachi mañana,Clima em Karachi amanhã,"Karachi amanhã: ensolarado, cerca de 25°C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Peux-tu mettre le volume à 60, s'il te plaît ?","Você pode colocar o volume em 60, por favor?",Volume em 60.,Gink (via openai/gpt-oss-120b),yes
+pt,كم يساوي 25000 نايرا بالشلن الكيني؟,Quanto vale 25000 naira em xelim queniano?,"25000 naira equivalem a aproximadamente 2,107.84 xelim queniano, de acordo com a cotação de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,"Salut, tu sais me dire combien 250 yens ça fait en roupies indonésiennes ?","Oi, você pode me dizer quanto são 250 yens em rúpias indonésias?","250 yens equivalem a aproximadamente 25,986.84 rúpias indonésias, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"Je veux un minuteur de 2 minutes, merci.","Quero um timer de 2 minutos, obrigado.",Timer de 2 minutos iniciado.,Gink (via openai/gpt-oss-120b),yes
+pt,Could you convert 25000 Philippine pesos to lira for me?,Você poderia converter 25000 Philippine pesos para lira para mim?,"25000 Philippine pesos é cerca de 14,655.17 lira na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Cuál es el 15% de 250000?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Alarm for 6:30 am, thanks.","Alarme para as 6:30 da manhã, obrigado.","Feito, vou te acordar às 6:30 da manhã.",Gink (via openai/gpt-oss-120b),yes
+pt,حوّل 10000 سيدي إلى جنيه,Converta 10000 سيدي para جنيه,10000 سيدي equivale a aproximadamente 506.49 جنيه de acordo com a taxa de hoje.,Gink (via openai/gpt-oss-120b),yes
+pt,Merci de me calculer 15 % de 80000.,"Por favor, calcule 15 % de 80000 para mim.",São 12.000.,Gink (via openai/gpt-oss-120b),yes
+pt,¿Qué tiempo hace en Freetown ahora?,Pessoa: Que tempo está fazendo em Freetown agora?,"Freetown agora: chuva leve, cerca de 35°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Peux-tu me réveiller à 8h ?,Você pode me acordar às 8h?,Feito: vou te acordar às 8h.,Gink (via openai/gpt-oss-120b),yes
+pt,"Open Calculator, please.",,,Gink (via openai/gpt-oss-120b),no
+pt,Persona: Convierte 100 leones a chelines kenianos,Pessoa: Converta 100 leões a xelins quenianos,"Gink: 100 leões são aproximadamente 570,80 xelins quenianos ao tipo de câmbio de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,"Bonjour, pourriez‑vous me dire la conversion de 100000 leones en nairas, s’il vous plaît ?","Olá, poderia me dizer a conversão de 100000 leões em nairas, por favor?","100000 leões correspondem a aproximadamente 6,769,911.50 nairas, à taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 100000 francos CFA em leões?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Salut, tu sais combien 100 dollars canadiens font en pesos ?","Oi, você sabe quanto 100 dólares canadenses dão em pesos?","100 dólares canadenses dão cerca de 1,350.36 pesos, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,Je veux savoir combien fait 917 fois 51.,Quero saber quanto é 917 vezes 51.,"São 46,767.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you tell me the Weather Nairobi tomorrow?","Oi, pode me dizer a previsão do tempo em Nairobi para amanhã?","Nairobi amanhã: ensolarado, cerca de 32°C.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Qué tiempo hace en Nairobi hoy?,Pessoa: Que tempo está fazendo em Nairobi hoje?,"Em Nairobi hoje: nublado, cerca de 28 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Alarm 07:15, thanks.","Alarme 07:15, obrigado.","Feito, vou te acordar às 7:15.",Gink (via openai/gpt-oss-120b),yes
+pt,Você pode abrir o Mail?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Je voudrais un minuteur de 45 minutes, merci.","Eu gostaria de um temporizador de 45 minutos, obrigado.",Temporizador de 45 minutos iniciado.,Gink (via openai/gpt-oss-120b),yes
+pt,Coloque o volume em 80,,,Gink (via openai/gpt-oss-120b),no
+pt,"Person: Open WhatsApp
+Gink: Opened WhatsApp.","Person: Open WhatsApp
+Gink: Opened WhatsApp.","Pessoa: Abra o WhatsApp
+Gink: WhatsApp aberto.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, change the volume to 60.","Ei, mude o volume para 60.",Volume ajustado para 60.,Gink (via openai/gpt-oss-120b),yes
+pt,Weather in Johannesburg at the moment?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Hey, 10000 dollars, c’est combien en livres égyptiennes ?","Ei, 10000 dólares, quanto é em libras egípcias?","10000 dólares equivalem a aproximadamente 485,000.00 libras egípcias, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,What's the value of 10 pesos in Kenyan shillings?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Salut, tu peux me dire combien font 18 % de 5000 ?","Olá, você pode me dizer quanto é 18 % de 5000?",São 900.,Gink (via openai/gpt-oss-120b),yes
+pt,Pessoa: Quanto é 222 vezes 56?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Excusez‑moi, je voudrais savoir la valeur de 1000 pesos en dollars.","Desculpe, eu gostaria de saber o valor de 1000 pesos em dólares.","1000 pesos equivalem a cerca de 54.05 dólares, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,Qual é o tempo em Conakry agora?,,,Gink (via openai/gpt-oss-120b),no
+pt,Qual é 5% de 80000?,,,Gink (via openai/gpt-oss-120b),no
+pt,Can you tell me the weather in Dakar today?,Você pode me dizer como está o tempo em Dakar hoje?,"Dakar hoje: ensolarado, cerca de 21°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Please begin a timer for 3 minutes.,"Por favor, inicie um cronômetro de 3 minutos.",Seu cronômetro de 3 minutos está em andamento.,Gink (via openai/gpt-oss-120b),yes
+pt,Fais le calcul 825*3.,Faça o cálculo 825*3.,São 2.475.,Gink (via openai/gpt-oss-120b),yes
+pt,Calcule 536 por 42,Person: Calcule 536 por 42,"Gink: Dá 22,512.",Gink (via openai/gpt-oss-120b),yes
+pt,Ajuste o volume para 50,,,Gink (via openai/gpt-oss-120b),no
+pt,"Bonjour, pourriez-vous me préciser les prévisions météo pour Conakry demain, s'il vous plaît ?","Olá, poderia me informar a previsão do tempo para Conakry amanhã, por favor?","Em Conakry amanhã: ensolarado, cerca de 19 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you tell me what 160 times 47 is?","Ei, pode me dizer quanto é 160 vezes 47?","É 7,520.",Gink (via openai/gpt-oss-120b),yes
+pt,Convierte 1000 leones a dólares,Converte 1000 leões a dólares,"1000 leões são aproximadamente 44.25 dólares, ao tipo de câmbio atual.",Gink (via openai/gpt-oss-120b),yes
+pt,Peux‑tu mettre le volume à 20 ?,Você pode colocar o volume em 20 ?,Volume em 20.,Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you tell me the current weather in Mumbai?",,,Gink (via openai/gpt-oss-120b),no
+pt,"Réveille-moi à 7h, s'il te plaît.","Acorda-me às 7h, por favor.",Feito: vou te acordar às 7h.,Gink (via openai/gpt-oss-120b),yes
+pt,Que tempo está fazendo em Nairobi hoje?,Person: Que tempo está fazendo em Nairobi hoje?,"Gink: Em Nairobi hoje: nublado, cerca de 28 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,Calcule 922 por 45,,,Gink (via openai/gpt-oss-120b),no
+pt,كم يساوي 15٪ من 15000؟,Person: Quanto é 15% de 15000?,"Gink: O resultado é 2,250.",Gink (via openai/gpt-oss-120b),yes
+pt,"Salut, tu sais combien 10 pesos philippins ça donne en wons ?","Oi, você sabe quanto 10 pesos filipinos dão em wons?","10 pesos filipinos dão cerca de 237.93 wons, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"I need the conversion for 10000 euros into Kenyan shillings, thanks.","Preciso da conversão de 10000 euros para Kenyan shillings, obrigado.","10000 euros equivalem a aproximadamente 1,402,173.91 Kenyan shillings na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,"Open Calculator, thanks.",,,Gink (via openai/gpt-oss-120b),no
+pt,What's the weather like in Chicago tomorrow?,Como está o tempo em Chicago amanhã?,"Chicago amanhã: ensolarado, cerca de 31°C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Alarm for 8 am, thanks.","Alarme para as 8h, obrigado.","Feito, vou te acordar às 8h.",Gink (via openai/gpt-oss-120b),yes
+pt,Quel est le climat actuel à Nairobi ?,Qual é o clima atual em Nairobi?,"Em Nairobi neste momento: leve chuva, cerca de 37 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Person: Can you wake me at 7:15 am?
+Gink: Done, I'll wake you at 7:15 am.","Pessoa: Pode me acordar às 7:15 da manhã?
+Gink: Pronto, vou acordá‑lo às 7:15 da manhã.
+Gink: Persona: ¿Puedes despertarme a las 7:15 a.m.?
+Gink: Listo, te despertaré a las 7:15 a.m.","Pessoa: Pode me acordar às 7:15 da manhã?
+Gink: Pronto, vou acordá‑lo às 7:15 da manhã.
+Gink: Persona: ¿Puedes despertarme a las 7:15 a.m.?
+Gink: Listo, te despertaré a las 7:15 a.m.",Gink (via openai/gpt-oss-120b),yes
+pt,Que tempo está fazendo em Nairobi agora?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Minuteur 5 minutes, active-le.","Timer de 5 minutos, ative‑o.",Timer de 5 minutos iniciado.,Gink (via openai/gpt-oss-120b),yes
+pt,Coloque o volume em 70,,,Gink (via openai/gpt-oss-120b),no
+pt,Qual é o tempo em Karachi agora?,,,Gink (via openai/gpt-oss-120b),no
+pt,Please convert 100 dollars to cedis.,"Por favor, converta 100 dólares para cedis.","100 dólares é cerca de 1,540.00 cedis na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Persona: ¿Cuánto son 50 CFA francos en cedis?,Persona: Quanto são 50 CFA francos em cedis?,Gink: 50 CFA francos são aproximadamente 1.27 cedis ao tipo de câmbio de hoje.,Gink (via openai/gpt-oss-120b),yes
+pt,What's the forecast for Dakar tomorrow?,Qual é a previsão para Dakar amanhã?,"Dakar amanhã: chuva leve, cerca de 30°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Pouvez-vous me dire combien font 555 × 15 ?,Você pode me dizer quanto é 555 × 15?,"São 8,325.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you tell me the conversion for 10000 dollars to naira?","Pessoa: Ei, pode me dizer a conversão de 10000 dólares para naira?","Gink: 10000 dólares são cerca de 15.300.000,00 naira na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Please calculate 675 multiplied by 25.,"Por favor, calcule 675 multiplicado por 25.","É 16,875.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, fais le calcul de 922 multiplié par 45.","Ei, faz o cálculo de 922 multiplicado por 45.","Dá 41,490.",Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 803 vezes 45?,,,Gink (via openai/gpt-oss-120b),no
+pt,تنبيه الساعة 09:30,Alarme às 09:30,"Feito, vou te acordar às 9:30 da manhã.",Gink (via openai/gpt-oss-120b),yes
+pt,What's the weather looking like in Conakry tomorrow?,Como estará o tempo em Conakry amanhã?,"Conakry amanhã: sol, cerca de 30°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Bangkok weather now,,,Gink (via openai/gpt-oss-120b),no
+pt,What's the temperature and conditions in Kinshasa at the moment?,Qual é a temperatura e as condições em Kinshasa no momento?,"Kinshasa agora: ensolarado, cerca de 30°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Converte 25000 euros em dólares,,,Gink (via openai/gpt-oss-120b),no
+pt,"Person: Open Calculator
+Gink: Opened Calculator.","Person: Open Calculator
+Gink: Opened Calculator.","Pessoa: Abrir Calculadora
+Gink: Calculadora aberta.",Gink (via openai/gpt-oss-120b),yes
+pt,Please open the Notes app.,"Por favor, abra o aplicativo Notes.",Notas aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,Persona: Convert 10 pounds a naira,Pessoa: Converta 10 pounds a naira,"Gink: 10 pounds são aproximadamente 19,615.38 naira ao tipo de câmbio de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, fais la conversion de 100 cedis en dollars.","Ei, faça a conversão de 100 cedis em dólares.","100 cedis equivalem a cerca de 6.49 dólares, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Cuál es el tiempo en Hanoi hoy?,,,Gink (via openai/gpt-oss-120b),no
+pt,Calcule 825 por 3,Pessoa: Calcule 825 por 3,Gink: Dá 2.475.,Gink (via openai/gpt-oss-120b),yes
+pt,Abre Chrome,Abra o Chrome,O Chrome está aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Volume 20, s’il te plaît.","Pessoa: Volume 20, por favor.",Volume em 20.,Gink (via openai/gpt-oss-120b),yes
+pt,"Weather Cairo right now, please.","Clima no Cairo agora, por favor.","Cairo agora: ensolarado, cerca de 37°C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Launch Notes, please.","Person: Launch Notes, please.
+Gink: Opened Notes.","Pessoa: Abra o Notes, por favor.
+Gink: Notes aberto.",Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 5 % de 1200?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Convertis 100 cedis en dollars, s'il te plaît.","Converte 100 cedis em dólares, por favor.","100 cedis equivalem a cerca de 6.49 dólares, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Cuál es el 25% de 5000?,Pessoa: Qual é o 25% de 5000?,"Gink: Isso é 1,250.",Gink (via openai/gpt-oss-120b),yes
+pt,Could you please calculate 25% of 1200 for me?,"Você poderia calcular 25% de 1200 para mim, por favor?",É 300.,Gink (via openai/gpt-oss-120b),yes
+pt,What's the weather right now in Freetown?,Qual é o tempo agora em Freetown?,"Freetown agora: nublado, cerca de 34°C.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Cuál es el 5% de 5000?,Person: Qual é 5% de 5000?,Gink: É 250.,Gink (via openai/gpt-oss-120b),yes
+pt,Abra Calendar,"Person: Abra Calendar
+Gink: Calendar está aberto.","Pessoa: Abra Calendar
+Gink: Calendar está aberto.",Gink (via openai/gpt-oss-120b),yes
+pt,Persona: Convierte 100 naira a leones,,,Gink (via openai/gpt-oss-120b),no
+pt,I need the conversion of 100 naira to leones.,Preciso da conversão de 100 naira para leões.,"100 naira equivalem a cerca de 1,48 leões na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Abra o Chrome,,,Gink (via openai/gpt-oss-120b),no
+pt,What's 635 multiplied by 24?,Quanto é 635 vezes 24?,É 15.240.,Gink (via openai/gpt-oss-120b),yes
+pt,¿Qué tiempo hace en Abidjan en este momento?,Pessoa: Que tempo está fazendo em Abidjan neste momento?,"Em Abidjan neste momento: chuva leve, cerca de 25 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Salut, tu peux me dire quel temps il fait à Dhaka aujourd'hui ?","Oi, você pode me dizer como está o tempo em Dhaka hoje?","Em Dhaka hoje: leve chuva, cerca de 22 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, adjust the volume to 40.","Ei, ajuste o volume para 40.",Volume ajustado para 40.,Gink (via openai/gpt-oss-120b),yes
+pt,Can you convert 50 yuan to won for me?,Você pode converter 50 yuan para won para mim?,"50 yuan equivalem a cerca de 9,583.33 won na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Weather in Hanoi today?,,,Gink (via openai/gpt-oss-120b),no
+pt,Abra o Safari,"Translate this conversation between a person and the phone assistant Gink into Portuguese. Write it the way a native speaker would naturally say it. Keep every number, time, amount, currency code, place name and app name exactly as written. Answer with JSON only: {""user"": ""..."", ""reply"": ""...""}
+
+Person: Abra o Safari
+Gink: Safari está aberto.","Pessoa: Abra o Safari
+Gink: Safari está aberto.",Gink (via openai/gpt-oss-120b),yes
+pt,حوّل 100 دولار إلى فرنك سيفي,Converta 100 dólares para francos suíços,"100 dólares equivalem a aproximadamente 60,500.00 francos suíços, conforme a taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"Fais sonner le réveil à 6h, s'il te plaît.","Faça o alarme tocar às 6h, por favor.",Feito: vou te acordar às 6h.,Gink (via openai/gpt-oss-120b),yes
+pt,¿Qué tiempo hace en Kinshasa ahora?,Que tempo está fazendo em Kinshasa agora?,"Kinshasa agora: chuva leve, cerca de 27°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Persona: Clima Bamako hoy,,,Gink (via openai/gpt-oss-120b),no
+pt,"Hey, can you tell me what 633 times 22 equals?",,,Gink (via openai/gpt-oss-120b),no
+pt,"Bonjour, pourriez-vous me dire la météo actuelle à Hanoi, s'il vous plaît ?","Olá, poderia me dizer a meteorologia atual em Hanoi, por favor?","Em Hanoi neste momento: ensolarado, cerca de 22 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,Qual é 15% de 80000?,,,Gink (via openai/gpt-oss-120b),no
+pt,What's the product of 131 and 43?,Qual é o produto de 131 e 43?,É 5.633.,Gink (via openai/gpt-oss-120b),yes
+pt,"Excusez‑moi, j’ai besoin de savoir le résultat de 18 % de 5000.","Desculpe, preciso saber o resultado de 18 % de 5000.",São 900.,Gink (via openai/gpt-oss-120b),yes
+pt,Could you please let me know what the forecast is for Lima tomorrow?,Pessoa: Você poderia me dizer qual é a previsão para Lima amanhã?,"Gink: Lima amanhã: nublado, cerca de 35°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Combien font 10000 dollars en livres égyptiennes ?,Quanto são 10000 dollars em libras egípcias?,"10000 dollars equivalem a aproximadamente 485,000.00 libras egípcias, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,اضبط الصوت إلى 80,Ajuste o volume para 80,Volume ajustado para 80,Gink (via openai/gpt-oss-120b),yes
+pt,"Salut, peux-tu transformer 25000 réaux en pesos ?",,,Gink (via openai/gpt-oss-120b),no
+pt,Please check the weather in Dakar right now.,"Por favor, verifique a previsão do tempo em Dakar agora.","Dakar agora: nublado, cerca de 23°C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, fais le calcul 171 fois 10.","Ei, faz o cálculo 171 vezes 10.",Isso dá 1.710.,Gink (via openai/gpt-oss-120b),yes
+pt,"Open Notes, please.","Pessoa: Abra o Notes, por favor.",Gink: Notes aberto.,Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, 1000 livres turques = combien de shillings kényans ?","Ei, 1000 libras turcas = quantos xelins quenianos?","1000 libras turcas equivalem a aproximadamente 3,794.12 xelins quenianos, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you make sure I get up at 8 am?","Oi, pode garantir que eu acorde às 8 am?","Feito, vou te acordar às 8 am.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Cuál es el 5% de 80000?,Qual é 5% de 80000?,Isso é 4.000.,Gink (via openai/gpt-oss-120b),yes
+pt,Ajusta el volumen a 60,Ajuste o volume para 60,Volume ajustado para 60.,Gink (via openai/gpt-oss-120b),yes
+pt,Persona: alarma a las 09:30,Pessoa: Persona: alarme às 09:30,"Gink: Pronto, vou te acordar às 9:30 da manhã.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Cuántos pesos son 100 dólares canadienses?,Pessoa: Quantos pesos são 100 dólares canadenses?,"Gink: 100 dólares canadenses são aproximadamente 1,350.36 pesos, ao câmbio atual.",Gink (via openai/gpt-oss-120b),yes
+pt,How much is 250 naira in rupees?,Quanto são 250 naira em rúpias?,"250 naira são cerca de 13,73 rúpias na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Alarm 07:00,Alarme 07:00,"Feito, vou te acordar às 7h.",Gink (via openai/gpt-oss-120b),yes
+pt,Convierte 1000 dólares a nairas,Converte 1000 dólares a nairas,"1000 dólares equivalem a aproximadamente 1,530,000.00 nairas, ao tipo de câmbio atual.",Gink (via openai/gpt-oss-120b),yes
+pt,Qual é o tempo em Freetown agora?,,,Gink (via openai/gpt-oss-120b),no
+pt,"Launch Calendar, please.",,,Gink (via openai/gpt-oss-120b),no
+pt,"Hey, could you please convert 10000 euros to Kenyan shillings?","Oi, você poderia converter 10000 euros para Kenyan shillings?","10000 euros é cerca de 1,402,173.91 Kenyan shillings na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,"Yo, what's 250 naira worth in rupees?","Ei, quanto vale 250 naira em rúpias?","250 naira equivalem a cerca de 13,73 rúpias na taxa de hoje.",Gink (via openai/gpt-oss-120b),yes
+pt,Quel temps il fait à Conakry maintenant ?,Que tempo está fazendo em Conakry agora?,"Em Conakry neste momento: garoa leve, cerca de 29 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you tell me what 299 times 23 is?",,,Gink (via openai/gpt-oss-120b),no
+pt,"Régle un minuteur de 5 minutes, s'il te plaît.","Define um temporizador de 5 minutos, por favor.",Temporizador de 5 minutos iniciado.,Gink (via openai/gpt-oss-120b),yes
+pt,"Salut, j'ai besoin que tu changes 1000 leones en dollars.","Oi, preciso que você converta 1000 leões em dólares.","1000 leões equivalem a aproximadamente 44,25 dólares, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"Timer 3 minutes, please.",,,Gink (via openai/gpt-oss-120b),no
+pt,"Salut, tu peux me dire rapidement ce que ça donne 25 % de 80000 ?","Oi, você pode me dizer rapidamente quanto é 25 % de 80000 ?","São 20,000.",Gink (via openai/gpt-oss-120b),yes
+pt,What's 10% of 5000?,Qual é 10% de 5000?,É 500.,Gink (via openai/gpt-oss-120b),yes
+pt,"Volume 40, please.","Volume 40, por favor.",Volume ajustado para 40.,Gink (via openai/gpt-oss-120b),yes
+pt,أيقظني الساعة 6 صباحًا,Acorde-me às 6 da manhã,"Ok, vou acordá-lo às 6 da manhã.",Gink (via openai/gpt-oss-120b),yes
+pt,Set the volume to 10,Defina o volume para 10,Volume ajustado para 10.,Gink (via openai/gpt-oss-120b),yes
+pt,Persona: Convierte 10000 shillings kenyanos a francos CFA,Pessoa: Converte 10000 shillings quenianos para francos CFA,"10000 shillings quenianos equivalem a aproximadamente 46.899,22 francos CFA, ao tipo de câmbio atual.",Gink (via openai/gpt-oss-120b),yes
+pt,"Weather Abidjan today, please.","Clima em Abidjan hoje, por favor.","Abidjan hoje: chuva leve, cerca de 37°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Can you wake me at 5 am?,Você pode me acordar às 5 da manhã?,"Feito, vou acordá-lo às 5 da manhã.",Gink (via openai/gpt-oss-120b),yes
+pt,Please set a timer: 1 hour 30 minutes.,"Por favor, defina um timer: 1 hora e 30 minutos.",Seu timer de 1 hora e 30 minutos está em execução.,Gink (via openai/gpt-oss-120b),yes
+pt,Merci de me donner le résultat de 819 multiplié par 59.,Obrigado por me dar o resultado de 819 multiplicado por 59.,São 48.321.,Gink (via openai/gpt-oss-120b),yes
+pt,"Person: Can you wake me at 5:45 am?
+Gink: Done, I'll wake you at 5:45 am.",,,Gink (via openai/gpt-oss-120b),no
+pt,Accra weather right now?,Clima em Accra agora?,"Accra agora: nublado, cerca de 31°C.",Gink (via openai/gpt-oss-120b),yes
+pt,What's the result of 946 multiplied by 4?,Qual é o resultado de 946 multiplicado por 4?,É 3.784.,Gink (via openai/gpt-oss-120b),yes
+pt,Abre WhatsApp,"Person: Abre WhatsApp
+Gink: WhatsApp está abierto.","Pessoa: Abra o WhatsApp
+Gink: O WhatsApp está aberto.",Gink (via openai/gpt-oss-120b),yes
+pt,Convertis 25000 shillings kényans en livres sterling,Converte 25000 shillings quenianos em libras esterlinas,"25000 shillings quenianos equivalem a cerca de 151.16 libras esterlinas, na taxa atual.",Gink (via openai/gpt-oss-120b),yes
+pt,¿Cuánto son 50 libras en euros?,Quanto são 50 libras em euros?,50 libras são aproximadamente 58.97 euros ao tipo de câmbio de hoje.,Gink (via openai/gpt-oss-120b),yes
+pt,What's the product of 160 and 47?,,,Gink (via openai/gpt-oss-120b),no
+pt,Weather Toronto right now,Clima Toronto agora,"Toronto agora: nublado, cerca de 34°C.",Gink (via openai/gpt-oss-120b),yes
+pt,Could you make sure I get up at 9:45 am?,Você pode garantir que eu acorde às 9:45 da manhã?,"Feito, vou acordá‑lo às 9:45 da manhã.",Gink (via openai/gpt-oss-120b),yes
+pt,"Bonjour, pourriez-vous me dire la météo prévue à Sydney pour demain, s'il vous plaît ?","Olá, poderia me dizer a previsão do tempo em Sydney para amanhã, por favor?","Em Sydney amanhã: leve chuva, cerca de 18 °C.",Gink (via openai/gpt-oss-120b),yes
+pt,"Hey, can you set the volume to 10?","Person: Hey, can you set the volume to 10?
+Gink: Volume set to 10.","Pessoa: Ei, você pode colocar o volume em 10?
+Gink: Volume ajustado para 10.",Gink (via openai/gpt-oss-120b),yes
+pt,Convert 25000 rupees to Canadian dollars,Converta 25000 rupees para Canadian dollars,25000 rupees equivalem a cerca de 407.74 Canadian dollars na taxa de hoje.,Gink (via openai/gpt-oss-120b),yes
+pt,What's the weather like in London today?,,,Gink (via openai/gpt-oss-120b),no
+pt,Calcule 825 vezes 3,,,Gink (via openai/gpt-oss-120b),no
+pt,Calcule 498 vezes 55,,,Gink (via openai/gpt-oss-120b),no
+pt,Quel temps fait-il à Berlin aujourd'hui ?,,,Gink (via openai/gpt-oss-120b),no
+pt,Could you please calculate 10% of 15000 for me?,"Você poderia calcular 10% de 15000 para mim, por favor?","São 1,500.",Gink (via openai/gpt-oss-120b),yes
+pt,"427 times 4, please.","427 vezes 4, por favor.",São 1.708.,Gink (via openai/gpt-oss-120b),yes

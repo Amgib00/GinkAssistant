@@ -7,5 +7,5 @@
 
 ## 2. Owner
 - [ ] 2.1 Create an object-storage bucket and key; set GINK_S3_* on Render; /health shows "object storage"
-- [ ] 2.2 Privacy Policy: error reports, the Genie training opt-in
+- [x] 2.2 Privacy Policy: error reports, the Genie training opt-in
 - [ ] 2.3 Social tokens on Render (Meta app in development mode for your Page; TikTok developer app)

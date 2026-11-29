@@ -71,6 +71,8 @@ services:
         value: "500"
       - key: GINK_PRO_CLAUDE_DAILY  # Claude messages per Pro user per day (Claude costs more than Groq)
         value: "50"
+      - key: GINK_CODE_SANDBOX      # agents' run_code and /v1/code/run (0.1.169): "on" once GitHub's sandbox tests pass
+        value: "off"
       - key: GINK_SUPPORT_EMAIL     # shown in Settings -> Help
         value: gink@ginkaisupport.com
       - key: GINK_PRIVACY_URL       # Settings -> Privacy (required by app stores)

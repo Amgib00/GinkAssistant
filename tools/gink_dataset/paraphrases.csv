@@ -15337,3 +15337,91 @@ es,¿Cuánto son 1000 Egyptian pounds en dólares?,How much is 1000 Egyptian pou
 es,¿Cuánto son 1000 Egyptian pounds en dólares?,Can you tell me the conversion for 1000 Egyptian pounds to dollars?,Gink (via openai/gpt-oss-120b),yes
 es,¿Cuánto son 1000 Egyptian pounds en dólares?,What's the dollar amount for 1000 Egyptian pounds?,Gink (via openai/gpt-oss-120b),yes
 es,¿Cuánto son 1000 Egyptian pounds en dólares?,Please give me the rate: 1000 Egyptian pounds equals how many dollars?,Gink (via openai/gpt-oss-120b),yes
+pt,Ajuste o volume para 40,Set the volume to 40.,Gink (via openai/gpt-oss-120b),yes
+pt,Ajuste o volume para 40,Could you please adjust the volume to 40?,Gink (via openai/gpt-oss-120b),yes
+pt,Ajuste o volume para 40,"Hey, bump the volume up to 40.",Gink (via openai/gpt-oss-120b),yes
+pt,Ajuste o volume para 40,Please set volume level at 40.,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 20 % de 250000?,"Hey, can you tell me what 20 % of 250000 is?",Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 20 % de 250000?,"What’s 20% of 250000, please?",Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 20 % de 250000?,Could you calculate 20 % of 250000 for me?,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 20 % de 250000?,20 % of 250000 = ?,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 18 % de 250000?,"Hey, can you tell me what 18 % of 250000 is?",Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 18 % de 250000?,Please calculate 18 % of 250000 for me.,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 18 % de 250000?,What’s the result of 18 % of 250000?,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 18 % de 250000?,"Could you work out 18 % of 250000, thanks?",Gink (via openai/gpt-oss-120b),yes
+pt,Pessoa: Calcule 214 vezes 4,,Gink (via openai/gpt-oss-120b),no
+pt,Qual é o tempo em Dhaka agora?,What's the current weather in Dhaka?,Gink (via openai/gpt-oss-120b),yes
+pt,Qual é o tempo em Dhaka agora?,Can you tell me the weather in Dhaka right now?,Gink (via openai/gpt-oss-120b),yes
+pt,Qual é o tempo em Dhaka agora?,"Hey, what's the weather like in Dhaka at the moment?",Gink (via openai/gpt-oss-120b),yes
+pt,Qual é o tempo em Dhaka agora?,Could you give me the present weather conditions for Dhaka?,Gink (via openai/gpt-oss-120b),yes
+pt,Clima Cairo agora,"Hey, what's the weather in Cairo right now?",Gink (via openai/gpt-oss-120b),yes
+pt,Clima Cairo agora,"Weather update for Cairo, now.",Gink (via openai/gpt-oss-120b),yes
+pt,Qual é o tempo em Karachi agora?,"Hey, can you tell me the current weather in Karachi?",Gink (via openai/gpt-oss-120b),yes
+pt,Qual é o tempo em Karachi agora?,What's the weather like right now in Karachi?,Gink (via openai/gpt-oss-120b),yes
+pt,Qual é o tempo em Karachi agora?,"Could you check the weather for Karachi at this moment, please?",Gink (via openai/gpt-oss-120b),yes
+pt,Qual é o tempo em Karachi agora?,Weather in Karachi right now?,Gink (via openai/gpt-oss-120b),yes
+pt,alarme às 06:45,Set an alarm for 06:45.,Gink (via openai/gpt-oss-120b),yes
+pt,alarme às 06:45,Can you please schedule an alarm at 06:45?,Gink (via openai/gpt-oss-120b),yes
+pt,alarme às 06:45,"Alarm at 06:45, please.",Gink (via openai/gpt-oss-120b),yes
+pt,alarme às 06:45,"Hey, I need an alarm set for 06:45.",Gink (via openai/gpt-oss-120b),yes
+pt,Converta 250 reais para libras,Convert 250 reais to pounds.,Gink (via openai/gpt-oss-120b),yes
+pt,Converta 250 reais para libras,Could you please convert 250 reais into pounds?,Gink (via openai/gpt-oss-120b),yes
+pt,Converta 250 reais para libras,"Hey, I need 250 reais converted to pounds.",Gink (via openai/gpt-oss-120b),yes
+pt,Converta 250 reais para libras,Please change 250 reais to pounds.,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 5 % de 15000 ?,What’s 5 % of 15000?,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 5 % de 15000 ?,Can you tell me how much 5 % of 15000 is?,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 5 % de 15000 ?,"Hey, do you know the value of 5 % of 15000?",Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 5 % de 15000 ?,Could you calculate 5 % of 15000 for me?,Gink (via openai/gpt-oss-120b),yes
+pt,Coloca um alarme para as 6h45,Set an alarm for 6h45.,Gink (via openai/gpt-oss-120b),yes
+pt,Coloca um alarme para as 6h45,Could you please schedule an alarm at 6h45?,Gink (via openai/gpt-oss-120b),yes
+pt,Coloca um alarme para as 6h45,"Hey, I need an alarm for 6h45.",Gink (via openai/gpt-oss-120b),yes
+pt,Coloca um alarme para as 6h45,"Alarm at 6h45, please.",Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 5000 Australian dollars em naira?,How much is 5000 Australian dollars in naira?,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 5000 Australian dollars em naira?,Could you tell me the conversion for 5000 Australian dollars to naira?,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 5000 Australian dollars em naira?,What's the current rate for 5000 Australian dollars in naira?,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 5000 Australian dollars em naira?,I need to know how many naira 5000 Australian dollars equals.,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 412 vezes 50?,"Hey, can you tell me what 412 times 50 is?",Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 412 vezes 50?,What's the result of 412 × 50?,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 412 vezes 50?,Could you calculate 412 multiplied by 50 for me?,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 412 vezes 50?,Do you know the product of 412 and 50?,Gink (via openai/gpt-oss-120b),yes
+pt,Person: How much is 1000 euros in yen?,"Hey, could you tell me how much 1000 euros is in yen?",Gink (via openai/gpt-oss-120b),yes
+pt,Calcule 185 vezes 25,Can you calculate 185 times 25 for me?,Gink (via openai/gpt-oss-120b),yes
+pt,Calcule 185 vezes 25,Please compute 185 multiplied by 25.,Gink (via openai/gpt-oss-120b),yes
+pt,Calcule 185 vezes 25,What's 185 × 25?,Gink (via openai/gpt-oss-120b),yes
+pt,Calcule 185 vezes 25,"Hey, do the math: 185 times 25.",Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 250 ienes em rúpias indonésias?,"Hey, could you tell me how much 250 yen is in Indonesian rupiah?",Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 250 ienes em rúpias indonésias?,Please convert 250 ienes to rúpias indonésias for me.,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 250 ienes em rúpias indonésias?,What’s the equivalent of 250 yen in Indonesian rupiah?,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 250 ienes em rúpias indonésias?,Quick question: 250 ienes equals how many rúpias indonésias?,Gink (via openai/gpt-oss-120b),yes
+pt,Qual é 25% de 80000?,"Hey, can you tell me what 25% of 80000 is?",Gink (via openai/gpt-oss-120b),yes
+pt,Qual é 25% de 80000?,Could you please calculate 25% of 80000 for me?,Gink (via openai/gpt-oss-120b),yes
+pt,Qual é 25% de 80000?,What's 25% of 80000?,Gink (via openai/gpt-oss-120b),yes
+pt,Qual é 25% de 80000?,I need to know the result of 25% of 80000.,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 10000 Egyptian pounds em dólares?,"Hey, could you tell me how much 10000 Egyptian pounds is in dollars?",Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 10000 Egyptian pounds em dólares?,Please convert 10000 Egyptian pounds to USD for me.,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 10000 Egyptian pounds em dólares?,What's the dollar amount for 10000 Egyptian pounds?,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto são 10000 Egyptian pounds em dólares?,Can you let me know the USD value of 10000 Egyptian pounds?,Gink (via openai/gpt-oss-120b),yes
+pt,Converta 1000 pounds para rupees,Please convert 1000 pounds to rupees.,Gink (via openai/gpt-oss-120b),yes
+pt,Converta 1000 pounds para rupees,Can you change 1000 pounds into rupees?,Gink (via openai/gpt-oss-120b),yes
+pt,Converta 1000 pounds para rupees,"Hey, I need 1000 pounds converted to rupees.",Gink (via openai/gpt-oss-120b),yes
+pt,Converta 1000 pounds para rupees,"Convert 1000 pounds for me, into rupees.",Gink (via openai/gpt-oss-120b),yes
+pt,Quantos 1000 rands são em yuans?,"Hey, can you tell me how many yuans 1000 rands equals?",Gink (via openai/gpt-oss-120b),yes
+pt,Quantos 1000 rands são em yuans?,Please convert 1000 rands to yuans for me.,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos 1000 rands são em yuans?,What's the yuan value of 1000 rands?,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos 1000 rands são em yuans?,"1000 rands in yuans, please?",Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 25 % de 250000 ?,"Hey, can you tell me what 25% of 250000 is?",Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 25 % de 250000 ?,Please calculate 25 % of 250000 for me.,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 25 % de 250000 ?,What’s the result of 25% of 250000?,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 25 % de 250000 ?,Could you let me know the amount that equals 25 % of 250000?,Gink (via openai/gpt-oss-120b),yes
+pt,Converta 25000 réaux em pesos,Convert 25000 réaux em pesos.,Gink (via openai/gpt-oss-120b),yes
+pt,Converta 25000 réaux em pesos,Please convert 25000 réaux into pesos.,Gink (via openai/gpt-oss-120b),yes
+pt,Converta 25000 réaux em pesos,"Hey, could you change 25000 réaux to pesos?",Gink (via openai/gpt-oss-120b),yes
+pt,Converta 25000 réaux em pesos,"I need 25000 réaux converted to pesos, thanks.",Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 10 shillings quenianos em wons?,How much is 10 shillings quenianos in wons?,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 10 shillings quenianos em wons?,Can you tell me the conversion for 10 shillings quenianos to wons?,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 10 shillings quenianos em wons?,What's the value of 10 shillings quenianos in wons?,Gink (via openai/gpt-oss-120b),yes
+pt,Quantos são 10 shillings quenianos em wons?,Please convert 10 shillings quenianos into wons.,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 875 vezes 13?,"Hey, can you tell me what 875 times 13 is?",Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 875 vezes 13?,Please calculate 875 × 13 for me.,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 875 vezes 13?,What's the result of 875 multiplied by 13?,Gink (via openai/gpt-oss-120b),yes
+pt,Quanto é 875 vezes 13?,Do you know 875 times 13?,Gink (via openai/gpt-oss-120b),yes

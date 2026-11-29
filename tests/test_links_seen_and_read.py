@@ -83,6 +83,11 @@ def world(request):
             return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content":
                 "<think>a pot...</think>A pot of red jollof rice on a gas stove; the words “60 SECONDS” in yellow."}}]})
         CHATS.append(body)
+        if body.get("stream"):
+            piece = {"id": "x", "object": "chat.completion.chunk", "created": 1, "model": body.get("model", "m"),
+                     "choices": [{"index": 0, "delta": {"content": "Here's what it is."}, "finish_reason": None}]}
+            return httpx.Response(200, headers={"content-type": "text/event-stream"},
+                                  text="data: " + json.dumps(piece) + "\n\ndata: [DONE]\n\n")
         return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": "Here's what it is."}}]})
     if u.startswith("https://www.facebook.com/reel/2322629778521786"):
         return httpx.Response(200, headers=html, text=REEL_PAGE)
@@ -176,7 +181,7 @@ def net(monkeypatch):
     """The simulated internet for every httpx.AsyncClient, names resolving to a public address (and intranet.* to a
     private one)."""
     HITS.clear(); LOOKS.clear(); CHATS.clear()
-    wr._CACHE.clear()
+    wr._CACHE.clear(); wr._PICTURES.clear()
     real = httpx.AsyncClient
 
     class Mock(real):
@@ -186,7 +191,7 @@ def net(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", Mock)
     monkeypatch.setattr(wr, "_resolve", lambda host: ["10.1.2.3"] if host.startswith("intranet.") else ["93.184.216.34"])
     yield
-    wr._CACHE.clear()
+    wr._CACHE.clear(); wr._PICTURES.clear()
 
 
 def run(coro):
@@ -313,8 +318,9 @@ def test_word_files_are_read_and_zip_bombs_are_not(net):
         return out.getvalue()
     assert wr.docx_text(docx(b"<w:document><w:p><w:t>Minutes of the Accra meeting</w:t></w:p></w:document>")) == \
         "Minutes of the Accra meeting"
-    bomb = docx(b"<w:t>" + b"A" * 21_000_000 + b"</w:t>")
-    assert len(bomb) < 200_000 and wr.docx_text(bomb) == ""
+    from ginkassistant.services import attachments
+    bomb = docx(b"<w:t>" + b"A" * (attachments.MAX_PART_BYTES + 1000) + b"</w:t>")
+    assert len(bomb) < 300_000 and wr.docx_text(bomb) == ""            # 40 MB unpacked: not opened
 
 
 def test_the_note_stays_within_the_ais_limits():
@@ -405,11 +411,14 @@ def test_a_short_link_to_another_site_becomes_that_site(net):
     assert info["url"] == REEL and (info["site"], info["kind"]) == ("Facebook", "reel") and info["title"].startswith("Jollof")
 
 
-def test_pdfs_pictures_and_audio_are_read_looked_at_and_listened_to(net):
+def test_pdfs_pictures_and_audio_are_read_looked_at_and_listened_to(net, monkeypatch):
     fake_see.calls.clear(); fake_hear.calls.clear()
+    # without ffmpeg: audio and video files are heard as they are (small ones); with it, they're watched whole --
+    # tests/test_watch_link_videos.py
+    monkeypatch.setattr(wr.video_watch, "available", lambda: False)
     pdf = run(wr.fetch_link("https://docs.example.org/budget.pdf"))
     assert pdf["kind"] == "PDF" and pdf["pages"] == 1 and "Budget 2027: schools get 12 percent more." in pdf["body"]
-    assert "(A PDF of 1 pages; its text follows.)" in wr.context_note([pdf], code="c0de")
+    assert "(A PDF of 1 page; its text follows.)" in wr.context_note([pdf], code="c0de")
     pic = run(wr.fetch_link("https://images.example.org/market.jpg", see=fake_see))
     assert pic["kind"] == "picture" and pic["seen"] and fake_see.calls[-1][1] == "a picture"
     fake = run(wr.fetch_link("https://images.example.org/fake.jpg", see=fake_see))
@@ -545,6 +554,18 @@ def test_lockdown_and_developers_without_auto_open_no_links(srv):
     assert CHATS[-1]["model"] != b.SEARCH_MODEL or not any(t.get("type") == "browser_search" for t in CHATS[-1].get("tools") or [])
     r = c.post("/links/read", headers=h, json={"url": REEL})
     assert r.status_code == 403 and "Lockdown mode is on" in r.json()["error"]["message"]
+
+
+def test_search_the_web_off_in_settings_opens_no_links_and_searches_nothing(srv):
+    b, c, h = srv
+    ask = lambda: c.post("/ai/openai/v1/chat/completions", headers=h,
+                         json={"model": "gink-crystal", "messages": [{"role": "user", "content": f"what is this? {REEL}"}]})
+    assert c.put("/account/preferences", headers=h, json={"prefs": {"web_search": False}}).status_code == 200
+    assert ask().status_code == 200
+    assert "[Link 1]" not in _systems(CHATS[-1]) and "browser_search" not in json.dumps(CHATS[-1].get("tools") or [])
+    c.put("/account/preferences", headers=h, json={"prefs": {"web_search": True}})
+    ask()
+    assert "[Link 1] A Facebook reel" in _systems(CHATS[-1])
 
 
 def test_links_read_for_the_apps_and_developers(srv, monkeypatch):

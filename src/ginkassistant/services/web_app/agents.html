@@ -186,9 +186,23 @@ for await (const event of gink.interactions.stream({ input: "Add this year's num
     <div class="tablewrap"><table>
       <tr><th>Request</th><th>What it does</th></tr>
       <tr><td><code>POST /v1/interactions</code></td><td><code>{"agent": "gink-agent", "input", "environment": "remote" | id,
-        "previous_interaction_id", "background", "max_steps" (1&ndash;30, default 15), "tools": ["files", "web_search"]}</code>
+        "previous_interaction_id", "background", "max_steps" (1&ndash;60, default 30), "tools": ["files", "web_search",
+        "calculate", "code"], "project", "effort", "review"}</code>
         &rarr; an interaction: <code>id</code>, <code>status</code> (running, completed, incomplete, failed, cancelled),
-        <code>output_text</code>, <code>steps</code>, <code>files_changed</code>, <code>environment</code>.</td></tr>
+        <code>output_text</code>, <code>steps</code>, <code>plan</code>, <code>files_changed</code>, <code>environment</code>.</td></tr>
+      <tr><td><code>"effort"</code></td><td>How hard the agent thinks: <code>"auto"</code> (the default: high to plan and to
+        check its answer, medium for the steps in between), <code>"low"</code>, <code>"medium"</code> or <code>"high"</code>.</td></tr>
+      <tr><td><code>"review"</code></td><td>On by default: after a substantial task (three tools or more), the agent checks
+        its answer against the task &mdash; every part done, facts sourced, numbers worked out, files complete &mdash; and
+        fixes what&rsquo;s wrong before answering. <code>false</code> skips it.</td></tr>
+      <tr><td><code>"calculate"</code></td><td>Exact arithmetic: totals, percentages, interest, statistics &mdash; the agent
+        never works out numbers in its head.</td></tr>
+      <tr><td><code>"project"</code></td><td>A Workspace project&rsquo;s id (<code>GET /v1/projects</code>): the agent follows its
+        instructions and reads its files and what its other chats are about.</td></tr>
+      <tr><td><code>"code"</code></td><td>The agent runs Python and JavaScript in Gink&rsquo;s WebAssembly sandbox (no internet,
+        the environment&rsquo;s files read-only, time and memory limits) to analyse data and test what it wrote. Only
+        where the server&rsquo;s owner has switched running code on (<code>GET /v1/code/runtimes</code>); otherwise the
+        request answers <code>503 code_not_enabled</code>.</td></tr>
       <tr><td><code>"stream": true</code></td><td>Live: the response is a stream of server-sent events &mdash; <code>step</code>
         (each step the moment it&rsquo;s done), <code>status</code>, then <code>done</code> with the whole interaction.
         Try <code>curl -N</code>.</td></tr>
@@ -209,7 +223,10 @@ for await (const event of gink.interactions.stream({ input: "Add this year's num
         <code>verify_webhook(body, signature, secret)</code> / <code>verifyWebhook(&hellip;)</code>.</td></tr>
       <tr><td><code>POST /v1/environments</code></td><td><code>{"name"}</code> &rarr; a new, empty environment.</td></tr>
       <tr><td><code>GET /v1/environments</code>, <code>GET /v1/environments/{id}</code></td><td>Your environments and their files.</td></tr>
-      <tr><td><code>PUT /v1/environments/{id}/files/{path}</code></td><td>Upload a file (the request body is its content).</td></tr>
+      <tr><td><code>PUT /v1/environments/{id}/files/{path}</code></td><td>Upload a file (the request body is its content):
+        text and code, pictures, or documents &mdash; PDF, Word, Excel, PowerPoint, LibreOffice. Agents read a
+        document&rsquo;s text with <code>read_file</code> (a price list to build from, a brief to follow); documents
+        are kept as they are, never edited.</td></tr>
       <tr><td><code>GET /v1/environments/{id}/files/{path}</code></td><td>Download a file.</td></tr>
       <tr><td><code>GET /v1/environments/{id}/check</code></td><td>The whole environment checked (nothing runs): links to
         files that don&rsquo;t exist, JSON or Python that doesn&rsquo;t parse &rarr; <code>{"ok", "problems", "fix_request"}</code>.

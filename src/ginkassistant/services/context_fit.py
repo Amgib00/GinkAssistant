@@ -42,6 +42,10 @@ FREE_TPM = {
 }
 DEFAULT_TPM = 6000
 
+# A project's files (services/projects.py FILES_HEAD, 0.1.169): the system message that starts with this may be shortened
+# (its most relevant parts come first, so its start is what stays) -- other system messages never are.
+PROJECT_FILES_HEAD = "Files in the project"
+
 TOO_LONG = ("This chat has grown too long for Gink's AI to read in one go. Start a new chat for the next step "
             "(paste the part you're working on), or ask for a smaller change.")
 BUSY = "Gink's AI is busy right now. Please try again in {wait}."
@@ -233,6 +237,25 @@ def _shorten_long_texts(messages, protect: int, chars: int = 2400, keep_latest: 
     return out, n
 
 
+def _shorten_project_files(messages, chars: int) -> tuple:
+    """A project's files message (PROJECT_FILES_HEAD) cut to about `chars` characters, at a line end."""
+    out, n = [], 0
+    for m in messages:
+        c = m.get("content") if isinstance(m, dict) else None
+        if (isinstance(m, dict) and m.get("role") == "system" and isinstance(c, str) and c.startswith(PROJECT_FILES_HEAD)
+                and len(c) > chars + 200):
+            cut = c[:chars]
+            end = cut.rfind("\n")
+            if end > chars // 2:
+                cut = cut[:end]
+            out.append(dict(m, content=cut + "\n[... more of the project's files are left out to keep within the AI's "
+                                             "limits; name a file to see it]"))
+            n += 1
+        else:
+            out.append(m)
+    return out, n
+
+
 # ---------------------------------------------------------------- fitting
 def fit(messages, limit: int, max_tokens: int, min_answer: int = MIN_ANSWER, factor: float = 1.0, tools=None,
         answer_counts: bool = True, compact: bool = True, level: int = 2) -> Optional[tuple]:
@@ -269,17 +292,22 @@ def fit(messages, limit: int, max_tokens: int, min_answer: int = MIN_ANSWER, fac
     if not compact:
         return None
     floor = min_answer if answer_counts else 0
-    steps = (
-        ("long code in older messages left out", lambda ms: _strip_old_code(ms, 2)),
-        ("older turns left out", lambda ms: _drop_old_turns(ms, 2, lambda x: size(x) + floor <= budget)),
-        ("older tool results shortened", lambda ms: _shorten_tool_results(ms)),
-        ("long older messages shortened", lambda ms: _shorten_long_texts(ms, 2)),
-        ("earlier artifacts left out", lambda ms: _strip_old_code(ms, 1, keep_latest=False)),
-        ("older turns left out", lambda ms: _drop_old_turns(ms, 1, lambda x: size(x) + floor <= budget, keep_latest=False)),
-        ("tool results shortened", lambda ms: _shorten_tool_results(ms, keep_last=0, chars=800)),
-        ("long older messages shortened", lambda ms: _shorten_long_texts(ms, 1, keep_latest=False)),
+    steps = (                                       # (what it says, the step, the level it needs)
+        ("long code in older messages left out", lambda ms: _strip_old_code(ms, 2), 1),
+        ("some of the project's files left out", lambda ms: _shorten_project_files(ms, 9000), 1),
+        ("older turns left out", lambda ms: _drop_old_turns(ms, 2, lambda x: size(x) + floor <= budget), 1),
+        ("older tool results shortened", lambda ms: _shorten_tool_results(ms), 1),
+        ("long older messages shortened", lambda ms: _shorten_long_texts(ms, 2), 1),
+        ("more of the project's files left out", lambda ms: _shorten_project_files(ms, 3000), 1),
+        ("earlier artifacts left out", lambda ms: _strip_old_code(ms, 1, keep_latest=False), 2),
+        ("older turns left out", lambda ms: _drop_old_turns(ms, 1, lambda x: size(x) + floor <= budget, keep_latest=False), 2),
+        ("tool results shortened", lambda ms: _shorten_tool_results(ms, keep_last=0, chars=800), 2),
+        ("long older messages shortened", lambda ms: _shorten_long_texts(ms, 1, keep_latest=False), 2),
+        ("most of the project's files left out", lambda ms: _shorten_project_files(ms, 800), 2),
     )
-    for note, step in (steps[:4] if level < 2 else steps):
+    for note, step, needs in steps:
+        if needs > level:
+            continue
         msgs, n = step(msgs)
         if n and note not in notes:
             notes.append(note)

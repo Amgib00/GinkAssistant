@@ -1,7 +1,14 @@
-# Builds Gink for Linux (a .deb for Ubuntu 24.04+ / Debian 13+) on GitHub's Ubuntu machine.
+# Builds Gink for Linux:
+#   .deb for Ubuntu 24.04+ / Debian 13+, on 64-bit PCs (amd64) and ARM computers (arm64: Raspberry Pi 5,
+#        ARM laptops, ARM servers) -- each built on GitHub's own Ubuntu machine of that kind;
+#   .flatpak for any other Linux (Fedora, Arch, openSUSE, Mint...), x86_64 and aarch64 (0.1.168).
+# Why Flatpak and not AppImage: Gink's chat is a web view (WebKitGTK), and Briefcase can't put WebKit in an
+# AppImage; a Flatpak runs on the GNOME runtime, which has WebKitGTK.
 # Run it: Actions -> "Linux app" -> Run workflow. Result: the run's page -> Artifacts.
-# Briefcase builds Linux apps with the system's own Python (Ubuntu 24.04: 3.12) and libraries;
-# the packages come from pyproject.toml (linux.system.debian).
+# Briefcase builds the .deb with the system's own Python (Ubuntu 24.04: 3.12) and libraries;
+# the packages come from pyproject.toml (linux.system.debian; the Flatpak's from linux.flatpak).
+# The ARM and Flatpak builds are new (first built for 0.1.168): if one of them fails, the release still goes out
+# with the others (continue-on-error), and the release notes only list the files that were built.
 name: Linux app
 
 on:
@@ -13,8 +20,16 @@ permissions:
 
 jobs:
   linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04, new: false }
+          - { arch: arm64, runner: ubuntu-24.04-arm, new: true }
+    name: Linux .deb (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.new }}
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
       - name: System packages (build + run)
@@ -35,9 +50,59 @@ jobs:
           briefcase build linux system -a ginkassistant --no-input
           briefcase package linux system -a ginkassistant --adhoc-sign --no-input
           ls -l dist
-          cp "$(ls dist/*.deb | head -1)" Gink-linux-amd64.deb
+          cp "$(ls dist/*.deb | head -1)" "Gink-linux-${{ matrix.arch }}.deb"
+          dpkg-deb --info "Gink-linux-${{ matrix.arch }}.deb" | grep -E "Package|Version|Architecture"
       - uses: actions/upload-artifact@v7
         with:
-          name: Gink-linux-amd64
-          path: Gink-linux-amd64.deb
+          name: Gink-linux-${{ matrix.arch }}
+          path: Gink-linux-${{ matrix.arch }}.deb
+          retention-days: 14
+
+  flatpak:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    name: Linux Flatpak (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true               # new in 0.1.168: never holds a release back
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Flatpak tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Settings for the Flatpak
+        # Everything Gink needs on Linux except llama-cpp-python (the offline AI): it would be compiled for the
+        # build machine's processor, and the Flatpak has to run on every PC. The offline AI stays in the .deb.
+        run: |
+          python - <<'PY' > overrides.txt
+          import json, tomllib
+          app = tomllib.load(open("pyproject.toml", "rb"))["tool"]["briefcase"]["app"]["ginkassistant"]
+          reqs = [r for r in app.get("requires", []) + app["linux"].get("requires", [])
+                  if not r.lower().replace(" ", "").startswith("llama-cpp-python")]
+          print("requires=" + json.dumps(reqs))
+          PY
+          cat overrides.txt
+      - name: Build the Flatpak with Briefcase
+        run: |
+          python -m pip install --upgrade pip briefcase
+          ARGS=()
+          while IFS= read -r line; do [ -n "$line" ] && ARGS+=(-C "$line"); done < overrides.txt
+          briefcase create linux flatpak -a ginkassistant --no-input "${ARGS[@]}"
+          briefcase build linux flatpak -a ginkassistant --no-input "${ARGS[@]}"
+          briefcase package linux flatpak -a ginkassistant --no-input "${ARGS[@]}"
+          ls -l dist
+          cp "$(ls dist/*.flatpak | head -1)" "Gink-linux-${{ matrix.arch }}.flatpak"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Gink-linux-flatpak-${{ matrix.arch }}
+          path: Gink-linux-${{ matrix.arch }}.flatpak
           retention-days: 14

@@ -2939,3 +2939,296 @@ New services/live_info.py (all free, no API keys):
 - Versions: 0.1.164; gink-ai 0.3.19. Tests: tests/test_links_seen_and_read.py (a simulated internet: a Facebook reel,
   a sign-in wall, Meta's, YouTube's, X's and Bluesky's previews, a short link, a PDF, pictures, audio, private
   addresses, a page written to trick the AI, the server's routes, allowance, lockdown, agents, Genie, SDKs, CLI).
+
+## 0.1.165: Office files everywhere, link cards, files and websites in the API, Search-the-web off honoured
+
+- Office files (attachments.py, shared by the apps, the web app's /attachments/read, links and the API): xlsx_plain
+  (sharedStrings incl. rich text, never the phonetic guide rPh; sheets in workbook.xml's order via the namespaced r:id;
+  iterparse row by row with elem.clear(); MAX_SHEET_ROWS 2000, MAX_SHEETS 12, 200 columns; t="s"/inlineStr/b/str/n;
+  dates from styles.xml -- Excel's date ids 14-22 and 45-47 or custom formats with d/y -> 2027-01-15, h:mm -> 12:00,
+  date1904 workbooks), pptx_plain (presentation.xml's sldIdLst order -- a slide's plain id="256" isn't its r:id --,
+  a:p paragraphs, speaker notes through the slide's rels, the notes' slide number dropped), odf_plain (.odt/.ods/.odp
+  content.xml: paragraphs, table rows by tabs with number-columns-repeated kept in place and capped, slides with
+  presentation:notes as "(Speaker notes: ...)", page-number/date fields and footer frames dropped), office_plain by
+  extension; .doc/.xls/.ppt say how to save them as the new format. Every part checked with _part(): unpacked size
+  <= MAX_PART_BYTES (40 MB) before reading (zip bombs); _xml() = defusedxml.ElementTree when installed (it is: pyproject
+  for every platform, now deploy/requirements-server.txt too) -- entity tricks refused; one-pass tag removal (<[^<>]*>).
+  DOC_EXT feeds the apps' file picker. web_reader: links to Office files by content type (lk.OFFICE_TYPES) or by name
+  when a server says application/octet-stream (lk.office_ext), read in a worker thread; kinds "Word document",
+  "document", "spreadsheet", "slide deck" (link_kinds.FILE_KINDS; busy_label "Reading the spreadsheet...", the same in
+  bridge.js); "slides" count in the note; PDF "1 page" (not "1 pages").
+- Link cards: _add_reading keeps the cards for this request in a ContextVar (_opened_links, reset each time; not for
+  links re-read for a follow-up); the stream's first chunk (apps and web app only, never developers) is
+  {"id": "gink-links", "choices": [], "gink_links": [card...]}; web_reader.card(): url, site, kind, what ("Facebook
+  reel"), title (or the caption's start), author, length, views, likes, pages, slides, picture, preview_only, walled,
+  error. The picture Gink looked at is kept by keep_picture() (token_urlsafe(18), 15 minutes, 40 MB in all, oldest
+  first) and served by GET /links/picture/{token} (no sign-in: an <img> can't send one; only JPEG/PNG/GIF/WebP checked
+  by their first bytes; nosniff, sandbox CSP, CORP cross-origin for the apps' page, private 15-minute cache). Apps:
+  groq_worker passes getattr(chunk, "gink_links") to ask(on_links=...) -> main_screen -> web_chat.show_links(id, links,
+  base_url); web app: bridge.js showLinks(aid, d.gink_links, ""). chat_extras: showLinks/restoreLinkCards (ES5; cards
+  after the step timeline, above the answer; finalizeMessage restores them; Copy leaves out cards and steps); cards
+  are live (pictures expire), never saved with a chat.
+- Search the web: _ai_chat reads the account's synced "web_search" preference -- off means asked = False for the apps
+  and the web app (no automatic search, no links opened); Gink Search / gink_web: true still search on request.
+  Scheduled tasks already honoured it.
+- API: POST /v1/files/read (multipart "file" or JSON {name, data: data URL} / {name, base64}; 20 MB -> 413; photos and
+  videos -> 400 unsupported_file pointing to see()/watch(); read in a worker thread) -> {name, kind, text, characters,
+  pages, slides, note}. /v1/websites (create, publish, {id}/edit, list, get with HTML, delete) wrap the apps' /sites
+  routes through _as_api() (the key's owner as request.state.gink_api_email; HTTPException -> the API's error shape,
+  codes by status in _API_CODES). New GET /sites/{id} (owner only, with HTML). OpenAPI: readFile, createWebsite,
+  publishWebsite, editWebsite, listWebsites, getWebsite, deleteWebsite; schemas FileText and Website. Song recognition
+  stays app-only (it uses an unofficial Shazam client: not offered to developers).
+- SDKs 0.3.20: client.files.read(path|bytes, name), client.read_file(), client.websites.{create, publish, edit, list,
+  get, delete}; gink.files.read(blob, {name}) (FormData), gink.readFile(), gink.websites.*, FileText/Website types.
+  CLI: `gink read FILE ["question"]` (no question: the text, details on stderr; with one: the answer, the text sent as
+  an <attached_file>), `gink site "..."`, `gink sites`, `gink site edit|get|publish|rm`.
+- Gink Genie and agents read documents: GENIE_DOC_TYPES (.pdf .docx .xlsx .xlsm .pptx .odt .ods .odp) are stored like
+  pictures (GENIE_PIC + base64; checked by their first bytes -- %PDF- or a ZIP; GENIE_MAX_DOCUMENT 3 MB, 10 MB with
+  object storage) and never written as text. _genie_document_text() reads one with attachments.load_bytes, once
+  (GENIE_DOC_TEXT, by sha256, 24 kept); read_file returns it with line numbers. On the event loop it's read in an
+  executor first: _genie_process_queue sets state["doc"] and puts the call back, _genie_drive awaits
+  _genie_read_document_first(), then the same call runs; the agents' loop does the same before _genie_tool. Summary
+  entries say "document": true (environments: "kind": "document" / "picture"); GET /genie/projects/{pid}/file gives
+  {document, text, mime}; renames keep a document's ending; the preview serves one as a download (attachment, sandbox
+  CSP); ZIP/GitHub imports keep them (up to GENIE_MAX_DOCUMENT); the environments API takes them by their ending (a
+  plain-ASCII PDF stays a PDF) and serves them with their type. genie.html: uploads them as base64, ▤ in the file
+  tree, showDocument() -- the text read-only (Tab doesn't type), Save off; old .doc/.xls/.ppt say how to save them.
+- Website: release-notes.html built from CHANGELOG.md ({{RELEASE_NOTES}}; `code`, **bold**, links, -- as em dashes),
+  in the footer; website.yml also rebuilds on CHANGELOG.md; the build id includes it. Privacy policy: "Links you
+  share" (opened by our server, never your device; kept in memory up to 15 minutes; Search the web off, Lockdown and
+  parental controls stop it), three rows in the services table, attached Office files. OpenSpec add-scale-errors-social
+  2.2 (privacy lines for error reports and the Genie training opt-in) was already true: ticked.
+- Versions: 0.1.165; gink-ai 0.3.20. Tests: test_office_files.py (hand-made xlsx/pptx/odt/ods/odp, zip bomb, entity
+  tricks), test_api_files_and_websites.py (API, Python SDK on the TestClient, CLI, JS SDK with node), test_link_cards.py
+  (cards, picture store, the stream's first chunk, the apps' on_links, a real-browser check), test_genie_documents.py
+  (Genie's store, tools, preview, ZIP, read off the event loop; agents through the API), Search-the-web-off test.
+
+## 0.1.166: videos from links watched whole, chat memory, answers bound to their chat, clean Markdown, the news with its own videos, code that runs, the live website map
+
+- Clean Markdown (services/md_fences.py, shared by markdown_render, the apps, the web app's bridge.js and the CLI):
+  split_fences() splits text into text and fences (indent, fence, lang, info, code, closed); a fence inside a
+  markdown/md/text/document/unlabelled block nests (```markdown holding ```python came out as two broken blocks), a
+  fence never closed is closed=False -> render_code_block(cut=True): data-cut and "The answer stopped here. Ask Gink
+  to continue." ask/map/schedule widgets get repair_json() (a number at the very end may be cut, so it's dropped).
+  plain()/one_line() for speech, notifications, chat titles and emails (no ``` or ** ever spoken or shown). Server
+  answers cut off by finish_reason "length" are continued (CONTINUE_MAX 3, joined without repeats or a second opening
+  fence): always for the apps and the web app, for developers with "gink_continue": true. Errors: _ORG_ID ("org_" +
+  12 or more letters and digits) -> "(account)". Tables: a .table-shell around .table-wrap carries the edge shadows
+  (::before/::after) -- the header cells' own backgrounds covered the old inset shadow and left grey stripes.
+- Answers bound to their chat: main_screen's answer() captures sid and talks to a _ChatView, which forwards to the
+  page only while that chat is on screen; history.save_message(sid, ...) always. The voice paths, the morning briefing
+  and the chat-memory update use the chat the question was asked in (asked_in). Before, a reply was saved to whichever
+  chat was open when it finished (a camera question got another chat's portfolio answer).
+- Chat memory (services/chat_memory.py): {summary, facts[<=12], upto, updated, off}; due() every EVERY=6 messages from
+  FIRST_AT=6; transcript() gives a small model (TITLE_MODELS, the brain client with the same X-Gink-Turn) the new
+  messages and the old memory, parse() keeps JSON {"summary", "facts"} (600 / 220 characters); note() is the system
+  message ("What you remember about THIS chat ... never bring other chats into it unless the person asks"), added
+  after the main system prompt in groq_worker (local and cloud) and in bridge.js chat(). Stored in chat_meta.memory
+  (history.get/set_chat_memory; temporary chats none; deleting a chat clears it), synced in changes_since /
+  apply_remote. Server: POST /memory/chat (web app; CHATMEM_PER_DAY 300, a 3-second gap) and POST /v1/chat/memory
+  (object "chat.memory", with system_message to send back). The sidebar row menu has Chat memory: the sheet
+  (chat_extras showChatMemory/setChatMemory) lists the summary and facts with x to forget one, Forget all, and "Keep
+  a memory for this chat" (off: nothing kept) -> chat_memory_open/forget/off events. SDKs: client.chat_memory(),
+  client.memories.for_chat(); gink.chatMemory(), gink.memories.forChat(); CLI `gink chat`: /memory, /forget (the
+  last CHAT_WINDOW=30 messages are sent, the memory carries the rest).
+- Videos from links (services/video_watch.py + web_reader): a link that is a media file (MEDIA_EXT or its content
+  type), a Dropbox/Google Drive share turned into its direct file (link_kinds.direct_file), or a page whose og:video,
+  twitter:player:stream or JSON-LD contentUrl is a file (link_kinds.page_video) is downloaded through web_reader's
+  checks (public addresses only, redirects re-checked) to a temp file, up to WATCH_BYTES 250 MB (a bigger one: its
+  start) in WATCH_DOWNLOAD_SECONDS. ffmpeg (system, else imageio-ffmpeg; every run with -protocol_whitelist file,pipe
+  and RUN_SECONDS 25): FRAMES 18 moments across the whole video -> two 3x3 contact sheets -> one vision call
+  (LINK_WATCH_PROMPT: what happens, in order, with times); audio -> Opus/Ogg mono 16 kHz (else MP3), the first
+  HEAR_MAX_SECONDS 1800 -> Whisper. The card says watched / heard_upto; busy label "Watching the video..."; the temp
+  file is removed at once. Social sites (link_kinds.SITES: YouTube, TikTok, Instagram, Facebook, X, Vimeo...) stay
+  preview-only with the honest note. App client timeout 300 s (the cloud AsyncGroq), since watching takes longer.
+  deploy/requirements-server.txt adds imageio-ffmpeg; the Dockerfile copies md_fences, chat_memory, video_watch and
+  news_stories.
+- The news (services/news_stories.py): headlines from FEEDS (BBC News, Al Jazeera, France 24, DW, Africanews, CNA,
+  ABC News Australia, NPR, Euronews; PER_FEED 2, interleaved, STORIES 6, CACHE_SECONDS 600, BUILD_SECONDS 22). Each
+  story's video: 1. the article's own (a video file, its player, or an embedded YouTube/Vimeo/Dailymotion/JW/Brightcove
+  player: EMBED_HOSTS), 2. else a YouTube video of the same story (official Data API, YOUTUBE_API_KEY; News category,
+  not live, from the last FRESH_DAYS 4, title sharing MATCH 0.4 of the headline's words), 3. else its picture -- never
+  a random channel's live stream. POST /news/stories (signed in) -> stories + a player page; GET /news/watch/{pid}
+  (NEWS_PLAYER_SECONDS 3600; CSP default-src 'none', frames and media https only) driven by newsShow(i) -- the apps
+  through viewer.run_js (Toga WebView evaluate_javascript), the web app through postMessage to its overlay iframe.
+  spoken(): "First / Next / And finally, from {source}: {title}." + the summary's first sentence, one story at a time,
+  with the player on that story. news.asks_for_news() (NEWS_ASK, the whole message) routes it; the green ring stops it
+  (news_reading off). GET /v1/news; client.news(), gink.news(); `gink news`.
+- Code that runs (chat_extras): Python (Pyodide PYODIDE_URL v314.0.7, the same as Genie's runner) and JavaScript
+  (console captured) get Run; HTML and SVG get Preview. Both open the sealed code viewer (cvOpen kind 'run'/'page')
+  with an Output tab; not inside artifact cards or the viewer itself. CLI: cli/gink_cli/term_md.py prints answers as
+  clean terminal text while streaming (headings, bold, lists, code blocks without their marks).
+- Maps on older engines: live_media's gmCanVector() picks 'modern' (WebGL 2 and ES2022) or 'legacy' -- MapLibre 1.15.3
+  (web_app/vendor/maplibre-gl-legacy.js/.css, /vendor/ on the server) -- before the picture squares; a failure is
+  reported (map_problem -> the error log) so it can be seen.
+- Website: the hero's map is live (website/assets/hero-map.js): after the page loads and when the map is near the
+  screen, with WebGL 2 and no Save-Data, it loads MapLibre from assets/vendor (copied from web_app/vendor at build)
+  and assets/map/style.json (tools/build_website.py: map_style.style("light") with tiles and glyphs at "GINK_MAP/...",
+  bounds = make_hero_map.AREA, minzoom/maxzoom from the tiles, fonts renamed regular/bold/italic), fits the three
+  places with the picture's own padding scaled to the card, keeps the map's labels clear of the pins (an invisible
+  40x40 symbol), and fades in over assets/hero-map.png only after it drew something; the HTML pins follow map.project.
+  cooperativeGestures (a plain scroll scrolls the page), keyboard off and the canvas out of the Tab order (the figure
+  is an image to assistive tech). website/assets/map holds 13 tiles (zoom 13 and 14) and three cut-down Noto Sans
+  ranges made by tools/make_hero_map.py from an OpenMapTiles extract: only the style's layers and fields, named POIs
+  of rank <= 12 (stations always), features away from AREA dropped, letters only those the labels use (1.4 MB in all;
+  the first view needs one 100 KB tile). Nothing comes from anyone else, not even Gink's server. New docs.html ("How
+  to use Gink", in the menu as Docs and in the footer), on the developers page's contents-beside-text layout.
+- Versions: 0.1.166; gink-ai 0.3.21. Tests: test_clean_formatting.py, test_chat_memory.py, test_watch_link_videos.py
+  (a real ffmpeg on a generated clip), test_news_that_shows_what_it_says.py, test_real_maps.py (the older engine),
+  test_website_map_and_docs.py (the pieces, the tool, a real browser: pins where the picture has them, same-origin
+  requests only, drag, no WebGL 2 -> the picture stays).
+
+## 0.1.167: the full Settings, Gink's memory, icon buttons, usage and receipts, links into Settings
+
+- One Settings for the apps and the web app (ui/settings_page.py PANELS): General, Voice, Keyboard, Account, Parental
+  controls, Workspace, Scheduled tasks, Privacy, Billing, Usage, Capabilities, Memory, Personalization, Storage,
+  Connected apps, Location, Morning briefing, Sync, Advanced, Help, About. A row type 'bars' (barsHtml: a bar a day)
+  and an `icon` on buttons: iconBtn(icon, action, value, words, style, about) -- a round .s-icon with title = the
+  words (ICON_WORDS) and aria-label "Words: row label". Share my Gink Genie sessions -> share, every Privacy choice
+  and the other "Open" buttons -> open, Import memory -> link (close while it's open), Gink's memory -> eye, Copy ->
+  copy, Download receipt -> download, Sync now / Check for updates -> refresh, Test notification -> send, Delete
+  prompt / link -> trash.
+- Gink's memory (#mem-back): Settings > Memory's "Gink's memory" row (action memory_view, the page's own) opens it:
+  search (#mem-q), add (#mem-add -> settings_action memory_add), edit in place (memory_edit with JSON {id, text}; the
+  words being typed live in MEM.draft so a refresh of the state keeps them; Esc leaves the edit first), forget
+  (forget_memory) and Forget everything (forget_all, through confirmDanger -- whose #modal-back now sits at z-index
+  58 while it's open, above #mem-back/#lic-back at 56). Apps: MemoryStore.update(uid, text) keeps the uid (synced);
+  web: POST /memory/edit; server: _memory_edit() updates sync_docs (kind memories, same doc_id, updated/server_ts now),
+  so every device gets it at its next sync. API: PATCH /v1/memories/{id} (object "memory"; not_found /
+  invalid_memory). SDKs: client.memories.update(id, text), gink.memories.update(id, text); CLI: `gink memories edit
+  ID "words"` (the start of an id is enough, like `gink forget`).
+- New settings (prefs.DEFAULTS; 28 more in SYNCED = server SYNCED_PREFS = bridge SYNCED_PREFS): open_with,
+  follow_answer, code_wrap, notify_answers, notify_tasks, quiet_on/from/to, voice_sounds, voice_captions,
+  auto_delete, effort, read_links, watch_videos, maps, artifacts, run_code, chat_memory, about_me (2000 characters),
+  units, temp_unit, time_format, home_place, work_place, briefing_days, briefing_weather/plans/news. This device only:
+  text_size, chat_width, spellcheck, notify_sound. The page applies them as body classes (PAGE / setPagePrefs():
+  ts-small/large/larger, wide-chat, code-wrap, no-run, no-captions; apps via web_chat_view.set_page_prefs from
+  settings_controller.push_page_prefs, the web app via applyPagePrefs()). ginkQuiet() and prefs.quiet_now() share
+  the rule (across midnight); quiet hours hold banners and sounds, never due/reminder/alarm/timer. ginkChime(): Web
+  Audio tones for notify, listen and heard. Answer ready (notify_answers): an answer of 6 s or more while Gink isn't
+  in front. Auto-delete: history.delete_older_than(days, keep=(open chat,)) -- pinned stay -- at once and every 6
+  hours (main_screen auto_delete_loop; bridge autoDelete). Open with my last chat: history.latest_session() /
+  bridge latestChat(). Capabilities reach the AI: groq_worker capabilities -> _caps() drops MAP_PROMPT /
+  ARTIFACT_PROMPT, chat memory and links; bridge composes (maps === false ? "" : MAP_PROMPT + " ") + (artifacts ===
+  false ? "" : ARTIFACT_PROMPT + " ") + SCHEDULE_PROMPT. Server: the chat reads links only when the account's
+  read_links isn't false (apps and web app; developers follow their own parameters), _read_links_for(settings=True)
+  drops video watching when watch_videos is false, and Genie's _genie_links() follows both. personality.FORMATS /
+  about_note() = bridge FORMAT_NOTES / aboutNote(). Briefing: briefing_days (every/weekdays/weekends) in is_due(),
+  each part optional, Fahrenheit with temp_unit "f".
+- Server additions: GET /ai/usage/history?days= (1-90; _usage_days: messages, images, songs per day, today last), GET
+  /v1/usage (today's allowance + days; client.usage(days), gink.usage({days}), `gink usage [--days N]` with plain
+  bars where the terminal can't show block characters), GET /account/info (created, sign-in methods incl. Passkey),
+  GET /billing/receipt/{reference} (an HTML receipt, the account's own successful payments only), family teens'
+  messages_week, org "me" (no Make admin / Remove on yourself), OpenAPI updateMemory and getUsage.
+- Apps (settings_controller): new actions memory_add, memory_edit, save_about_me, receipt (saved with a dialog),
+  delete_all_shared, disconnect_all, sync_again (sync.sync_again(): since 0, newest copy still wins), check_updates,
+  reset_settings (synced ones everywhere; Lock Gink, People and device markers stay), copy_text, org_rename,
+  org_admin, tsk_save; page-only actions (no Python): memory_view, licenses, open_panel, copy_diagnostics,
+  report_problem (a mailto: with the person's words and the version), tsk_edit, tsk_edit_cancel.
+- Links into Settings (bridge openFromLink()): /app#settings, /app#settings/<section>, /app#memory; the hash is removed
+  once used and survives sign-in (/login?next=). Gink Genie's Settings box links to /app#settings.
+- about_gink.ABOUT_GINK (= bridge) knows the new Settings. Website: docs.html "Settings", memory.html "Seeing, adding,
+  editing and forgetting", developers.html memory edits and usage.
+- Versions: 0.1.167; gink-ai 0.3.22. Tests: test_full_settings.py (every section, the icons, a real browser for
+  Gink's memory, the server and API, the apps' actions, SDKs and CLI); test_no_dead_buttons.py knows the page-only
+  actions.
+
+## 0.1.168: Linux on ARM and as a Flatpak, Android release builds signed with Gink's key
+
+- linux.yml: the .deb is a matrix -- amd64 on ubuntu-24.04 and arm64 on ubuntu-24.04-arm (GitHub's ARM machines,
+  free for public repositories) -> Gink-linux-amd64.deb / Gink-linux-arm64.deb. A new `flatpak` job (x86_64 and
+  aarch64) runs `briefcase create/build/package linux flatpak` -> Gink-linux-x86_64.flatpak /
+  Gink-linux-aarch64.flatpak. Why not AppImage: Briefcase can't deploy WebKit2 in an AppImage, and Gink's chat is a
+  WebKitGTK web view; the Flatpak uses the GNOME 50 runtime (org.gnome.Platform//50, supported until GNOME 52 in
+  spring 2027), which has GTK and WebKitGTK. pyproject [tool.briefcase.app.ginkassistant.linux.flatpak]:
+  modules_extra_content builds PortAudio (git v19.7.0, commit-pinned) before the app's packages, so pyaudio and
+  sounddevice work; finish_arg adds filesystem=home (the files Gink reads and edits) and device=all (camera and
+  microphone) to Briefcase's defaults. The Flatpak leaves out llama-cpp-python (the offline AI: it would be built
+  for the build machine's processor) -- an -C requires override in the workflow; the .deb keeps it. genie.yml does
+  the same for Gink Genie (arm64 .deb, Flatpak; Genie's linux.flatpak section).
+- New builds can't hold a release back: the arm64 legs and the Flatpak jobs are continue-on-error, and release.yml's
+  notes list a file only when the run built it (row() / has()).
+- Android release key: android.yml and genie.yml take optional secrets (ANDROID_KEYSTORE_BASE64,
+  ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD; release.yml passes them with `secrets:
+  inherit`). With them, the "Release key" step decodes the keystore to $RUNNER_TEMP and adds
+  `python tools/android_signing.py ginkassistant` to the overrides: build_gradle_extra_content = the app's own lines
+  (the staticProxy calls) + an android { signingConfigs { release { ... System.getenv(...) } } } block, so Gradle
+  signs `briefcase package android -p apk` (both editions -> Gink-android.apk, Gink-android-32bit.apk) and, for the
+  64-bit edition, `-p aab` -> Gink-android.aab for the Play Console (the key acts as the upload key). apksigner
+  verify prints the certificate. Without the secrets: the debug APKs, as before, and a notice.
+- tools/make_android_key.sh (run once by the owner): keytool (PATH, or Briefcase's JDK) makes
+  ~/.android/gink-release.jks (PKCS12, RSA 4096, 10000 days) with a random password in ~/.android/gink-release.txt
+  (both 600, outside the project), then `gh secret set` the four secrets (-R owner/repo, default
+  Amgib00/GinkAssistant). Run again: same key, secrets put back; a keystore without its password file: it stops
+  rather than make a new key. Back up both files: every update must be signed with the same key.
+- Switching from debug to release signing: Android won't install a differently signed APK over the old one, so
+  phones with a debug-signed Gink uninstall it once (chats, tasks and memory are on the account). The release notes,
+  the download page and the docs say so.
+- updates.asset_name(): aarch64 Linux -> Gink-linux-arm64.deb; inside a Flatpak (FLATPAK_ID or /.flatpak-info) ->
+  the Flatpak for that processor. The website's download page has "ARM and Flatpak" (the latest release's page, so a
+  build that didn't make it is never a broken link).
+- Tests: tests/test_linux_android_builds.py (the matrices, the Flatpak settings and manifest pieces, the signing
+  override as TOML, the Release key step run with and without a key, make_android_key.sh with a fake gh and keytool,
+  the notes listing only built files, the updater).
+
+## 0.1.169: projects in the Workspace, smarter agents, the code sandbox (built, off until GitHub's tests run it)
+
+- services/projects.py: KINDS (18 kinds: id, label, emoji, colour, blurb, starter instructions, three ideas to ask --
+  worded to fit any project of the kind), limits (name 80, instructions 8,000, 40 files, 300k characters a file,
+  600k together so a synced project stays under the server's 2 MB), clean() (the one shape everywhere), summary()
+  (no files' text: lists, the page, the API), ProjectStore (projects.db, tombstones, changes_since/apply_remote, ids
+  `prj_` + 16 hex, newer-than-before timestamps so every edit syncs). context_messages(project, question,
+  other_chats) -> [brief, files]: the brief has the name, kind, instructions and up to 8 other chats' memory
+  summaries; the files message starts with FILES_HEAD ("Files in the project") and holds every file when they fit
+  24,000 characters, else files split into ~1,500-character parts (at line ends), ranked by the question's words
+  (4+ letters, rarer words count more: 1 + 10*parts//df, integers only so Python and JavaScript agree), then the
+  names of the files left out. context_fit.py shortens that one message (9,000 -> 3,000 -> 800 characters, its most
+  relevant parts first) before it gives up on a model; other system messages are never shortened.
+- A chat belongs to a project through chat_meta.project (history.py: set_project, get_project, chats_in_project,
+  clear_project; synced in the chat's payload as "project"). A copy from an older Gink has no "project" key: the
+  apps, the web app and the server all keep the chat in its project then. Deleting a project moves its chats back to
+  Recents (never deletes them).
+- Sync: kind "projects" (sync.py's projects source, the server's SYNC_KINDS_SERVER). The server cleans project
+  payloads (projects.clean, ids checked) and now measures every payload as stored (UTF-8 with ensure_ascii=False), so
+  text in other alphabets no longer counts six times toward the 2 MB.
+- The page (ui/projects_page.py, injected after settings_page): the sidebar's Workspace (and the rail's) opens
+  #prj-page over the chat area: the list (search, kind filters from 4 projects), an empty state with every kind, New
+  project (kind tiles; the kind's instructions until the person edits them), a project's page (ask box + starters,
+  its chats, instructions, files with view/remove, Add files, drop zone, Add text, Rename, Change what it's for, Pin,
+  Delete with confirmDanger; Open Gink Genie for coding and creative projects). The chat's project shows beside the
+  wordmark (#prj-crumb); Recents rows get the project's emoji; the chat's menu has Move to project. What's typed
+  survives a re-draw (a sync arriving). GinkProjects (PROJECTS_LOGIC_JS) is projects.py in JavaScript for the web
+  app; tests run both on the same projects and compare.
+- Apps: app.projects (ProjectStore), sync_service.projects, brain.projects; main_screen.project_event handles the
+  page's events (files read like attachments, off the UI thread; phones without a file dialog use the page's own
+  picker or Add text); groq_worker._project_messages adds the project after the system prompt, before chat memory.
+- Web app (bridge.js): W.projects / W.pdirty in localStorage, pushed and pulled in /sync like chats; files read with
+  /attachments/read; PROJECT_HANDLERS; projectContext() before chat memory; Tasks and reminders hidden (apps only).
+- API: /v1/projects (+ /kinds, /{id}, /{id}/files, /{id}/files/{name}) with the apps' limits; /v1/chat/completions
+  takes gink_project (after the caller's own system messages); /v1/interactions takes project. /dev/projects feeds
+  the console's agent form. OpenAPI: Project, ProjectKind, CodeRun.
+- Agents: AGENT_SYSTEM is an expert's method (understand the goal, plan, look before changing, research several
+  sources and cross-check, calculate every number, check the work, lead with the result and sources). safe_math.py
+  is the calculate tool (an AST interpreter: numbers, operators, a list of maths functions, names it assigns;
+  percentages as people write them; caps on length, steps and digits). effort "auto" = high (max_tokens 12,000) for
+  the first call and the review, medium in between; "low" | "medium" | "high" for every call. The review: when a
+  final answer comes after 3+ tool calls (or a plan of 3+ steps) and steps remain, the agent gets AGENT_REVIEW;
+  "APPROVED" (or a short remark) keeps the draft and the stored conversation keeps the answer once; a new answer
+  replaces it (step "review": "...: improved it"). review=false skips it. Genie gets calculate too (plan mode
+  included).
+- Code sandbox (code_sandbox.py), option B: built, tested with WebAssembly written in the tests, and OFF on the
+  server (render.yaml GINK_CODE_SANDBOX=off) until GitHub's new "sandbox" job (tests.yml) passes with the real
+  runtimes. Runtimes: CPython 3.14.9 for WASI (brettcannon/cpython-wasi-build, sha256 8de78341...) and QuickJS-NG
+  0.18.0 qjs-wasi.wasm (sha256 2c218412...), fetched by tools/fetch_sandbox.py (hash-checked, safe unzip,
+  --precompile to .cwasm, --optional in the Dockerfile so a failed download leaves it off). Each run: a worker
+  process (`python -I code_sandbox.py --worker`, almost no environment variables), wasmtime with epoch interruption
+  (the time limit stops endless loops), Store.set_limits (256 MB), output through stdout_custom/stderr_custom
+  (64 KB each, nothing on disk), RLIMIT_FSIZE 0 and RLIMIT_CPU as backstops, read-only preopens only (the runtime
+  at /, the code at /gink, the given files at /work). memory_init_cow is off (with copy-on-write, wasmtime writes a
+  memory image file, which RLIMIT_FSIZE 0 refuses) and max_wasm_stack is 2 MB (4 MB and up crash wasmtime-py 51
+  at compile time). API: GET /v1/code/runtimes, POST /v1/code/run (counts as a message; 503 code_not_enabled while
+  off); agents' "code" tool; SDKs client.code.run / gink.code.run; CLI gink run. To switch it on: check the
+  "sandbox" job is green, then set GINK_CODE_SANDBOX=on on Render.
+- CLI/SDK 0.3.23: gink projects (list, kinds, new, show, add, rmfile, instructions, rename, rm), --project for
+  questions and agents, gink agent --effort/--no-review, gink run; Python client.projects.* and client.code.*,
+  chat(project=), interactions.create(project=, effort=, review=); JavaScript the same (projects.addFile...).

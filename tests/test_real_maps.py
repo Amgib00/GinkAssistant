@@ -352,3 +352,65 @@ console.log(JSON.stringify({ seen, pic, none, m }));
     assert out["seen"][0] == "https://x/v1/places/photo?name=Kunsthaus%20Z%C3%BCrich&lat=47.37&lon=8.548"
     assert out["pic"]["title"] == "Kunsthaus Zürich" and out["none"] is None and out["m"][0]["places"][0]["category"] == "museum"
     assert "placePhoto(name: string, lat: number, lon: number)" in read("sdk", "js", "index.d.ts")
+
+
+def test_an_older_browser_engine_still_gets_a_vector_map(tmp_path):
+    """0.1.166: the owner's Mac (Catalina) showed the picture-square maps -- MapLibre 5 needs a 2022 engine and WebGL 2.
+    An older engine now gets MapLibre 1.15 (WebGL 1), the same style; no WebGL at all: the squares, and the reason is
+    reported (map_problem)."""
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    from ginkassistant.ui.web_chat_view import _build_page_html
+    from ginkassistant.services.markdown_render import render_markdown_body
+    assert os.path.exists(os.path.join(VENDOR, "maplibre-gl-legacy.js")) and os.path.exists(os.path.join(VENDOR, "MAPLIBRE-LEGACY-LICENSE.txt"))
+    assert "maplibre-gl-legacy.js" in open(os.path.join(ROOT, "src", "ginkassistant", "services", "backend_server.py"),
+                                           encoding="utf-8").read()
+    block = render_markdown_body('```map\n{"title": "Accra", "places": [{"name": "Makola Market", "lat": 5.548, "lon": -0.211},'
+                                 ' {"name": "Jamestown Lighthouse", "lat": 5.531, "lon": -0.213}]}\n```')
+    f = tmp_path / "page.html"
+    f.write_text(_build_page_html("Hi", "x"), encoding="utf-8")
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+        except Exception as exc:
+            pytest.skip(f"no browser here: {exc}")
+        for case in ("old engine", "no webgl"):
+            seen = {"style": [], "tiles": [], "img": [], "vendor": []}
+            page = browser.new_page(viewport={"width": 900, "height": 800})
+            if case == "old engine":                     # a 2021 engine: no Object.hasOwn, no Array.prototype.at
+                page.add_init_script("delete Object.hasOwn; delete Array.prototype.at;")
+            else:
+                page.add_init_script("HTMLCanvasElement.prototype.getContext = function () { return null; };")
+            _serve_map(page, seen)
+            page.unroute("**/vendor/**")                 # the same files, and which ones were asked for
+
+            def vendor(route):
+                name = route.request.url.split("/vendor/")[1].split("?")[0]
+                seen["vendor"].append(name)
+                route.fulfill(status=200, body=open(os.path.join(VENDOR, name), "rb").read(),
+                              content_type="text/css" if name.endswith(".css") else "application/javascript")
+            page.route("**/vendor/**", vendor)
+            page.goto(f.as_uri())
+            if case == "old engine" and not page.evaluate("!!document.createElement('canvas').getContext('webgl')"):
+                page.close()
+                continue                                 # no WebGL in this browser at all
+            page.evaluate("() => { window.__sent = []; window.ginkEmit = (k, v) => window.__sent.push([k, v]); }")
+            page.evaluate("([html]) => { addAssistantMessage('m1', ''); finalizeMessage('m1', html); }", [block])
+            if case == "old engine":
+                page.wait_for_selector(".gmap .maplibregl-canvas", timeout=20000)
+                page.wait_for_function("document.querySelectorAll('.gmap .gm-mk').length === 2", timeout=20000)
+                assert "maplibre-gl-legacy.js" in seen["vendor"] and "maplibre-gl.js" not in seen["vendor"]
+                assert page.evaluate("window.maplibregl.version || ''").startswith("1.15")
+                assert page.locator(".gm-canvas.raster").count() == 0
+                page.locator(".gm-bigbtn").click()                     # no cooperative gestures in 1.15: still fine
+                assert page.locator(".gmap-overlay .gmap").count() == 1
+                page.keyboard.press("Escape")
+            else:
+                page.wait_for_selector(".gm-canvas.raster", timeout=10000)
+                assert not seen["vendor"] and page.evaluate("window.__sent") == []      # no WebGL: squares, no library
+            page.close()
+        browser.close()
+    js = open(os.path.join(ROOT, "src", "ginkassistant", "ui", "live_media.py"), encoding="utf-8").read()
+    assert "ginkEmit('map_problem'" in js and "GM_VECTOR.lib = 'legacy'; GM_LIB = null;" in js
+    main = open(os.path.join(ROOT, "src", "ginkassistant", "ui", "main_screen.py"), encoding="utf-8").read()
+    assert 'kind == "map_problem"' in main
+    assert 'map_problem: function (why)' in open(os.path.join(ROOT, "webapp", "bridge.js"), encoding="utf-8").read()

@@ -52,10 +52,26 @@ export interface InteractionParams {
   previous_interaction_id?: string;
   background?: boolean;
   max_steps?: number;              // 1-60, default 30
-  tools?: Array<"files" | "web_search">;
+  tools?: Array<"files" | "web_search" | "calculate" | "code">;   // code: when the server runs code (0.1.169)
   notify_email?: boolean;          // email the account the result when it ends
   webhook_url?: string;            // https: Gink POSTs {"type": "interaction.<status>", "data": Interaction} when it ends
+  project?: string;                // a Workspace project's id: its instructions, files and chats (0.1.169)
+  effort?: "auto" | "low" | "medium" | "high";   // auto: high to plan and to check, medium in between
+  review?: boolean;                // default true: a substantial answer is checked against the task first
 }
+
+/** A Workspace project (0.1.169): the same as in Gink's apps. */
+export interface Project {
+  id: string; object: "project"; name: string; kind: string; emoji: string; instructions: string; pinned: boolean;
+  created: number; updated: number; chars: number;
+  files: Array<{ name: string; chars: number; added: number }>;
+  chats?: Array<{ id: string; title: string; updated: number }>;
+}
+export interface ProjectKind { id: string; label: string; emoji: string; color: string; blurb: string; instructions: string;
+  starters: string[] }
+/** A run in Gink's WebAssembly sandbox (0.1.169). */
+export interface CodeRun { object: "code_run"; language: "python" | "javascript"; exit_code: number | null; stdout: string;
+  stderr: string; timed_out: boolean; out_of_memory: boolean; truncated: boolean; duration_ms: number }
 
 /** Uint8Array, base64 or a data URL -> a data URL Gink can look at (JPEG, PNG, WebP or GIF). */
 export declare function imageDataURL(photo: Uint8Array | ArrayBuffer | string): string;
@@ -68,6 +84,51 @@ export declare function videoFrames(video: Blob | string, options?: { count?: nu
 /** A source of a web answer: official = a government, an international body or the organisation's own site;
  *  icon = the site's real logo, served by Gink (<server>/icon/<host>). */
 export interface Source { title: string; url: string; host: string; official: boolean; icon: string }
+/** A file's text: every page of a PDF, every sheet of a workbook (rows, cells by tabs), every slide with its notes. */
+/** A news story (0.1.166): GET /v1/news. video: the story's own video, when it has one. */
+export interface NewsStory {
+  object: "news.story";
+  title: string;
+  link: string;
+  source: string;
+  summary?: string;
+  image?: string;
+  published?: string;
+  /** What Gink reads for it. */
+  spoken?: string;
+  video?: { kind: "youtube"; id: string } | { kind: "file"; url: string } | { kind: "embed"; url: string };
+}
+
+/** Settings > Usage (0.1.167): GET /v1/usage. Days run oldest first, today last; resets_at is Unix time. */
+export interface Usage {
+  object: "usage";
+  plan: string;
+  used: number;
+  limit: number;
+  images_used: number;
+  images_limit: number;
+  resets_at: number;
+  days: Array<{ day: string; messages: number; images: number; songs: number }>;
+}
+
+/** A conversation's own memory (0.1.166): POST /v1/chat/memory. */
+export interface ChatMemory {
+  object: "chat.memory";
+  summary: string;
+  facts: string[];
+  /** How many messages it has read (pass the memory back with the newer ones). */
+  upto: number;
+  updated: number;
+  /** Ready to send as a system message with the chat. */
+  system_message: string;
+  note?: string;
+}
+
+export interface FileText { name: string; kind: string; text: string; characters: number; pages?: number | null;
+  slides?: number | null; note?: string }
+/** A website Gink hosts (url: /s/<id>); html only from websites.get(). */
+export interface Website { id: string; title: string; url: string; created?: number; updated?: number; views?: number;
+  html?: string }
 /** A link Gink opened: what it is ("reel", "video", "short video", "post", "song", "PDF", "picture", "page"...) and says.
  *  text: its caption or description; body: a page's or a PDF's words; seen: what its picture shows (Gink looked);
  *  heard: what's said in an audio or video file; note: what couldn't be opened, and why. */
@@ -180,6 +241,45 @@ export declare class Gink {
     /** Gink's natural voice: WAV audio. */
     speech(text: string, options?: { voice?: string; speed?: "slow" | "fast" }): Promise<ArrayBuffer>;
   };
+  /** Files, read like attachments in Gink's apps: PDF, Word, Excel, PowerPoint, LibreOffice, text and code. */
+  files: { read(file: Blob | ArrayBuffer | Uint8Array, options?: { name?: string }): Promise<FileText> };
+  /** A file's text. */
+  readFile(file: Blob | ArrayBuffer | Uint8Array, options?: { name?: string }): Promise<FileText>;
+  /** Today's top stories from newsrooms around the world, each with its own video when it has one. */
+  news(): Promise<NewsStory[]>;
+  /** Today's allowance, and the messages, images and songs of each of the last `days` days (1-90, default 30). */
+  usage(options?: { days?: number }): Promise<Usage>;
+  /** A conversation's own memory (see memories.forChat). */
+  chatMemory(messages: Array<{ role: string; content: string }>,
+             options?: { memory?: Partial<ChatMemory>; title?: string }): Promise<ChatMemory>;
+  /** The Workspace's projects: chats, files and instructions together (then chat(..., { project: id })). */
+  projects: {
+    list(): Promise<Project[]>;
+    kinds(): Promise<ProjectKind[]>;
+    create(name: string, options?: { kind?: string; instructions?: string; pinned?: boolean }): Promise<Project>;
+    get(id: string): Promise<Project>;
+    update(id: string, fields: { name?: string; kind?: string; instructions?: string; pinned?: boolean }): Promise<Project>;
+    delete(id: string): Promise<{ id: string; deleted: boolean; chats_kept: number }>;
+    addFile(id: string, file: Blob | ArrayBuffer | Uint8Array | null, options?: { name?: string; text?: string }):
+      Promise<{ name: string; chars: number }>;
+    file(id: string, name: string): Promise<string>;
+    removeFile(id: string, name: string): Promise<{ deleted: boolean }>;
+  };
+  /** Code in Gink's WebAssembly sandbox (no internet; files read-only at /work). Error code_not_enabled until it's on. */
+  code: {
+    runtimes(): Promise<{ enabled: boolean; languages: Array<{ id: string; name: string }>; limits: Record<string, unknown> }>;
+    run(code: string, options?: { language?: "python" | "javascript"; stdin?: string; files?: Record<string, string>;
+                                 environment?: string; timeout?: number }): Promise<CodeRun>;
+  };
+  /** Websites Gink hosts at /s/<id>: made from a description, published from your HTML, changed with an instruction. */
+  websites: {
+    create(prompt: string): Promise<Website>;
+    publish(html: string, options?: { title?: string }): Promise<Website>;
+    edit(id: string, instruction: string): Promise<Website>;
+    list(): Promise<Website[]>;
+    get(id: string): Promise<Website>;
+    delete(id: string): Promise<{ ok: boolean }>;
+  };
   /** Links, opened by Gink: pages, PDFs, pictures, social media posts and reels (their caption, what their picture shows). */
   links: {
     read(url: string | string[] | null, options?: { urls?: string[]; text?: string; look?: boolean; listen?: boolean }):
@@ -202,6 +302,8 @@ export declare class Gink {
     list(): Promise<Array<{ id: string; text: string; created: number }>>;
     add(text: string): Promise<{ id: string; text: string; replaced: string | null }>;
     forget(id: string): Promise<{ id: string; deleted: true }>;
+    /** New words for a memory (0.1.167): it keeps its id. */
+    update(id: string, text: string): Promise<{ id: string; object: "memory"; text: string; created: number }>;
     suggest(text: string, options?: { sensitive?: boolean }): Promise<string | null>;
     /** "Generate memory from chats": the lasting facts in a conversation (at most 5), saved unless save: false.
      *  sensitive: also health, religion and other sensitive topics (never for teens' accounts). */
@@ -212,16 +314,21 @@ export declare class Gink {
     /** "Import memory from other AI providers": its answer (one fact per line), added to memory. */
     import(text: string, options?: { sensitive?: boolean }): Promise<{ data: Array<{ id: string; text: string; replaced: string | null }>;
       skipped: number; skipped_sensitive: number; memory_full: boolean }>;
+    /** A conversation's OWN memory (0.1.166): what it's about, decided, made, still to do -- send system_message once
+     *  older messages no longer fit; pass the last memory back to update it from the newest messages. */
+    forChat(messages: Array<{ role: string; content: string }>,
+            options?: { memory?: Partial<ChatMemory>; title?: string }): Promise<ChatMemory>;
   };
   /** gink_maps: true -- answers about places end with a ```map block (read it with maps()); gink_artifacts: finished
    *  things in titled blocks (artifacts()); gink_tasks: "every morning..." gets a ```schedule block (schedulesIn());
    *  gink_web: "auto" opens the links in the question (pages, PDFs, posts, reels) and searches when needed;
    *  gink_code: GitHub repositories are read;
    *  gink_fit: a long conversation is fitted to the AI's limits (earlier versions of an artifact and older turns
-   *  left out) instead of a 413 "too large". */
+   *  left out) instead of a 413 "too large"; gink_continue: an answer cut off by its length goes on by itself. */
   chat(message: string | Array<{ role: string; content: string | Array<Record<string, unknown>> }>,
        options?: { model?: string; system?: string; gink_maps?: boolean; gink_artifacts?: boolean; gink_tasks?: boolean;
-                   gink_web?: boolean | "auto"; gink_code?: boolean; gink_fit?: boolean }): Promise<string>;
+                   gink_web?: boolean | "auto"; gink_code?: boolean; gink_fit?: boolean; gink_continue?: boolean;
+                   project?: string }): Promise<string>;
   /** An answer from the web, its sources listed (official ones first); { withSources: true } adds them as data. */
   search(question: string): Promise<string>;
   search(question: string, options: { withSources: true }): Promise<{ answer: string; sources: Source[] }>;

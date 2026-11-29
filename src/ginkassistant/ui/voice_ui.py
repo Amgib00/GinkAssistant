@@ -179,9 +179,15 @@ JS = r"""
     b.querySelector('.slash').style.display = on ? '' : 'none'; b.title = on ? 'Unmute (Space)' : 'Mute (Space)';
   }
   var V_LABELS = {connecting: 'Connecting\u2026', listening: 'Listening\u2026', thinking: 'Thinking\u2026', speaking: '', muted: 'Muted \u2014 tap the mic to talk', error: ''};
+  var V_LAST = '';
   function voiceUiState(state, text) {
     var orb = document.getElementById('v-orb'); if (!orb) return;
     if (VC.muted && state === 'listening') state = 'muted';
+    if (state !== V_LAST && window.ginkChime) {          // Settings > Voice > Sounds (0.1.167): listening, and heard you
+      if (state === 'listening') ginkChime('listen');
+      else if (V_LAST === 'listening' && state === 'thinking') ginkChime('heard');
+    }
+    V_LAST = state;
     orb.className = 'vorb ' + state; if (state !== 'speaking') orb.style.transform = '';
     document.getElementById('v-state').textContent = text || V_LABELS[state] || '';
   }

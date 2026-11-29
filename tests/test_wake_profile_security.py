@@ -40,7 +40,7 @@ def test_hey_gink_on_the_web_and_honest_about_it():
 
 def test_the_web_app_shares_the_profile_with_the_apps():
     bridge = open(os.path.join(ROOT, "webapp", "bridge.js"), encoding="utf-8").read()
-    for part in ("function takeProfile(docs)", "push: { chats: push, profile: pushProfile }", "profileEdit(v.key, v.value)",
+    for part in ("function takeProfile(docs)", "push: { chats: push, profile: pushProfile, projects: pushP }", "profileEdit(v.key, v.value)",
                  "profileNote() + memoryNote()", 'if (typeof sync === "function") sync();'):
         assert part in bridge, part
 

@@ -29,6 +29,9 @@ def build_html():
     from ginkassistant.services.voice_profiles import VOICE_PROFILES          # the voice picker's voices
     voices = [{k: v[k] for k in ("key", "name", "desc", "colors")} for v in VOICE_PROFILES]
     bridge = "window.GINK_VOICES = " + json.dumps(voices) + ";\n" + bridge
+    import re as _re                                     # Settings > About: the version (pyproject.toml), 0.1.167
+    version = _re.search(r'^version = "([^"]+)"', open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8").read(), _re.M).group(1)
+    bridge = "window.GINK_VERSION = " + json.dumps(version) + ";\n" + bridge
     # (the phone viewport is in the chat page itself; the browser's bar colour follows the page: syncBars)
     head = f'<title>Gink</title><link rel="icon" href="{icon}"><meta name="theme-color" content="#FFFFFF">'
     page = page.replace("<head>", "<head>" + head, 1) if "<head>" in page else head + page

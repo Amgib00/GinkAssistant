@@ -1,6 +1,6 @@
 <!--
 title: How Gink's memory works
-description: Generate memory from chats, sensitive topics, importing memory from another AI assistant, and how to see or forget what Gink remembers.
+description: Generate memory from chats, sensitive topics, importing memory from another AI assistant, and how to see, add to, edit or forget what Gink remembers.
 -->
 <section class="page-head">
   <div class="wrap">
@@ -30,16 +30,16 @@ description: Generate memory from chats, sensitive topics, importing memory from
     <h2 id="import">Import memory from other AI providers</h2>
     <p>Used another AI assistant before? Bring what it knows about you:</p>
     <ol>
-      <li>In Gink, open Settings &gt; Memory and choose <strong>Start import</strong> next to &ldquo;Import memory from other AI providers&rdquo;.</li>
+      <li>In Gink, open Settings &gt; Memory and choose the link button next to &ldquo;Import memory from other AI providers&rdquo;.</li>
       <li>Copy the prompt Gink shows, and send it in a chat with your other assistant. It asks for one lasting fact per line, and leaves out secrets.</li>
       <li>Copy its whole answer, paste it into Gink and choose <strong>Add to memory</strong>.</li>
     </ol>
-    <p>Gink adds each lasting fact, turns &ldquo;The user lives in&hellip;&rdquo; into &ldquo;I live in&hellip;&rdquo;, skips what it already knows and anything it never keeps, and skips sensitive topics unless you turned them on. Check the list in Settings &gt; Memory afterwards and forget anything you don&rsquo;t want.</p>
-    <p>Developers: <code>GET /v1/memories/import-prompt</code>, then <code>POST /v1/memories/import</code> with the answer; in Python <code>client.memories.import_text(answer)</code>, in JavaScript <code>gink.memories.import(answer)</code>, or <code>gink memories import answer.txt</code> in a terminal. <code>POST /v1/memories/generate</code> picks the lasting facts out of a conversation.</p>
+    <p>Gink adds each lasting fact, turns &ldquo;The user lives in&hellip;&rdquo; into &ldquo;I live in&hellip;&rdquo;, skips what it already knows and anything it never keeps, and skips sensitive topics unless you turned them on. Check Gink&rsquo;s memory afterwards (Settings &gt; Memory) and change or forget anything you don&rsquo;t want.</p>
+    <p>Developers: <code>GET /v1/memories/import-prompt</code>, then <code>POST /v1/memories/import</code> with the answer; in Python <code>client.memories.import_text(answer)</code>, in JavaScript <code>gink.memories.import(answer)</code>, or <code>gink memories import answer.txt</code> in a terminal. <code>POST /v1/memories/generate</code> picks the lasting facts out of a conversation, and <code>PATCH /v1/memories/{id}</code> changes a memory&rsquo;s words (<code>client.memories.update(id, text)</code>, <code>gink memories edit ID "new words"</code>).</p>
 
-    <h2>Seeing and forgetting</h2>
+    <h2 id="view">Seeing, adding, editing and forgetting</h2>
     <ul>
-      <li>Settings &gt; Memory lists everything Gink remembers: forget one, or forget everything.</li>
+      <li>In Settings &gt; Memory, the eye button beside <strong>Gink&rsquo;s memory</strong> opens everything Gink remembers. Search it, add something with the plus button, change a memory&rsquo;s words with the pencil, or forget one with the bin. <strong>Forget everything</strong> clears it all. Changes reach your other devices on their next sync.</li>
       <li>Say &ldquo;forget that I live in Lima&rdquo; in a chat.</li>
       <li>Turn off <strong>Use memories in answers</strong> (Settings &gt; Privacy) to keep your memories but stop Gink from using them.</li>
     </ul>

@@ -56,6 +56,8 @@ export class Gink {
       list: async () => (await this.request("GET", "/memories")).data || [],
       add: (text) => this.request("POST", "/memories", { json: { text } }),
       forget: (id) => this.request("DELETE", `/memories/${encodeURIComponent(id)}`),
+      // new words for a memory (0.1.167), like editing it in Settings > Memory: it keeps its id
+      update: (id, text) => this.request("PATCH", `/memories/${encodeURIComponent(id)}`, { json: { text: String(text) } }),
       suggest: async (text, { sensitive = false } = {}) =>
         (await this.request("POST", "/memories/suggest", { json: { text, sensitive } })).fact || null,
       // "Generate memory from chats": the lasting facts in a conversation (a messages list), at most 5, saved unless save: false
@@ -64,6 +66,10 @@ export class Gink {
       // "Import memory from other AI providers": ask your other assistant importPrompt(), then pass its answer to import()
       importPrompt: async () => (await this.request("GET", "/memories/import-prompt")).prompt || "",
       import: (text, { sensitive = false } = {}) => this.request("POST", "/memories/import", { json: { text: String(text), sensitive } }),
+      // a conversation's OWN memory (0.1.166): what it's about, decided, made, still to do -- send system_message once older
+      // messages no longer fit; pass the last memory back to update it from the newest messages (nothing is saved)
+      forChat: (messages, { memory, title } = {}) =>
+        this.request("POST", "/chat/memory", { json: Object.assign({ messages }, memory ? { memory } : {}, title ? { title } : {}) }),
     };
     this.workspace = {                                 // your workspace; admins: healthcare mode's safety report (counts only)
       get: () => this.request("GET", "/workspace"),
@@ -107,6 +113,54 @@ export class Gink {
       speech: async (text, { voice, speed } = {}) =>
         (await this.request("POST", "/audio/speech", { json: { input: String(text), ...(voice ? { voice } : {}), ...(speed ? { speed } : {}) }, raw: true })).arrayBuffer(),
     };
+    this.files = {                                     // files, read like attachments in Gink's apps (0.1.165)
+      // -> { name, kind, text, characters, pages, slides, note }
+      read: async (file, { name } = {}) => {
+        const blob = file instanceof Blob ? file : new Blob([file]);
+        const form = new FormData();
+        form.append("file", blob, name || (typeof File !== "undefined" && file instanceof File ? file.name : "file"));
+        return this.request("POST", "/files/read", { body: form });
+      },
+    };
+    const enc = encodeURIComponent;
+    this.projects = {                                  // the Workspace's projects (0.1.169), the same as your apps'
+      list: async () => (await this.request("GET", "/projects")).data || [],
+      kinds: async () => (await this.request("GET", "/projects/kinds")).data || [],
+      create: (name, { kind = "general", instructions, pinned = false } = {}) =>
+        this.request("POST", "/projects", { json: { name: String(name), kind, pinned, ...(instructions == null ? {} : { instructions: String(instructions) }) } }),
+      get: (id) => this.request("GET", `/projects/${enc(id)}`),
+      update: (id, fields = {}) => {
+        const json = {};
+        for (const k of ["name", "kind", "instructions", "pinned"]) if (fields[k] != null) json[k] = fields[k];
+        return this.request("PATCH", `/projects/${enc(id)}`, { json });
+      },
+      delete: (id) => this.request("DELETE", `/projects/${enc(id)}`),     // its chats stay, back in Recents
+      // a file Gink reads in the project's chats: { text, name } or a Blob/File/bytes (PDF, Word, Excel... read like attachments)
+      addFile: (id, file, { name, text } = {}) => {
+        if (text != null) return this.request("POST", `/projects/${enc(id)}/files`, { json: { name: name || "Notes.md", text: String(text) } });
+        const blob = file instanceof Blob ? file : new Blob([file]);
+        const form = new FormData();
+        form.append("file", blob, name || (typeof File !== "undefined" && file instanceof File ? file.name : "file.txt"));
+        return this.request("POST", `/projects/${enc(id)}/files`, { body: form });
+      },
+      file: async (id, name) => (await this.request("GET", `/projects/${enc(id)}/files/${enc(name)}`)).text || "",
+      removeFile: (id, name) => this.request("DELETE", `/projects/${enc(id)}/files/${enc(name)}`),
+    };
+    this.code = {                                      // code in Gink's WebAssembly sandbox (0.1.169), once it's switched on
+      runtimes: () => this.request("GET", "/code/runtimes"),
+      // -> { exit_code, stdout, stderr, timed_out, out_of_memory, truncated, duration_ms } (counts as a message)
+      run: (code, { language = "python", stdin, files, environment, timeout = 10 } = {}) =>
+        this.request("POST", "/code/run", { json: { code: String(code), language, timeout, ...(stdin ? { stdin } : {}),
+                                                     ...(files ? { files } : {}), ...(environment ? { environment } : {}) } }),
+    };
+    this.websites = {                                  // websites Gink hosts at /s/<id> (0.1.165)
+      create: (prompt) => this.request("POST", "/websites", { json: { prompt: String(prompt) } }),
+      publish: (html, { title } = {}) => this.request("POST", "/websites/publish", { json: { html: String(html), ...(title ? { title } : {}) } }),
+      edit: (id, instruction) => this.request("POST", `/websites/${encodeURIComponent(id)}/edit`, { json: { instruction: String(instruction) } }),
+      list: async () => (await this.request("GET", "/websites")).sites || [],
+      get: (id) => this.request("GET", `/websites/${encodeURIComponent(id)}`),
+      delete: (id) => this.request("DELETE", `/websites/${encodeURIComponent(id)}`),
+    };
     this.links = {                                     // links, opened by Gink (0.1.164): pages, PDFs, posts, reels
       // { url } | { urls } (up to 3) | { text } (every link in a message), look/listen: false to skip pictures / audio
       // -> { links: [{ url, site, kind, title, author, date, seconds, stats, text, body, seen, heard, note, error }], for_ai }
@@ -120,6 +174,21 @@ export class Gink {
         return { links: data.links || [], for_ai: data.for_ai || "" };
       },
     };
+  }
+
+  // A file's text (0.1.165): PDF, Word, Excel (every sheet, row by row), PowerPoint (every slide with its notes),
+  // LibreOffice, text and code. file: a Blob/File, ArrayBuffer or Uint8Array; name says what it is ("plan.pptx").
+  /** A conversation's own memory (see memories.forChat). */
+  chatMemory(messages, options = {}) { return this.memories.forChat(messages, options); }
+
+  /** Today's top stories from newsrooms around the world, each with its own video when it has one (0.1.166). */
+  async news() { return (await this.request("GET", "/news")).data || []; }
+
+  /** Settings > Usage (0.1.167): today's allowance and the messages, images and songs of each of the last `days` days. */
+  usage({ days = 30 } = {}) { return this.request("GET", `/usage?days=${encodeURIComponent(days)}`); }
+
+  async readFile(file, { name } = {}) {
+    return this.files.read(file, { name });
   }
 
   // What one link is and says: its site, kind ("reel", "video", "post", "PDF", "page"...), caption (text), what its
@@ -161,9 +230,10 @@ export class Gink {
     return raw ? res : res.json();
   }
 
-  async _chatData(message, { model, system, ...extra } = {}) {
+  async _chatData(message, { model, system, project, ...extra } = {}) {
     const messages = Array.isArray(message) ? message
       : [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: String(message) }];
+    if (project) extra.gink_project = project;         // a Workspace project: the answer knows it (0.1.169)
     return this.request("POST", "/chat/completions", { json: { messages, ...(model ? { model } : {}), ...extra } });
   }
 
@@ -387,6 +457,9 @@ function body(params, extra = {}) {
   if (params.previous_interaction_id) b.previous_interaction_id = params.previous_interaction_id;
   else b.environment = params.environment || "remote";
   if (params.tools) b.tools = params.tools;
+  if (params.project) b.project = params.project;          // a Workspace project's instructions, files and chats
+  if (params.effort) b.effort = params.effort;             // "auto" | "low" | "medium" | "high"
+  if (params.review === false) b.review = false;           // no check of the answer against the task first
   if (params.background) b.background = true;
   if (params.webhook_url) b.webhook_url = params.webhook_url;
   if (params.notify_email) b.notify_email = true;

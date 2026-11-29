@@ -173,6 +173,8 @@ class GinkAssistantApp(toga.App):
         d = data_dir(self)
         self.task_store = TaskStore(str(d / "tasks.db"))
         self.memory = MemoryStore(str(d / "memory.db"))
+        from .services.projects import ProjectStore     # the Workspace's projects (0.1.169), synced like memories
+        self.projects = ProjectStore(str(d / "projects.db"))
         self.task_runner = ToolRunner(self.task_store, DeviceActions(str(d)), memory=self.memory)
         from .services import prefs as _prefs
         self.task_runner.live.city_fn = lambda: _prefs.city(self)     # Settings -> Location

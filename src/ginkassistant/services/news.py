@@ -5,10 +5,24 @@ the raw headline/link list. Pure XML-over-HTTP, no platform-specific
 dependencies, so this one should work the same on every Briefcase target.
 """
 
+import re
 import xml.etree.ElementTree as ET
 from typing import List, Tuple
 
 import httpx
+
+# "What's the news?" -- the whole message asks for today's news (0.1.166; webapp/bridge.js has the same). A question
+# about one topic ("news about the Lagos floods") is a web search, and "write a news article" is writing: neither is
+# read as the news any more ("news" anywhere in a message used to open it).
+NEWS_ASK = re.compile(
+    r"^(?:hey gink[, ]*)?(?:(?:what'?s|whats|what is|what are|tell me|give me|show me|read me|play|get me|catch me up on)\s+)?"
+    r"(?:the\s+)?(?:(?:latest|today'?s|todays|world|top|breaking|live|morning|evening|main)\s+)*(?:news|headlines|stories)"
+    r"(?:\s+(?:today|now|please|for today|this morning|tonight|from around the world|around the world))*$"
+    r"|^(?:hey gink[, ]*)?what'?s\s+(?:going on|happening)(?:\s+in\s+the\s+world)?(?:\s+today)?$", re.I)
+
+
+def asks_for_news(text: str) -> bool:
+    return bool(NEWS_ASK.match(re.sub(r"[\s.!?\u2019]+$", "", str(text or "").strip().replace("\u2019", "'"))))
 
 NEWS_SOURCES = [
     "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en",

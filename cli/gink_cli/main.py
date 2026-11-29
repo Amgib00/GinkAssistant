@@ -12,8 +12,20 @@ gink -- Gink in your terminal (the Gink Developer API, OpenAI-compatible).
     gink watch VIDEO ["question"]   about a video: a few frames, in order, taken with ffmpeg (Gink Pro)
     gink read URL ["question"]      a link, opened: a page, a PDF, a post or a reel -- who posted it, its caption,
                                     what its picture shows (with a question: the answer, from the link)
+    gink read FILE ["question"]     a file's text: PDF, Word, Excel (every sheet), PowerPoint (every slide and its
+                                    notes), LibreOffice, text and code (with a question: the answer, from the file)
+    gink news                       today's top stories from newsrooms around the world, each with its own video
+    gink site "description"         a website, made and hosted by Gink (its address printed)
+    gink sites | site edit ID "change" | site get ID [FILE] | site publish FILE.html ["title"] | site rm ID
     gink --image "prompt" -o x.png  make an image
-    gink agent "task"               a managed agent does it in a workspace that persists (--env ID, --continue)
+    gink agent "task"               a managed agent does it in a workspace that persists (--env ID, --continue,
+                                    --project ID: it works inside that project; --effort low|medium|high; --no-review)
+    gink projects                   your Workspace projects (the same as in Gink's apps), with their files and chats
+    gink projects new "name" [--kind travel] [--instructions "..."] | show ID | rm ID | kinds
+    gink projects add ID FILE...    files Gink reads in the project's chats (PDF, Word, Excel... -- or text: --text NAME "words")
+    gink projects instructions ID "words" | rename ID "name" | rmfile ID NAME
+    gink --project ID "question"    an answer that knows the project: its instructions, files and other chats
+    gink run FILE.py|FILE.js | run -c "code" [--lang javascript]   run code in Gink's sandbox (when it's switched on)
     gink env list | new NAME | files ID | check ID [--fix] | pull ID [DIR] | push ID DIR | rm ID
     gink tasks add "task" --every daily --at 08:00 [--day monday] [--date 2026-12-24] [--email]
     gink tasks | show ID | run ID | pause ID | resume ID | rm ID
@@ -22,6 +34,7 @@ gink -- Gink in your terminal (the Gink Developer API, OpenAI-compatible).
                                     scheduled agents (the time is your computer's time zone)
     gink export [FILE]              everything Gink's server keeps for you, as a ZIP
     gink remember "fact" | memories | forget ID   what Gink remembers about you
+    gink memories edit ID "new words"   change a memory (it keeps its id; the start of an id is enough)
     gink memories prompt            what to ask your other AI assistant, to bring its memory to Gink
     gink memories import FILE|-     add what it answered (one fact per line; --sensitive keeps health, religion...)
     gink memories generate TEXT|-   the lasting facts in a conversation, remembered (--dry-run: only show them)
@@ -33,6 +46,7 @@ gink -- Gink in your terminal (the Gink Developer API, OpenAI-compatible).
     gink screen ["question"]        what's on this computer's screen (like Live screen view; Gink Pro)
     gink workspace [safety --days 30]   your workspace; admins: healthcare mode's safety report (counts only)
     gink status                     is Gink working right now?
+    gink usage [--days 14]          today's messages and images against your daily limit, and a bar for each day
     gink webhook secret             the secret Gink signs webhooks with (schedule add --webhook URL)
     gink ideas                      ready-made image looks: gink --image "my dog" --idea statue --photo dog.jpg
                                     the agents' workspaces (the same projects as Gink Genie)
@@ -155,7 +169,10 @@ def stream_answer(key: str, base: str, messages: list, model: str = "", out=None
     body = dict({"messages": messages, "stream": True}, **(extra or {}))
     if model:
         body["model"] = model
+    body.setdefault("gink_continue", True)            # an answer cut off by its length goes on by itself (0.1.166)
     text = []
+    from .term_md import TermMarkdown, wanted
+    shown = TermMarkdown(color=True) if wanted(out) else None    # a terminal: no ** or ``` (piped: as written)
     try:
         with _client(key) as c, c.stream("POST", base + "/chat/completions", json=body) as r:
             if r.status_code != 200:
@@ -176,13 +193,120 @@ def stream_answer(key: str, base: str, messages: list, model: str = "", out=None
                 piece = ((chunk.get("choices") or [{}])[0].get("delta") or {}).get("content") or ""
                 if piece:
                     text.append(piece)
-                    out.write(piece)
+                    out.write(shown.feed(piece) if shown else piece)
                     out.flush()
     except httpx.HTTPError as exc:
         raise _network(exc)
+    if shown:
+        out.write(shown.finish())
     out.write("\n")
     out.flush()
     return "".join(text)
+
+
+def read_file_command(key: str, base: str, path: str, question: str = "") -> int:
+    """gink read FILE ["question"]: the file's text (Gink's own reader, on the server), or the answer from it."""
+    if not os.path.isfile(path):
+        raise GinkError(f"there's no file {path} (for a link, start it with https://)")
+    with open(path, "rb") as f:
+        raw = f.read()
+    found = _env_call(key, base, "POST", "/files/read", files={"file": (os.path.basename(path), raw)}).json()
+    text = found.get("text") or ""
+    if not question:
+        parts = (f"{found['pages']} pages" if found.get("pages") else "",
+                 f"{found['slides']} slides" if found.get("slides") else "", found.get("note") or "")
+        about = ", ".join(dict.fromkeys(x for x in parts if x))           # "2 slides" once
+        if about:
+            print(f"({found.get('name')}: {about})", file=sys.stderr)
+        print(text)
+        return 0
+    extra = f" ({found['note']})" if found.get("note") else ""
+    stream_answer(key, base, [{"role": "user", "content": f'<attached_file name="{found.get("name")}"{extra}>\n{text}\n'
+                                                          f"</attached_file>\n\n{question}"}])
+    return 0
+
+
+def usage_command(key: str, base: str, argv: list) -> int:
+    """gink usage [--days N]: today's messages against the daily limit, and one bar a day for the last N days."""
+    days = 14
+    if "--days" in argv:
+        try:
+            days = max(1, min(90, int(argv[argv.index("--days") + 1])))
+        except (IndexError, ValueError):
+            raise GinkError("gink usage --days 30")
+    u = _env_call(key, base, "GET", "/usage", params={"days": days}).json()
+    print(f"Today: {u.get('used', 0)} of {u.get('limit', 0)} messages"
+          + (f", {u.get('images_used', 0)} of {u.get('images_limit', 0)} images" if u.get("images_limit") else "")
+          + f" ({u.get('plan', 'free')} plan)")
+    rows = u.get("days") or []
+    top = max([d.get("messages", 0) for d in rows] + [1])
+    bars, dot = " \u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588", "\u00b7"
+    try:                                        # a terminal (or a file) that can't show block characters: plain ones
+        (bars + dot).encode(getattr(sys.stdout, "encoding", None) or "utf-8")
+    except (UnicodeEncodeError, LookupError):
+        bars, dot = " .:-=+*#@", "."
+    print("".join(bars[max(1, min(8, round(8 * d.get("messages", 0) / top)))] if d.get("messages") else dot for d in rows)
+          + f"   last {len(rows)} days: {sum(d.get('messages', 0) for d in rows)} messages")
+    return 0
+
+
+def news_command(key: str, base: str) -> int:
+    """gink news: today's stories, each with its own video (the article's, or the same story on YouTube) -- 0.1.166."""
+    stories = _env_call(key, base, "GET", "/news").json().get("data") or []
+    if not stories:
+        print("No stories came back just now.")
+        return 0
+    for i, s in enumerate(stories, 1):
+        print(f"{i}. {s.get('title', '')} \u2014 {s.get('source', '')}")
+        v = s.get("video") or {}
+        watch = (f"https://www.youtube.com/watch?v={v['id']}" if v.get("kind") == "youtube" and v.get("id") else
+                 v.get("url") or "")
+        if watch:
+            print(f"   \u25b6 {watch}")
+        if s.get("link"):
+            print(f"   {s['link']}")
+    return 0
+
+
+def site_command(key: str, base: str, argv: list) -> int:
+    """gink site "description" | sites | site edit ID "change" | site get ID [FILE] | site publish FILE ["title"] |
+    site rm ID."""
+    words = argv[1:]
+    sub = words[0] if words else ""
+    if argv[0] == "sites" or sub in ("list", "ls"):
+        found = _env_call(key, base, "GET", "/websites").json()
+        for site in found.get("sites", []):
+            print(f"{site['id']}  {site['title']}  {site['url']}  ({site.get('views', 0)} views)")
+        print(f"({len(found.get('sites', []))} of {found.get('limit', '?')} websites)", file=sys.stderr)
+        return 0
+    if sub in ("rm", "delete") and len(words) > 1:
+        _env_call(key, base, "DELETE", f"/websites/{words[1]}")
+        print(f"Took {words[1]} down.")
+        return 0
+    if sub == "get" and len(words) > 1:
+        site = _env_call(key, base, "GET", f"/websites/{words[1]}").json()
+        if len(words) > 2:
+            with open(words[2], "w", encoding="utf-8") as f:
+                f.write(site.get("html") or "")
+            print(f"Saved {site.get('title')} to {words[2]} ({site.get('url')})")
+        else:
+            print(site.get("html") or "")
+        return 0
+    if sub == "edit" and len(words) > 2:
+        site = _env_call(key, base, "POST", f"/websites/{words[1]}/edit", json={"instruction": " ".join(words[2:])}).json()
+    elif sub == "publish" and len(words) > 1:
+        with open(words[1], encoding="utf-8") as f:
+            html = f.read()
+        site = _env_call(key, base, "POST", "/websites/publish",
+                         json={"html": html, **({"title": " ".join(words[2:])} if len(words) > 2 else {})}).json()
+    elif words and sub not in ("edit", "publish", "get", "rm", "delete"):
+        print("Making your website...", file=sys.stderr)
+        site = _env_call(key, base, "POST", "/websites", json={"prompt": " ".join(words)}).json()
+    else:
+        raise GinkError('gink site "a page for my bakery in Accra" | sites | site edit ID "change" | site get ID [FILE] | '
+                        'site publish FILE.html ["title"] | site rm ID')
+    print(f"{site.get('title')}: {site.get('url')}")
+    return 0
 
 
 def link_summary(info: dict) -> str:
@@ -239,11 +363,18 @@ def make_image(key: str, base: str, prompt: str, path: str, idea: str = "", styl
     return path
 
 
-def run_agent(key: str, base: str, task: str, env: str = "remote", previous: str = "", max_steps: int = 30) -> dict:
+def run_agent(key: str, base: str, task: str, env: str = "remote", previous: str = "", max_steps: int = 30,
+              project: str = "", effort: str = "", review: bool = True) -> dict:
     """A managed agent (POST /v1/interactions): runs in the background while we show its steps."""
     need_key(key)
     import httpx
     body = {"agent": "gink-agent", "input": task, "environment": env or "remote", "background": True, "max_steps": max_steps}
+    if project:
+        body["project"] = project
+    if effort:
+        body["effort"] = effort
+    if not review:
+        body["review"] = False
     if previous:
         body["previous_interaction_id"] = previous
         body.pop("environment")
@@ -287,6 +418,142 @@ def _env_call(key: str, base: str, method: str, path: str, **kw):
     return r
 
 
+def project_id(key: str, base: str, short: str) -> str:
+    """A project's id -- or the start of it, or its name -- as `gink projects` shows them."""
+    rows = _env_call(key, base, "GET", "/projects").json()["data"]
+    hits = ([p["id"] for p in rows if p["id"] == short] or [p["id"] for p in rows if p["id"].startswith(short)]
+            or [p["id"] for p in rows if p["name"].lower() == short.lower()])
+    if len(hits) != 1:
+        raise GinkError("No project with that id or name (gink projects lists them)." if not hits
+                        else "More than one project matches: use more of its id.")
+    return hits[0]
+
+
+def _project_line(p: dict) -> str:
+    bits = [f"{len(p.get('chats') or [])} chats", f"{len(p.get('files') or [])} files"]
+    return f"{p['id']}  {p.get('emoji', '')} {p['name']}  ({p['kind']}; " + ", ".join(bits) + ")" + ("  pinned" if p.get("pinned") else "")
+
+
+def projects_command(key: str, base: str, args: list) -> int:
+    """gink projects ...: the Workspace's projects (the same as the apps'): list, create, look into, add files, delete."""
+    what = args[0] if args else "list"
+    if what in ("list", "ls"):
+        rows = _env_call(key, base, "GET", "/projects").json()["data"]
+        for p in rows:
+            print(_project_line(p))
+        if not rows:
+            print('No projects yet. Make one: gink projects new "Kyoto in April" --kind travel')
+        return 0
+    if what == "kinds":
+        for k in _env_call(key, base, "GET", "/projects/kinds").json()["data"]:
+            print(f"{k['id']:<10} {k['emoji']} {k['label']} -- {k['blurb']}")
+        return 0
+    if what == "new":
+        pa = argparse.ArgumentParser(prog="gink projects new")
+        pa.add_argument("name", nargs="+")
+        pa.add_argument("--kind", default="general", help="gink projects kinds lists them")
+        pa.add_argument("--instructions", default=None, help="what Gink follows in its chats (default: the kind's own)")
+        b = pa.parse_args(args[1:])
+        body = {"name": " ".join(b.name), "kind": b.kind}
+        if b.instructions is not None:
+            body["instructions"] = b.instructions
+        p = _env_call(key, base, "POST", "/projects", json=body).json()
+        print("Made " + _project_line(p))
+        return 0
+    if len(args) < 2:
+        raise GinkError("gink projects [list] | kinds | new NAME [--kind K] | show ID | add ID FILE... | add ID --text NAME \"words\" "
+                        "| rmfile ID NAME | instructions ID \"words\" | rename ID \"name\" | rm ID")
+    pid = project_id(key, base, args[1])
+    if what == "show":
+        p = _env_call(key, base, "GET", f"/projects/{pid}").json()
+        print(_project_line(p))
+        if p.get("instructions"):
+            print("\nInstructions:\n  " + p["instructions"].replace("\n", "\n  "))
+        if p.get("files"):
+            print("\nFiles:")
+            for f in p["files"]:
+                print(f"  {f['name']}  ({f['chars']:,} characters)")
+        if p.get("chats"):
+            print("\nChats:")
+            for c in p["chats"]:
+                print(f"  {c['title']}")
+        return 0
+    if what == "add":
+        if args[2:3] == ["--text"]:
+            if len(args) < 5:
+                raise GinkError('gink projects add ID --text NAME "the words"')
+            r = _env_call(key, base, "POST", f"/projects/{pid}/files", json={"name": args[3], "text": " ".join(args[4:])}).json()
+            print(f"Added {r['name']} ({r['chars']:,} characters).")
+            return 0
+        for path in args[2:]:
+            try:
+                raw = open(path, "rb").read()
+            except OSError:
+                raise GinkError(f"can't read {path}")
+            r = _env_call(key, base, "POST", f"/projects/{pid}/files", files={"file": (os.path.basename(path), raw)}).json()
+            print(f"Added {r['name']} ({r['chars']:,} characters).")
+        return 0
+    if what == "rmfile" and len(args) > 2:
+        _env_call(key, base, "DELETE", f"/projects/{pid}/files/{args[2]}")
+        print(f"Removed {args[2]}.")
+        return 0
+    if what in ("instructions", "rename") and len(args) > 2:
+        field = "instructions" if what == "instructions" else "name"
+        text = " ".join(args[2:])
+        if text == "-":
+            text = sys.stdin.read()
+        p = _env_call(key, base, "PATCH", f"/projects/{pid}", json={field: text}).json()
+        print("Changed " + _project_line(p))
+        return 0
+    if what in ("rm", "delete"):
+        r = _env_call(key, base, "DELETE", f"/projects/{pid}").json()
+        print("Deleted." + (f" Its {r['chats_kept']} chats stayed, in Recents." if r.get("chats_kept") else ""))
+        return 0
+    raise GinkError(f"gink projects: unknown command {what}")
+
+
+def run_code_command(key: str, base: str, args: list) -> int:
+    """gink run FILE.py | FILE.js | -c "code" [--lang javascript] [--stdin FILE] -- in Gink's WebAssembly sandbox."""
+    lang, code, stdin = "", "", ""
+    if "--lang" in args:
+        i = args.index("--lang")
+        lang = args[i + 1] if i + 1 < len(args) else ""
+        args = args[:i] + args[i + 2:]
+    if "--stdin" in args:
+        i = args.index("--stdin")
+        try:
+            stdin = open(args[i + 1], encoding="utf-8").read() if i + 1 < len(args) else ""
+        except OSError:
+            raise GinkError(f"can't read {args[i + 1]}")
+        args = args[:i] + args[i + 2:]
+    if args[:1] == ["-c"]:
+        code = " ".join(args[1:])
+    elif args:
+        try:
+            code = open(args[0], encoding="utf-8").read()
+        except OSError:
+            raise GinkError(f"can't read {args[0]}")
+        lang = lang or ("javascript" if args[0].lower().endswith((".js", ".mjs")) else "python")
+    elif not sys.stdin.isatty():
+        code = sys.stdin.read()
+    if not code.strip():
+        raise GinkError('gink run FILE.py | gink run -c "print(2 ** 10)" [--lang javascript]')
+    body = {"code": code, "language": lang or "python"}
+    if stdin:
+        body["stdin"] = stdin
+    r = _env_call(key, base, "POST", "/code/run", json=body).json()
+    if r.get("stdout"):
+        sys.stdout.write(r["stdout"] if r["stdout"].endswith("\n") else r["stdout"] + "\n")
+    if r.get("stderr"):
+        sys.stderr.write(r["stderr"] if r["stderr"].endswith("\n") else r["stderr"] + "\n")
+    if r.get("timed_out"):
+        print("(stopped: it ran past its time limit)", file=sys.stderr)
+    if r.get("truncated"):
+        print("(the output was longer: only its start is shown)", file=sys.stderr)
+    code_out = r.get("exit_code")
+    return code_out if isinstance(code_out, int) and 0 <= code_out < 256 else 1
+
+
 def env_command(key: str, base: str, args: list) -> int:
     """gink env ...: list, create, look into, download, upload, delete environments (Genie projects)."""
     what = args[0] if args else "list"
@@ -319,7 +586,7 @@ def env_command(key: str, base: str, args: list) -> int:
         return 1
     if what == "files":
         for f in _env_call(key, base, "GET", f"/environments/{env}").json()["files"]:
-            print(f"{f['size']:>9}  {f['path']}")
+            print(f"{f['size']:>9}  {f['path']}" + (f"  ({f['kind']})" if f.get("kind") else ""))   # picture, document
         return 0
     if what == "pull":
         target = args[2] if len(args) > 2 else env
@@ -509,12 +776,49 @@ def with_piped_text(question: str, piped: str) -> str:
             + (question or "Please read this and summarise the important points."))
 
 
+CHAT_WINDOW = 30            # messages of an interactive chat sent each time; older ones live on in its memory
+
+
+def chat_memory_update(key: str, base: str, convo: list, memory: dict = None, title: str = "") -> dict:
+    """The chat's own memory (0.1.166), brought up to date with the messages that no longer fit the window: what
+    it's about, what was decided, what was made, what's still to do. On a problem, the old memory stays."""
+    import httpx
+    out = len(convo) - CHAT_WINDOW
+    upto = int((memory or {}).get("upto") or 0)
+    if out <= 0 or out - upto < (6 if upto else 2):
+        return memory
+    body = {"messages": convo[upto:out], "count": out}
+    if memory:
+        body["memory"] = memory
+    if title:
+        body["title"] = title
+    try:
+        with _client(key, timeout=60) as c:
+            r = c.post(base + "/chat/memory", json=body)
+        if r.status_code != 200:
+            return memory
+        j = r.json()
+        return {"summary": j.get("summary") or "", "facts": list(j.get("facts") or []), "upto": int(j.get("upto") or out),
+                "system_message": j.get("system_message") or ""}
+    except (httpx.HTTPError, ValueError):
+        return memory
+
+
+def with_chat_memory(history: list, memory: dict = None, window: int = CHAT_WINDOW) -> list:
+    """What an interactive chat sends: its system message, its memory (once it has one) and its newest messages."""
+    lead = [m for m in history[:1] if m.get("role") == "system"]
+    convo = history[len(lead):]
+    note = (memory or {}).get("system_message") or ""
+    return lead + ([{"role": "system", "content": note}] if note else []) + convo[-window:]
+
+
 def chat(key: str, base: str, model: str, system: str = "") -> int:
     """An interactive chat. /help for commands; Ctrl+C stops an answer, Ctrl+D (or /exit) leaves."""
     need_key(key)
     color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     you = "\033[1;32myou \u203a\033[0m " if color else "you > "
     history = [{"role": "system", "content": system}] if system else []
+    memory = None                       # this chat's own memory: its thread once older messages leave the window
     print(f"Gink chat \u00b7 {model or 'default model'} \u00b7 /help for commands, /exit to leave")
     while True:
         try:
@@ -533,7 +837,19 @@ def chat(key: str, base: str, model: str, system: str = "") -> int:
                 return 0
             if cmd == "new":
                 history = history[:1] if system else []
+                memory = None
                 print("New chat.")
+            elif cmd == "memory":
+                if memory and (memory.get("summary") or memory.get("facts")):
+                    print(("About: " + memory["summary"]) if memory.get("summary") else "")
+                    for fact in memory.get("facts") or []:
+                        print("- " + fact)
+                else:
+                    print("Nothing yet: this chat gets a memory once its older messages no longer fit "
+                          f"(after {CHAT_WINDOW} messages).")
+            elif cmd == "forget":
+                memory = None
+                print("Forgot this chat's memory.")
             elif cmd == "model":
                 model = arg.strip()
                 print(f"Model: {model or 'default'}")
@@ -546,14 +862,17 @@ def chat(key: str, base: str, model: str, system: str = "") -> int:
                 except GinkError as exc:
                     print(f"gink: {exc}")
             else:
-                print("/new  start over  \u00b7  /model NAME  \u00b7  /models  \u00b7  /search on|off  \u00b7  /exit")
+                print("/new  start over  \u00b7  /model NAME  \u00b7  /models  \u00b7  /search on|off  \u00b7  "
+                      "/memory  what Gink keeps about this chat  \u00b7  /forget  \u00b7  /exit")
             continue
         history.append({"role": "user", "content": line})
         try:
             # a long chat: Gink may leave out older messages (and earlier versions of what it made) to fit the
             # AI's limits, instead of refusing it (0.1.163)
-            answer = stream_answer(key, base, history[-30:], model, extra={"gink_fit": True})
+            answer = stream_answer(key, base, with_chat_memory(history, memory), model, extra={"gink_fit": True})
             history.append({"role": "assistant", "content": answer})
+            convo = [m for m in history if m.get("role") in ("user", "assistant")]
+            memory = chat_memory_update(key, base, convo, memory)
         except KeyboardInterrupt:
             print("\n(stopped)")
             history.pop()
@@ -647,8 +966,17 @@ def main(argv=None) -> int:
             ag.add_argument("--env", default="remote", help="an environment id (default: a new one)")
             ag.add_argument("--continue", dest="previous", default="", help="an interaction id to continue")
             ag.add_argument("--max-steps", type=int, default=30, help="1-60 (default 30)")
+            ag.add_argument("--project", default="", help="a Workspace project's id: its instructions, files and chats")
+            ag.add_argument("--effort", default="", choices=["", "auto", "low", "medium", "high"],
+                            help="how hard it thinks (default auto: high to plan and to check, medium in between)")
+            ag.add_argument("--no-review", action="store_true", help="don't check the answer against the task first")
             b = ag.parse_args(argv[1:])
-            return show_agent_result(run_agent(key, base, " ".join(b.task), b.env, b.previous, b.max_steps))
+            return show_agent_result(run_agent(key, base, " ".join(b.task), b.env, b.previous, b.max_steps, b.project,
+                                               b.effort, not b.no_review))
+        if argv[:1] in (["projects"], ["project"]):    # the Workspace's projects (0.1.169)
+            return projects_command(key, base, argv[1:])
+        if argv[:1] == ["run"]:                        # code in Gink's sandbox (0.1.169)
+            return run_code_command(key, base, argv[1:])
         if argv[:1] == ["workspace"]:                 # your workspace; admins: healthcare mode's safety report
             if argv[1:2] == ["safety"]:
                 days = 30
@@ -704,9 +1032,15 @@ def main(argv=None) -> int:
                 raise GinkError(str(exc))
             stream_answer(key, base, [{"role": "user", "content": content}])
             return 0
+        if argv[:1] == ["read"] and len(argv) > 1 and not argv[1].lower().startswith(("http://", "https://")):
+            return read_file_command(key, base, argv[1], " ".join(argv[2:]).strip())    # a file (0.1.165)
+        if argv[:1] in (["site"], ["sites"]):         # websites Gink hosts (0.1.165)
+            return site_command(key, base, argv)
+        if argv[:1] == ["news"] and len(argv) == 1:   # today's stories, each with its own video (0.1.166)
+            return news_command(key, base)
         if argv[:1] == ["read"]:                      # a link: a page, a PDF, a post, a reel -- opened by Gink (0.1.164)
-            if len(argv) < 2 or not argv[1].lower().startswith(("http://", "https://")):
-                raise GinkError('gink read URL ["question"]   e.g. gink read https://www.facebook.com/reel/2322629778521786')
+            if len(argv) < 2:
+                raise GinkError('gink read URL|FILE ["question"]   e.g. gink read https://www.facebook.com/reel/2322629778521786')
             question = " ".join(argv[2:]).strip()
             if question:                              # the server opens the link for the answer
                 stream_answer(key, base, [{"role": "user", "content": f"{question}\n\n{argv[1]}"}], extra={"gink_web": "auto"})
@@ -853,6 +1187,18 @@ def main(argv=None) -> int:
                 print(r.get("note") or "Nothing lasting to remember in that.")
             return 0
         if argv[:1] in (["remember"], ["memories"], ["forget"]):    # what Gink remembers (the same as the apps)
+            def memory_id(short: str) -> str:            # the id, or the start of it that `gink memories` shows
+                rows = _env_call(key, base, "GET", "/memories").json()["data"]
+                hits = [m["id"] for m in rows if m["id"] == short] or [m["id"] for m in rows if m["id"].startswith(short)]
+                if len(hits) != 1:
+                    raise GinkError("No memory with that id." if not hits else "More than one memory starts with that: use more of its id.")
+                return hits[0]
+            if argv[:2] == ["memories", "edit"]:          # new words for a memory (0.1.167); it keeps its id
+                if len(argv) < 4:
+                    raise GinkError('gink memories edit ID "I live in Kigali now"   (ids: gink memories)')
+                m = _env_call(key, base, "PATCH", f"/memories/{memory_id(argv[2])}", json={"text": " ".join(argv[3:])}).json()
+                print("Changed: " + m["text"])
+                return 0
             if argv[0] == "remember":
                 if len(argv) < 2:
                     raise GinkError('gink remember "I live in Nairobi"')
@@ -862,7 +1208,7 @@ def main(argv=None) -> int:
             elif argv[0] == "forget":
                 if len(argv) < 2:
                     raise GinkError("gink forget ID   (ids: gink memories)")
-                _env_call(key, base, "DELETE", f"/memories/{argv[1]}")
+                _env_call(key, base, "DELETE", f"/memories/{memory_id(argv[1])}")
                 print("Forgotten.")
             else:
                 rows = _env_call(key, base, "GET", "/memories").json()["data"]
@@ -871,6 +1217,8 @@ def main(argv=None) -> int:
                 if not rows:
                     print('Nothing yet. Add one: gink remember "I prefer short answers"')
             return 0
+        if argv[:1] == ["usage"]:                       # today's allowance, and the last days (0.1.167)
+            return usage_command(key, base, argv[1:])
         if argv[:1] == ["export"]:                      # everything on the server, as a ZIP
             out = argv[1] if len(argv) > 1 else f"gink-data-{time.strftime('%Y-%m-%d')}.zip"
             data = _env_call(key, base, "GET", "/account/export.zip").content
@@ -907,6 +1255,7 @@ def main(argv=None) -> int:
                         help="save the finished things in the answer (pages, SVGs, documents, code files) in DIR")
         ap.add_argument("--schedule", action="store_true", help="make the scheduled tasks the answer offers")
         ap.add_argument("--no-auto", action="store_true", help="don't read linked pages or code, or search by itself")
+        ap.add_argument("--project", default="", help="a Workspace project's id: the answer knows the project")
         a = ap.parse_args(argv)
         model = "gink-search" if a.search else a.model
 
@@ -922,6 +1271,8 @@ def main(argv=None) -> int:
         messages = ([{"role": "system", "content": a.system}] if a.system else []) + \
                    [{"role": "user", "content": with_piped_text(question, piped)}]
         extra = {} if a.no_auto else {"gink_web": "auto", "gink_code": True}   # like the apps (0.1.161)
+        if a.project:
+            extra["gink_project"] = project_id(key, base, a.project)
         if a.save_artifacts is not None:
             extra["gink_artifacts"] = True
         if a.schedule:

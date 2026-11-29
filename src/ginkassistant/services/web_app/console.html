@@ -204,6 +204,9 @@
           <select id="ag-env" aria-label="Workspace"><option value="remote">New workspace</option></select>
           <label><input type="checkbox" id="ag-web" checked> Web search</label>
           <label><input type="checkbox" id="ag-files" checked> Files</label>
+          <select id="ag-project" aria-label="Project"><option value="">No project</option></select>
+          <select id="ag-effort" aria-label="How hard it thinks" title="How hard it thinks: Auto thinks hardest to plan and to check its answer">
+            <option value="auto">Thinking: auto</option><option value="high">Thinking: high</option><option value="medium">Thinking: medium</option><option value="low">Thinking: low</option></select>
           <button id="ag-run">Run agent</button><button class="ghost" id="ag-stop" hidden>Stop</button></div>
         <div class="row" style="margin-top:6px">
           <span class="note">Or run it on a schedule:</span>
@@ -468,6 +471,13 @@ cat notes.txt | gink "summarise this"</code></pre>
   // ---- agents
   var AG = { id: "", reader: null };
   function loadAgents() {
+    api("/dev/projects").then(json).then(function (j) {         // run it inside a Workspace project (0.1.169)
+      var ps = $("ag-project"), was = ps.value;
+      ps.innerHTML = ""; ps.appendChild(new Option("No project", ""));
+      (j.data || []).forEach(function (p) { ps.appendChild(new Option(p.emoji + " " + p.name, p.id)); });
+      ps.value = Array.prototype.some.call(ps.options, function (o) { return o.value === was; }) ? was : "";
+      ps.hidden = !(j.data || []).length;
+    }).catch(function () {});
     return Promise.all([api("/dev/interactions").then(json), api("/dev/environments").then(json)]).then(function (r) {
       var runs = r[0].data || [], envs = r[1].data || [], sel = $("ag-env"), keep = sel.value;
       sel.innerHTML = ""; sel.appendChild(new Option("New workspace", "remote"));
@@ -539,10 +549,13 @@ cat notes.txt | gink "summarise this"</code></pre>
     var input = $("ag-input").value.trim(); if (!input) { $("ag-err").textContent = "Write a task first."; return; }
     var tools = []; if ($("ag-files").checked) tools.push("files"); if ($("ag-web").checked) tools.push("web_search");
     if (!tools.length) { $("ag-err").textContent = "Choose at least one: files or web search."; return; }
+    tools.push("calculate");                                  // exact numbers, always (0.1.169)
     $("ag-err").textContent = ""; $("ag-live").hidden = false; $("ag-steps").innerHTML = ""; $("ag-out").textContent = "";
     $("ag-files-note").textContent = ""; $("ag-status").textContent = "\u00b7 starting\u2026";
     $("ag-run").disabled = true; $("ag-stop").hidden = false;
-    api("/dev/interactions", { body: { input: input, environment: $("ag-env").value, tools: tools, stream: true } }).then(function (r) {
+    var run = { input: input, environment: $("ag-env").value, tools: tools, stream: true, effort: $("ag-effort").value };
+    if ($("ag-project").value) run.project = $("ag-project").value;
+    api("/dev/interactions", { body: run }).then(function (r) {
       if (!r.ok) return json(r);
       var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", type = "";
       AG.reader = reader;

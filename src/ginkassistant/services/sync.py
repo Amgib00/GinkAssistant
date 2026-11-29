@@ -1,5 +1,5 @@
 """
-Keeps chats, Workspace items (tasks / reminders / events) and memories in
+Keeps chats, Workspace items (tasks / reminders / events), memories and Workspace projects (0.1.169) in
 step across your devices through your Gink server's /sync endpoint.
 
 * Runs while you're signed in: once at start, every SYNC_INTERVAL seconds,
@@ -34,6 +34,7 @@ class SyncService:
         self.email = (email or "").lower()
         self.sources = {"chats": history, "items": items, "memories": memory}
         self.profile = None             # set after creation: services/profile.py ProfileStore
+        self.projects = None            # set after creation: services/projects.py ProjectStore (0.1.169)
         self.on_status = on_status or (lambda s: None)
         self.on_remote_change = on_remote_change or (lambda counts: None)
         self._running = False
@@ -73,6 +74,8 @@ class SyncService:
             last_push = float(state.get("last_push", 0))
             if self.profile is not None:
                 self.sources["profile"] = self.profile
+            if self.projects is not None:
+                self.sources["projects"] = self.projects
             push = {k: src.changes_since(last_push) for k, src in self.sources.items() if src is not None}
             async with httpx.AsyncClient(timeout=25) as client:
                 resp = await client.post(f"{self.base_url_fn().rstrip('/')}/sync",
@@ -107,6 +110,14 @@ class SyncService:
             return False
         finally:
             self._busy = False
+
+    async def sync_again(self) -> bool:
+        """Settings > Sync > "Sync everything again" (0.1.167): the next round asks the account for everything, from the
+        beginning. Nothing here is lost: for each chat and memory, the newest copy still wins."""
+        state = self._load()
+        state["since"] = 0
+        self._save(state)
+        return await self.sync_once()
 
     # -- background loop ---------------------------------------------------
     def changed(self):

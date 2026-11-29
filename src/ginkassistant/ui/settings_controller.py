@@ -25,14 +25,48 @@ STATUS_LABELS = {"success": "Paid", "pending": "Pending", "failed": "Not complet
 BOOL_KEYS = {"read_aloud", "notify_reminders", "notify_system", "briefing_enabled", "briefing_speak", "use_memory",
              "web_search", "video_suggestions", "single_keys", "wake_enabled", "wake_followup", "wake_front",
              "wake_background", "briefing_projects", "use_location", "agent_confirm", "send_errors",
-             "wake_short", "memory_suggest", "people_on", "memory_sensitive", "location_metadata"}
+             "wake_short", "memory_suggest", "people_on", "memory_sensitive", "location_metadata",
+             # 0.1.167
+             "spellcheck", "notify_sound", "follow_answer", "code_wrap", "notify_answers", "notify_tasks", "quiet_on",
+             "voice_sounds", "voice_captions", "read_links", "watch_videos", "maps", "artifacts", "run_code", "chat_memory",
+             "briefing_weather", "briefing_plans", "briefing_news"}
 CHOICES = {"app_lock_after": {"1", "5", "15", "60", "launch"},
            "effort": {"low", "medium", "high", "extra", "max"}, "theme": {"system", "light", "dark"}, "chat_font": {"sans", "serif", "mono"},
            "motion": {"system", "reduced"}, "voice_speed": {"slow", "normal", "fast"},
            "reply_language": set(languages.BY_CODE), "send_key": {"enter", "mod"},
            "speech_lang": SPEECH_LANG_CODES,
            "style_base": set(personality.STYLES), "style_warmth": personality.LEVELS,
-           "style_enthusiasm": personality.LEVELS, "style_emoji": personality.LEVELS, "style_headers": personality.LEVELS}
+           "style_enthusiasm": personality.LEVELS, "style_emoji": personality.LEVELS, "style_headers": personality.LEVELS,
+           # 0.1.167
+           "text_size": {"small", "default", "large", "larger"}, "chat_width": {"default", "wide"}, "open_with": {"new", "last"},
+           "auto_delete": {"never", "30", "90", "365"}, "units": {"auto", "metric", "imperial"}, "temp_unit": {"auto", "c", "f"},
+           "time_format": {"auto", "24", "12"}, "briefing_days": {"every", "weekdays", "weekends"}}
+TIME_KEYS = {"quiet_from", "quiet_to"}                    # HH:MM
+TEXT_PREFS = {"home_place": 200, "work_place": 200}       # Settings > Location > Saved places
+# how the page looks and behaves (settings_page.js PAGE): sent with set_page_prefs()
+PAGE_KEYS = ("text_size", "chat_width", "follow_answer", "code_wrap", "spellcheck", "run_code", "notify_sound",
+             "quiet_on", "quiet_from", "quiet_to", "voice_sounds", "voice_captions")
+
+
+def _platform_text() -> str:
+    """Settings > About > Device: "macOS 10.15 (Intel)", "Windows 11", "Android 14"... (0.1.167)."""
+    import platform
+    try:
+        from ..services import platform_utils
+        if platform_utils.is_android():
+            return "Android"
+    except Exception:
+        pass
+    system = platform.system()
+    if system == "Darwin":
+        ver = platform.mac_ver()[0]
+        chip = "Apple silicon" if platform.machine() == "arm64" else "Intel"
+        return f"macOS {ver} ({chip})" if ver else "macOS"
+    if system == "Windows":
+        return f"Windows {platform.release()}"
+    if system == "Linux":
+        return "Linux " + platform.release().split("-")[0]
+    return system or "This device"
 
 
 def _first_words(session: dict) -> str:
@@ -94,6 +128,8 @@ class SettingsController:
         profile_note = (profile.as_prompt if profile else (lambda: ""))
         memory_note = (self.app.memory.as_prompt if p.get("use_memory", True) else (lambda: ""))
         self.brain.memory_provider = lambda: profile_note() + memory_note()
+        self.brain.capabilities = lambda: {k: prefs.load(self.app).get(k, True) is not False   # Settings (0.1.167)
+                                           for k in ("maps", "artifacts", "read_links", "chat_memory")}
         runner.profile_note = profile_note
         self.app.task_scheduler.notifications_enabled = lambda: bool(prefs.load(self.app).get("notify_reminders", True))
         if p.get("model"):
@@ -115,15 +151,26 @@ class SettingsController:
                                    "use_memory", "web_search", "video_suggestions", "speech_lang", "send_key",
                                    "single_keys", "wake_enabled", "wake_followup", "wake_front", "wake_background",
                                    "briefing_projects", "send_errors", "wake_short", "memory_suggest",
-                                   "app_lock", "app_lock_after", "people_on", "memory_sensitive", "location_metadata")}
+                                   "app_lock", "app_lock_after", "people_on", "memory_sensitive", "location_metadata",
+                                   "effort", "auto_delete", "open_with", "notify_answers", "notify_tasks", "read_links",
+                                   "watch_videos", "maps", "artifacts", "chat_memory", "units", "temp_unit", "time_format",
+                                   "home_place", "work_place", "briefing_days", "briefing_weather", "briefing_plans",
+                                   "briefing_news") + PAGE_KEYS}
         v.update(voice=self.selected_voice["value"], model=self.brain.preferred_model,
                  city=prefs.city(self.app), server_url=server_config.saved_url(self.app) or "",
                  launch_at_login=bool(launch_at_login.is_supported() and launch_at_login.is_enabled()))
         v["reply_language"] = languages.normalise(v.get("reply_language") or "auto")
         prof = self.app.profile.get() if getattr(self.app, "profile", None) else {}
         v.update(full_name=prof.get("full_name", ""), nickname=prof.get("nickname", ""),
-                 work=prof.get("work", ""), instructions=prof.get("instructions", ""))
+                 work=prof.get("work", ""), instructions=prof.get("instructions", ""), about_me=p.get("about_me", ""))
         return v
+
+    def _chat_count(self) -> int:
+        """How many chats this device keeps (Settings > Storage), 0 before the chat history is ready."""
+        try:
+            return len(self.brain.history.get_meta()) if getattr(self.brain, "history", None) is not None else 0
+        except Exception:
+            return 0
 
     def _info(self) -> dict:
         sync = getattr(self.app, "_sync_service", None)
@@ -152,7 +199,9 @@ class SettingsController:
                 "location_text": self._location_text(),
                 "notify_where": system_notify.where(), "notify_status": system_notify.status(),   # 0.1.162
                 "lock_kind": getattr(self, "lock_kind", ""),             # "Face ID", "Touch ID", "Windows Hello"...
-                "care": bool(getattr(self, "care", False))}              # a healthcare workspace: People is off
+                "care": bool(getattr(self, "care", False)),              # a healthcare workspace: People is off
+                "platform": _platform_text(), "data_dir": str(data_dir(self.app)),                  # About, Storage (0.1.167)
+                "chat_count": self._chat_count()}
         if not getattr(self, "_langs_sent", False):
             info["languages"] = [[c, n, e, x] for c, n, e, x in languages.LANGUAGES]
             self._langs_sent = True
@@ -162,7 +211,7 @@ class SettingsController:
         return info
 
     def _lists(self) -> dict:
-        return {"memories": [{"uid": m["uid"], "text": m["text"]} for m in self.app.memory.list()]}
+        return {"memories": [{"uid": m["uid"], "text": m["text"], "created": m.get("created", 0)} for m in self.app.memory.list()]}
 
     async def push(self, extra_info: dict = None, extra_lists: dict = None):
         info = self._info()
@@ -183,6 +232,9 @@ class SettingsController:
         p = self.p()
         await self.web.set_keyboard_prefs({"send_mod": p.get("send_key") == "mod",
                                            "single_keys": bool(p.get("single_keys", True))})
+        set_page = getattr(self.web, "set_page_prefs", None)            # text size, chat width, quiet hours... (0.1.167)
+        if set_page is not None:
+            await set_page({k: p.get(k) for k in PAGE_KEYS})
         await self.web.set_voice_config(self.voice_config())
 
     async def refresh(self, panel: str = ""):
@@ -209,6 +261,22 @@ class SettingsController:
                 self._plan, self._pro_until = st.get("plan", "free"), st.get("pro_until", 0)
             except Exception:
                 pass
+        if token and panel in ("usage", ""):                  # the last 30 days (0.1.167)
+            try:
+                extra_info["usage_days"] = (await asyncio.wait_for(ApiClient(self.app.state.base_url).usage_history(token, 30), timeout=8)).get("days", [])
+            except Exception:
+                extra_info["usage_days_error"] = "The last 30 days aren't available right now (offline, or the server is older)."
+        if token and panel == "account":                      # when the account was made, and how you sign in
+            try:
+                extra_info["account"] = await asyncio.wait_for(api.account_info(token), timeout=8)
+            except Exception:
+                pass
+        if panel == "help":                                   # Gink's status
+            try:
+                st = await asyncio.wait_for(api.status(), timeout=8)
+                extra_info["status_text"] = (st.get("message") or "Everything is working.") if st else "Couldn't check right now."
+            except Exception:
+                extra_info["status_text"] = "Couldn't check right now (offline?)."
         if token and panel == "account":                      # two-step verification
             try:
                 status = await asyncio.wait_for(api.twofa_status(token), timeout=8)
@@ -353,6 +421,13 @@ class SettingsController:
             if value not in CHOICES[key]:
                 return
             prefs.save(self.app, **{key: value})
+        elif key in TIME_KEYS:                        # quiet hours (0.1.167)
+            import re as _re
+            if not _re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(value or "")):
+                return
+            prefs.save(self.app, **{key: str(value)})
+        elif key in TEXT_PREFS:                       # saved places
+            prefs.save(self.app, **{key: " ".join(str(value or "").split())[:TEXT_PREFS[key]]})
         elif key == "voice" and value in voice_bridge.VOICES:
             prefs.save(self.app, voice=value)
         elif key == "model" and value:
@@ -374,6 +449,10 @@ class SettingsController:
         self.apply_all()
         if key in ("theme", "chat_font", "motion"):
             await self.apply_appearance()
+        if key == "auto_delete" and value != "never":     # old chats go now, and every few hours after (main screen)
+            removed = self.on_auto_delete() if self.on_auto_delete else 0
+            await self.web.settings_toast(f"Chats untouched for {value} days are deleted on all your devices"
+                                          + (f" — {removed} just now." if removed else ". Pinned chats stay."))
         await self.push()
 
     async def on_action(self, name: str, value=None):
@@ -393,6 +472,8 @@ class SettingsController:
     on_open_chat = None                # main screen: open a chat (a scheduled task's)
     on_task_ran = None                 # main screen: sync a few times so a "Run now" result shows soon
     on_wake_change = None              # main screen: start / stop listening for "Hey Gink"
+    on_auto_delete = None              # main screen: delete chats older than Settings > Privacy says (0.1.167) -> count
+    on_sync_again = None               # main screen: download everything from the account again
     wake_status_fn = None
     wake_supported = True
     wake_android = False               # Android: on-device wording + "Keep listening in the background"
@@ -993,6 +1074,143 @@ class SettingsController:
             bits.append(f"Skipped {found['skipped']} Gink never keeps (like passwords or numbers).")
         await self.web.settings_toast(" ".join(bits), "ok" if added else "err")
         await self.push()
+
+    # ---- 0.1.167 --------------------------------------------------------------------
+    async def _a_memory_add(self, text):
+        """Gink's memory > Add: what the person typed, kept like anything Gink remembers (it syncs)."""
+        try:
+            saved = self.app.memory.add(str(text or "")[:300])
+        except ValueError as exc:
+            return await self.web.settings_toast(str(exc), "err")
+        await self.push()
+        await self.web.settings_toast("Updated in memory." if saved.get("replaced") else "Added to memory.")
+
+    async def _a_memory_edit(self, raw):
+        """Gink's memory > Edit: the same memory, new words (its id stays, so every device gets the edit)."""
+        import json as _json
+        try:
+            v = _json.loads(raw) if isinstance(raw, str) else dict(raw or {})
+            self.app.memory.update(str(v.get("id") or ""), str(v.get("text") or ""))
+        except ValueError as exc:
+            await self.web.settings_toast(str(exc), "err")
+        await self.push()
+
+    async def _a_save_about_me(self, text):
+        prefs.save(self.app, about_me=str(text or "")[:2000])
+        self.apply_all()
+        await self.push()
+        await self.web.settings_toast("Saved — Gink will keep it in mind in every chat.")
+
+    async def _a_receipt(self, reference):
+        """Settings > Billing: one payment's receipt, saved where the person chooses."""
+        token = getattr(self.app, "session_token", None)
+        if not token or not reference:
+            return
+        data = await ApiClient(self.app.state.base_url).receipt(token, str(reference))
+
+        def write(path):
+            with open(path, "wb") as f:
+                f.write(data)
+        path = await data_export.save_with_dialog(self.app, f"gink-receipt-{str(reference)[:24]}.html", ["html"], write)
+        if path:
+            await self.web.settings_toast(f"Saved to {path}")
+
+    async def _a_delete_all_shared(self, _):
+        token = getattr(self.app, "session_token", None)
+        if not token:
+            return
+        api = ApiClient(self.app.state.base_url)
+        links = await api.shared_links(token)
+        for x in links:
+            await api.delete_shared(token, str(x.get("id")))
+        await self.web.settings_toast(f"Deleted {len(links)} link{'s' if len(links) != 1 else ''}: they no longer work.")
+        await self.refresh("privacy")
+
+    async def _a_disconnect_all(self, _):
+        token = getattr(self.app, "session_token", None)
+        if not token:
+            return
+        api = ApiClient(self.app.state.base_url)
+        found = (await api.connected_list(token)).get("services", [])
+        for s in found:
+            if s.get("connected"):
+                await api.connected_disconnect(token, str(s["id"]))
+        await self.web.settings_toast("Disconnected. Gink can no longer use them.")
+        await self.refresh("connected")
+
+    async def _a_sync_again(self, _):
+        if not self.on_sync_again:
+            return
+        ok = await self.on_sync_again()
+        await self.web.settings_toast("Downloading everything from your account again…" if ok else "Couldn't sync right now.",
+                                      "ok" if ok else "err")
+        await self.push()
+
+    async def _a_check_updates(self, _):
+        from ..services import updates
+        current = getattr(self.app, "version", None) or "0.1.0"
+        latest = await ApiClient(self.app.state.base_url).latest_version()
+        v = str(latest.get("version") or "").lstrip("v")
+        if not v:
+            return await self.web.settings_toast("Couldn't check right now. Try again in a minute.", "err")
+        if updates.version_tuple(v) <= updates.version_tuple(current):
+            return await self.web.settings_toast(f"You have the newest version ({current}).")
+        name = updates.asset_name()
+        url = ((latest.get("assets") or {}).get(name) if name else None) or latest.get("page") or \
+            "https://amgib00.github.io/GinkAssistant/download.html"
+        await self.web.settings_toast(f"Gink {v} is out — opening it.")
+        await self.open_url(url)
+
+    async def _a_reset_settings(self, _):
+        """Settings > Advanced > Reset all settings: every setting to how it started (the ones that follow the account,
+        everywhere). Chats, memories, prompts and the account stay; so do Lock Gink, People and this device's markers."""
+        keep = {k: v for k, v in self.p().items() if k in ("app_lock", "app_lock_after", "people_on", "policy_seen",
+                                                            "voice_intro_seen", "briefing_last_date", "city", "briefing_city")}
+        fresh = dict(prefs.DEFAULTS, **keep)
+        prefs.save(self.app, **fresh)
+        self.apply_all()
+        await self.apply_appearance()
+        if self.on_wake_change:
+            await self.on_wake_change()
+        await self.push()
+        await self.web.settings_toast("Settings are back to how they started.")
+
+    async def _a_copy_text(self, text):
+        from ..services.actions.computer import ComputerControl
+        try:
+            r = await asyncio.to_thread(ComputerControl().copy_to_clipboard, str(text or ""))
+        except Exception:
+            r = {"ok": False}
+        await self.web.settings_toast("Copied." if r.get("ok") else "Couldn't copy here: select the text and copy it.",
+                                      "ok" if r.get("ok") else "err")
+
+    async def _a_org_rename(self, name):
+        name = " ".join(str(name or "").split())
+        if not name:
+            return await self.web.settings_toast("Write the new name first.", "err")
+        await self._org("PUT", "/org/settings", {"name": name}, "Renamed.")
+
+    async def _a_org_admin(self, raw):
+        import json as _json
+        try:
+            v = _json.loads(raw) if isinstance(raw, str) else dict(raw or {})
+        except Exception:
+            return
+        await self._org("POST", "/org/admin", {"email": str(v.get("email") or ""), "admin": bool(v.get("admin"))},
+                        "They’re an admin now." if v.get("admin") else "They’re a member now.")
+
+    async def _a_tsk_save(self, raw):
+        """Settings > Scheduled tasks > Edit: the task's words, how often, when and the email choice."""
+        import json as _json
+        try:
+            v = _json.loads(raw) if isinstance(raw, str) else dict(raw or {})
+        except Exception:
+            return
+        tid = str(v.pop("id", "") or "")
+        body = {k: v[k] for k in ("task", "every", "at", "day", "date", "notify_email") if k in v}
+        if not tid or not str(body.get("task") or "").strip():
+            return await self.web.settings_toast("Write the task first.", "err")
+        await self._tsk(lambda api, token: api.task_update(token, tid, body), "Saved.")
 
     async def _a_forget_all(self, _):
         n = self.app.memory.clear()

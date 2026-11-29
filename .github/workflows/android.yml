@@ -4,12 +4,20 @@
 #           32-bit (armeabi-v7a). Chaquopy supports 32-bit only up to Python 3.11, and Pillow,
 #           psutil and fpdf2 have no 32-bit builds there, so this edition leaves them out
 #           (Gink falls back: photos as the page prepared them, a built-in PDF writer...).
+# Release key (0.1.168): with the ANDROID_* secrets on GitHub (bash tools/make_android_key.sh makes the key and
+# adds them), both APKs are release builds signed with Gink's own key, and the 64-bit edition also makes
+# Gink-android.aab, the bundle the Google Play Store takes. Without them: debug APKs, as before.
 # Run it: Actions -> "Android build" -> Run workflow. Result: the run's page -> Artifacts.
 name: Android build
 
 on:
   workflow_dispatch:
-  workflow_call:          # used by release.yml
+  workflow_call:          # used by release.yml (which passes the secrets on)
+    secrets:
+      ANDROID_KEYSTORE_BASE64: { required: false }
+      ANDROID_KEYSTORE_PASSWORD: { required: false }
+      ANDROID_KEY_ALIAS: { required: false }
+      ANDROID_KEY_PASSWORD: { required: false }
   push:
     branches: [main]
     paths: ["src/**", "pyproject.toml", "icons/**", ".github/workflows/android.yml"]
@@ -33,7 +41,12 @@ jobs:
             lite: "yes"
     name: Android (${{ matrix.edition }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      GINK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      GINK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      GINK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -56,18 +69,46 @@ jobs:
               print('android_abis=["armeabi-v7a"]')
           PY
           cat overrides.txt
+      - name: Release key
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "SIGNED=no" >> "$GITHUB_ENV"
+            echo "::notice::No Android release key on GitHub yet: debug APKs, as before. For release-signed APKs and a Play Store bundle, run 'bash tools/make_android_key.sh' once on your computer."
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/gink-release.jks"
+          echo "GINK_KEYSTORE=$RUNNER_TEMP/gink-release.jks" >> "$GITHUB_ENV"
+          echo "SIGNED=yes" >> "$GITHUB_ENV"
+          python tools/android_signing.py ginkassistant >> overrides.txt      # Gradle signs the release builds
+          echo "Release builds, signed with Gink's key ($GINK_KEY_ALIAS)."
       - name: Create and build the APK
+        env:
+          EDITION: ${{ matrix.edition }}
+          APK_NAME: ${{ matrix.apk }}
         run: |
           ARGS=()
           while IFS= read -r line; do [ -n "$line" ] && ARGS+=(-C "$line"); done < overrides.txt
           briefcase create android -a ginkassistant --no-input "${ARGS[@]}"
-          briefcase build android -a ginkassistant --no-input "${ARGS[@]}"
-          APK=$(find build/ginkassistant/android -name "*.apk" | head -1)
+          if [ "$SIGNED" = "yes" ]; then
+            briefcase package android -a ginkassistant -p apk --no-input "${ARGS[@]}"
+            APK=$(ls dist/*.apk | head -1)
+            if [ "$EDITION" = "64-bit" ]; then                     # the Play Store's bundle: 64-bit phones
+              briefcase package android -a ginkassistant -p aab --no-input "${ARGS[@]}"
+              cp "$(ls dist/*.aab | head -1)" Gink-android.aab
+            fi
+          else
+            briefcase build android -a ginkassistant --no-input "${ARGS[@]}"
+            APK=$(find build/ginkassistant/android -name "*.apk" | head -1)
+          fi
           echo "Built: $APK"
-          cp "$APK" "${{ matrix.apk }}"
-          unzip -l "${{ matrix.apk }}" | grep -oE "lib/[^/]+/" | sort -u
+          cp "$APK" "$APK_NAME"
+          unzip -l "$APK_NAME" | grep -oE "lib/[^/]+/" | sort -u
+          APKSIGNER=$(find ~/.cache/briefcase/tools/android_sdk/build-tools -name apksigner -type f 2>/dev/null | sort | tail -1)
+          if [ -n "$APKSIGNER" ]; then "$APKSIGNER" verify --print-certs "$APK_NAME" | head -4; fi
       - uses: actions/upload-artifact@v7
         with:
           name: Gink-Android-${{ matrix.edition }}
-          path: ${{ matrix.apk }}
+          path: |
+            ${{ matrix.apk }}
+            Gink-android.aab
           retention-days: 14

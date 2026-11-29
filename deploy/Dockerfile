@@ -12,6 +12,8 @@ COPY src/ginkassistant/services/backend_server.py ./backend_server.py
 COPY src/ginkassistant/services/billing_catalog.py ./billing_catalog.py
 # Gink on the web (/app): the safe formatter and the pre-built web app (tools/build_web_app.py)
 COPY src/ginkassistant/services/markdown_render.py ./markdown_render.py
+# code blocks read the way they were meant, and plain words for emails (0.1.166; markdown_render.py imports it)
+COPY src/ginkassistant/services/md_fences.py ./md_fences.py
 COPY src/ginkassistant/services/attachments.py ./attachments.py
 # real-time information in answers (weather, time, currency...): backend_server._add_live_context
 COPY src/ginkassistant/services/live_info.py ./live_info.py
@@ -21,6 +23,8 @@ COPY src/ginkassistant/services/blob_store.py ./blob_store.py
 COPY src/ginkassistant/services/image_ideas.py ./image_ideas.py
 # what counts as a memory worth offering, and which facts replace older ones (web app, API)
 COPY src/ginkassistant/services/memory_rules.py ./memory_rules.py
+# each chat's own memory (0.1.166): /memory/chat and /v1/chat/memory
+COPY src/ginkassistant/services/chat_memory.py ./chat_memory.py
 # what Gink does with a photo (every client): works out what it needs, careful with health and patients
 COPY src/ginkassistant/services/vision_rules.py ./vision_rules.py
 # real maps (0.1.160): Gink's map style for /vmap/style.json; Gink's own links for Genie's prompt
@@ -31,8 +35,23 @@ COPY src/ginkassistant/services/web_reader.py ./web_reader.py
 COPY src/ginkassistant/services/code_reader.py ./code_reader.py
 # any link, seen and read (0.1.164): which site and kind, official previews, the shield (web_reader.py imports it)
 COPY src/ginkassistant/services/link_kinds.py ./link_kinds.py
+# a video a link leads to, watched whole (0.1.166; web_reader.py imports it; ffmpeg from imageio-ffmpeg)
+COPY src/ginkassistant/services/video_watch.py ./video_watch.py
+# Live News that shows what it says (0.1.166): each story with its own video, and the player page
+COPY src/ginkassistant/services/news_stories.py ./news_stories.py
 # every request fitted into the AI model's limits (0.1.163): long chats, artifacts, plain-words refusals
 COPY src/ginkassistant/services/context_fit.py ./context_fit.py
+# the Workspace's projects (0.1.169): kinds, limits and what a project's chat or agent reads
+COPY src/ginkassistant/services/projects.py ./projects.py
+# agents work out numbers exactly (0.1.169): the calculate tool
+COPY src/ginkassistant/services/safe_math.py ./safe_math.py
+# running code safely (0.1.169): Python and JavaScript in WebAssembly -- OFF until GINK_CODE_SANDBOX=on. Its runtimes
+# are fetched here, checked against pinned SHA-256 hashes and compiled once (a failed download just leaves it off).
+COPY src/ginkassistant/services/code_sandbox.py ./code_sandbox.py
+COPY tools/fetch_sandbox.py /tmp/gink-fetch/tools/fetch_sandbox.py
+COPY src/ginkassistant/services/code_sandbox.py /tmp/gink-fetch/src/ginkassistant/services/code_sandbox.py
+RUN python /tmp/gink-fetch/tools/fetch_sandbox.py /srv/sandbox --precompile --optional && rm -rf /tmp/gink-fetch
+ENV GINK_SANDBOX_DIR=/srv/sandbox
 COPY src/ginkassistant/services/web_app ./web_app
 # server-only libraries (0.1.161: Mermaid for diagram artifacts) -- not in the apps' packages
 COPY deploy/vendor ./vendor

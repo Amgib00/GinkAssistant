@@ -66,6 +66,15 @@
   .m .md .code-block-bar button { background:none; color:var(--muted); padding:3px 8px; font-size:12px; font-weight:550; border-radius:6px; }
   .m .md .code-block-bar button:hover { background:var(--sel); color:var(--text); }
   .m .md .codehilite pre { margin:0; padding:8px 12px 12px; overflow-x:auto; white-space:pre; font:12.5px/1.55 ui-monospace,Menlo,Consolas,monospace; }
+  .m .md .code-cut { padding:6px 12px 8px; font-size:12px; color:var(--muted); border-top:1px dashed var(--line); }
+  /* ```markdown blocks (0.1.166): formatted, with Source and Copy */
+  .m .md .md-block { margin:8px 0; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .m .md .md-block-bar { display:flex; align-items:center; gap:4px; padding:5px 8px 5px 12px; background:var(--code); border-bottom:1px solid var(--line); }
+  .m .md .md-block-label { flex:1; font-size:12px; color:var(--muted); }
+  .m .md .md-block-bar button { background:none; color:var(--muted); padding:3px 8px; font-size:12px; font-weight:550; border-radius:6px; box-shadow:none; }
+  .m .md .md-block-bar button:hover, .m .md .md-block-bar button.on { background:var(--sel); color:var(--text); }
+  .m .md .md-block-body { padding:2px 12px 4px; }
+  .m .md .md-block-src { margin:0; padding:8px 12px 12px; white-space:pre-wrap; font:12.5px/1.55 ui-monospace,Menlo,Consolas,monospace; background:var(--code); }
   /*__GINK_CODE_CSS__*/
   .ask { border-top:1px solid var(--line); padding:10px; }
   .ask textarea { width:100%; min-height:70px; max-height:200px; border:1px solid var(--line); border-radius:12px; padding:10px; background:var(--bg); resize:vertical; }
@@ -223,6 +232,8 @@
     #work > .files #tree { flex:1; overflow:auto; }
     .rs { border-top:1px solid var(--line); padding:10px 4px 4px; }
     .rs-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 8px; font-size:13.5px; }
+    .rs-link { color:var(--text); font-weight:650; text-decoration:none; border-radius:999px; padding:5px 12px; box-shadow:inset 0 0 0 1.5px var(--line); }
+    .rs-link:hover { background:var(--sel); }
     .s-center { display:none; }
   }
   /* the start screen's welcome: text and examples on the left, starter cards on the right (glow on hover) */
@@ -345,7 +356,8 @@
       <div class="rs-row"><span>Lock</span><button class="ghost" type="button" id="lock-btn" aria-pressed="false" title="Lock Genie with Touch ID, Face ID or Windows Hello (the app) or a passkey (a browser)">Off</button></div>
       <div class="rs-row"><span>Mode</span><button class="ghost mode-btn" type="button" aria-pressed="false" title="Plan first: Genie proposes a plan before changing anything">Auto</button></div>
       <div class="rs-row"><span>Model</span><span class="note">Gink Crystal</span></div>
-      <div class="rs-row"><span>Runs in</span><span class="note">Browser sandbox</span></div></div>
+      <div class="rs-row"><span>Runs in</span><span class="note">Browser sandbox</span></div>
+      <div class="rs-row"><span>Gink&rsquo;s settings</span><a class="rs-link" href="/app#settings" target="_blank" rel="noopener" title="Memory, privacy, usage, capabilities and the rest of your settings, in Gink on the web">Open</a></div></div>
   </nav>
   <section class="editor">
     <div class="ebar"><span class="name" id="fname">Choose a file</span><span class="dirty" id="dirty" hidden>&bull;</span>
@@ -607,7 +619,7 @@
       var dir = f.path.indexOf("/") > 0 ? f.path.slice(0, f.path.lastIndexOf("/")) : "";
       if (dir && dir !== lastDir) tree.appendChild(el("div", "dir", dir + "/"));
       lastDir = dir;
-      var b = el("button", "file" + (f.path === S.path ? " on" : ""), (dir ? "\u2003" : "") + (f.picture ? "\u25a3 " : "") + f.path.slice(dir ? dir.length + 1 : 0));
+      var b = el("button", "file" + (f.path === S.path ? " on" : ""), (dir ? "\u2003" : "") + (f.picture ? "\u25a3 " : f.document ? "\u25a4 " : "") + f.path.slice(dir ? dir.length + 1 : 0));
       b.title = f.path + " \u00b7 " + f.size + " bytes"; b.onclick = function () { openFile(f.path); };
       tree.appendChild(b);
     });
@@ -679,10 +691,17 @@
     $("fname").textContent = j.path + " \u00b7 picture"; $("delfile").hidden = false; $("renfile").hidden = false; $("save").disabled = true; $("dirty").hidden = true;
     $("run").hidden = true; renderTree();
   }
+  function showDocument(j) {                                // a PDF, Word, Excel, PowerPoint or LibreOffice file: its text
+    S.path = j.path; S.saved = j.text; $("code").value = j.text; $("code").disabled = false; $("code").readOnly = true;
+    $("code").scrollTop = 0; setTimeout(gutter, 0);
+    $("fname").textContent = j.path + " \u00b7 document"; $("delfile").hidden = false; $("renfile").hidden = false; setDirty();
+    $("run").hidden = true; renderTree();
+  }
   function loadFile(path) {                                   // no unsaved-changes question (e.g. after Genie changed files)
-    $("picview").hidden = true; $("code").hidden = false; $("edwrap").hidden = false;
+    $("picview").hidden = true; $("code").hidden = false; $("edwrap").hidden = false; $("code").readOnly = false;
     api("/genie/projects/" + encodeURIComponent(S.project.id) + "/file?path=" + encodeURIComponent(path)).then(function (j) {
       if (j.picture) return showPicture(j);
+      if (j.document) return showDocument(j);
       S.path = j.path; S.saved = j.content; $("code").value = j.content; $("code").disabled = false; $("code").scrollTop = 0; setTimeout(gutter, 0);
       $("fname").textContent = j.path; $("delfile").hidden = false; $("renfile").hidden = false; setDirty(); renderTree(); runButtons();
     }).catch(function (e) { say(e.message, true); });
@@ -758,6 +777,18 @@
       }).catch(function () {});
     }, 0);
   }
+  document.addEventListener("click", function (e) {           // ```markdown blocks: Source / Copy (0.1.166)
+    var b = e.target.closest && e.target.closest(".md-block-bar button[data-md-act]"); if (!b) return;
+    var block = b.closest(".md-block");
+    if (b.getAttribute("data-md-act") === "source") {
+      var src = block.querySelector(".md-block-src"), body = block.querySelector(".md-block-body"), show = !!(src && src.hidden);
+      if (!src || !body) return;
+      src.hidden = !show; body.hidden = show; b.classList.toggle("on", show); b.textContent = show ? "Formatted" : "Source";
+    } else {
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1400); };
+      if (navigator.clipboard) navigator.clipboard.writeText(block.getAttribute("data-md") || "").then(done, function () {}); else done();
+    }
+  });
   function codeOf(btn) { var b = btn.closest(".code-block"), c = b && (b.querySelector("code") || b.querySelector(".code-block-body")); return c ? c.textContent : ""; }
   window.copyCodeBlock = function (btn) {
     var text = codeOf(btn), done = function () { var t = btn.textContent; btn.textContent = "Copied"; setTimeout(function () { btn.textContent = t; }, 1400); };
@@ -998,7 +1029,8 @@
       .then(function () { genieWorking(false); $("go").disabled = false; });
   }
 
-  // ---- adding files: any text or code file; ZIPs are unpacked automatically; drag and drop works too
+  // ---- adding files: any text or code file, pictures, documents (PDF, Word, Excel, PowerPoint, LibreOffice: Genie
+  // reads their text); ZIPs are unpacked automatically; drag and drop works too
   function addFiles(list) {
     var files = Array.prototype.slice.call(list || []); if (!files.length) return;
     var target = S.project ? Promise.resolve(S.project.id)
@@ -1017,9 +1049,11 @@
               });
             }
             var text; try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch (e) { text = null; }
-            if (text === null || /\.(png|jpe?g|gif|webp|ico)$/i.test(file.name)) {
-              if (!/\.(png|jpe?g|gif|webp|ico)$/i.test(file.name)) { skipped.push(file.name + " (not a text file or picture)"); return; }
-              var b = "", by = new Uint8Array(buf);                 // pictures go up as base64
+            var binary = /\.(png|jpe?g|gif|webp|ico|pdf|docx|xlsx|xlsm|pptx|odt|ods|odp)$/i;
+            if (text === null || binary.test(file.name)) {
+              if (/\.(doc|xls|ppt)$/i.test(file.name)) { skipped.push(file.name + " (an old Office file: save it as ." + file.name.split(".").pop().toLowerCase() + "x and add that)"); return; }
+              if (!binary.test(file.name)) { skipped.push(file.name + " (not a text file, picture or document)"); return; }
+              var b = "", by = new Uint8Array(buf);                 // pictures and documents go up as base64
               for (var k = 0; k < by.length; k += 32768) b += String.fromCharCode.apply(null, by.subarray(k, k + 32768));
               return api(base + "/file", { method: "PUT", body: { path: file.webkitRelativePath || file.name, content_b64: btoa(b) } })
                 .then(function (j) { added.push(j.path); }, function (e) { skipped.push(file.name + " (" + e.message + ")"); });
@@ -1159,7 +1193,7 @@
   $("ptitle-edit").onclick = function () { $("rename").click(); };
   document.querySelectorAll("#ctabs button").forEach(function (b) { b.onclick = function () { dview(b.getAttribute("data-v")); }; });
   new MutationObserver(function () {                         // the Code tab shows the open file's name
-    var n = $("fname").textContent; $("ctab-file").textContent = n && n !== "Choose a file" ? " \u00b7 " + n.replace(/ \u00b7 picture$/, "") : "";
+    var n = $("fname").textContent; $("ctab-file").textContent = n && n !== "Choose a file" ? " \u00b7 " + n.replace(/ \u00b7 (picture|document)$/, "") : "";
   }).observe($("fname"), { childList: true, characterData: true, subtree: true });
   document.querySelectorAll(".hero [data-ex]").forEach(function (b) {      // examples and starter cards fill the box
     b.onclick = function () { var t = $("idea"); t.value = b.getAttribute("data-ex"); t.dispatchEvent(new Event("input")); t.focus(); };
@@ -1169,7 +1203,7 @@
   $("code").addEventListener("scroll", function () { $("gutter").scrollTop = this.scrollTop; });
   ["click", "keyup", "select", "focus"].forEach(function (ev) { $("code").addEventListener(ev, cursorPos); });
   $("code").onkeydown = function (e) {
-    if (e.key === "Tab") { e.preventDefault(); var t = this, s = t.selectionStart; t.setRangeText("  ", s, t.selectionEnd, "end"); setDirty(); }
+    if (e.key === "Tab" && !this.readOnly) { e.preventDefault(); var t = this, s = t.selectionStart; t.setRangeText("  ", s, t.selectionEnd, "end"); setDirty(); }
     if (e.key === "s" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveFile(); }
   };
   $("save").onclick = saveFile;
@@ -1271,7 +1305,7 @@
     var save = dirty() ? api(base, { method: "PUT", body: { path: from, content: $("code").value } }) : Promise.resolve();
     save.then(function () { return api(base, { method: "PATCH", body: { path: from, new_path: to.trim() } }); }).then(function (j) {
       S.files = j.files; S.path = j.path; S.saved = $("code").value; setDirty();
-      $("fname").textContent = j.path + ($("picview").hidden ? "" : " \u00b7 picture"); renderTree();
+      $("fname").textContent = j.path + ($("picview").hidden ? ($("code").readOnly ? " \u00b7 document" : "") : " \u00b7 picture"); renderTree();
     }).catch(function (e) { say(e.message, true); });
   };
   // Go to file: Ctrl+P / Cmd+P
@@ -1290,7 +1324,7 @@
       idx = Math.min(idx, Math.max(hits.length - 1, 0)); list.innerHTML = "";
       if (!hits.length) list.appendChild(el("div", "note", "No file matches.")).style.padding = "8px";
       hits.forEach(function (f, i) {
-        var b = el("button", "file" + (i === idx ? " on" : ""), (f.picture ? "\u25a3 " : "") + f.path);
+        var b = el("button", "file" + (i === idx ? " on" : ""), (f.picture ? "\u25a3 " : f.document ? "\u25a4 " : "") + f.path);
         b.onmousedown = function (e) { e.preventDefault(); pick(i); }; list.appendChild(b);
       });
     }

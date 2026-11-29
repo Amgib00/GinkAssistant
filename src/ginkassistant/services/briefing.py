@@ -132,26 +132,44 @@ async def build_briefing(store, prefs: dict, user_name: str = "", news_fn=None,
     now = now or datetime.now()
     part = "morning" if now.hour < 12 else "afternoon" if now.hour < 18 else "evening"
     hello = f"Good {part}{', ' + user_name if user_name else ''}!"
-    weather_task = asyncio.create_task(fetch_weather(prefs.get("city") or prefs.get("briefing_city", "")))
-    news_task = asyncio.create_task(news_fn()) if news_fn else None
+    # Settings > Morning briefing > What's in it (0.1.167): weather, today's plans, a headline (and pick up where you
+    # left off, below) -- each one can be left out
+    want_weather, want_plans = prefs.get("briefing_weather", True) is not False, prefs.get("briefing_plans", True) is not False
+    want_news = prefs.get("briefing_news", True) is not False
+    weather_task = asyncio.create_task(fetch_weather(prefs.get("city") or prefs.get("briefing_city", ""))) if want_weather else None
+    news_task = asyncio.create_task(news_fn()) if news_fn and want_news else None
 
     alarms, agenda, overdue, tasks = _today_items(store, now)
     md = [f"### \u2600\ufe0f {hello} Here's your {now:%A, %d %B}.", ""]
     say = [f"{hello} It's {now:%A the} {now.day}."]
 
-    w = await weather_task
-    if w and not w.get("error"):
+    w = await weather_task if weather_task else None
+    fahrenheit = prefs.get("temp_unit") == "f"             # Settings > Personalization > Temperature
+
+    def deg(x):
+        try:
+            return round(float(x) * 9 / 5 + 32) if fahrenheit else x
+        except (TypeError, ValueError):
+            return x
+    unit = "\u00b0F" if fahrenheit else "\u00b0"
+    if not want_weather:
+        pass
+    elif w and not w.get("error"):
         rain = f", {w['rain']}% chance of rain" if w.get("rain") is not None else ""
-        md.append(f"**Weather in {w['place']}:** {w['sky']}, {w['now']}\u00b0 now "
-                  f"(high {w['high']}\u00b0, low {w['low']}\u00b0{rain}).")
-        say.append(f"In {w['place']} it's {w['now']} degrees with {w['sky']}, up to {w['high']} today{rain}.")
+        md.append(f"**Weather in {w['place']}:** {w['sky']}, {deg(w['now'])}{unit} now "
+                  f"(high {deg(w['high'])}{unit}, low {deg(w['low'])}{unit}{rain}).")
+        say.append(f"In {w['place']} it's {deg(w['now'])} degrees with {w['sky']}, up to {deg(w['high'])} today{rain}.")
     elif w and w.get("error"):
         md.append(f"*{w['error']}*")
     else:
         md.append("*Add your city in Settings \u2192 Location to get the weather here.*")
 
     md.append("")
-    if alarms or agenda:
+    if not want_plans:
+        alarms, agenda, overdue, tasks = [], [], [], []
+    if not want_plans:
+        pass
+    elif alarms or agenda:
         md.append("**Today**")
         for i in sorted(alarms + agenda, key=lambda x: x.due):
             icon = {"alarm": "\u23f0", "event": "\U0001F4C5"}.get(i.kind, "\U0001F514")
@@ -228,6 +246,9 @@ def is_due(prefs: dict, now: Optional[datetime] = None) -> bool:
     if not prefs.get("briefing_enabled", True):
         return False
     if prefs.get("briefing_last_date") == now.strftime("%Y-%m-%d"):
+        return False
+    days = prefs.get("briefing_days", "every")              # Settings > Morning briefing > Days (0.1.167)
+    if (days == "weekdays" and now.weekday() >= 5) or (days == "weekends" and now.weekday() < 5):
         return False
     try:
         h, m = (int(x) for x in prefs.get("briefing_time", "07:30").split(":"))

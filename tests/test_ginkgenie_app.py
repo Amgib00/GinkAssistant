@@ -55,7 +55,7 @@ def test_builds_name_their_app_and_genie_has_every_icon():
             assert "-a ginkassistant" in line, (name, line)                             # Gink's builds: only Gink
     genie = open(os.path.join(wf, "genie.yml")).read()
     cmds = re.findall(r"briefcase (?:create|build|package) [^\n]*", genie)
-    assert len(cmds) == 11 and all("-a ginkgenie" in c for c in cmds)
+    assert len(cmds) == 16 and all("-a ginkgenie" in c for c in cmds)       # + the Flatpak and the signed APK (0.1.168)
     yaml = pytest.importorskip("yaml")
     rel = yaml.safe_load(open(os.path.join(wf, "release.yml")))
     assert "genie" in rel["jobs"]["publish"]["needs"] and rel["jobs"]["genie"]["uses"].endswith("genie.yml")
