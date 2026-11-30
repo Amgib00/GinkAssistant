@@ -14,6 +14,11 @@ on:
 permissions:
   contents: read          # build and test only: nothing here writes to the repository
 
+permissions:
+  contents: read
+  actions: read
+  packages: read
+
 jobs:
   mac:
     strategy:
