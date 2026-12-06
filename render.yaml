@@ -71,8 +71,13 @@ services:
         value: "500"
       - key: GINK_PRO_CLAUDE_DAILY  # Claude messages per Pro user per day (Claude costs more than Groq)
         value: "50"
-      - key: GINK_CODE_SANDBOX      # agents' run_code and /v1/code/run (0.1.169): "on" once GitHub's sandbox tests pass
-        value: "off"
+      - key: GINK_CODE_SANDBOX      # agents' run_code and /v1/code/run: on (0.1.172), once its self-check passes here
+        value: "on"
+      # Big files (0.1.175): the most one upload takes, in MB. Uploads wait, encrypted, in the instance's temporary
+      # space, not on the 1 GB disk above (GINK_UPLOAD_DIR picks another folder); an upload that wouldn't leave
+      # GINK_UPLOAD_FREE_MB (512) free there is refused with a clear message, so the server never runs out of room.
+      - key: GINK_UPLOAD_MAX_MB
+        value: "2048"
       - key: GINK_SUPPORT_EMAIL     # shown in Settings -> Help
         value: gink@ginkaisupport.com
       - key: GINK_PRIVACY_URL       # Settings -> Privacy (required by app stores)

@@ -539,6 +539,96 @@ class ComputerControl:
         return _ok(f"Changed {os.path.basename(path)} ({n if all else 1} place{'s' if (n if all else 1) != 1 else ''}; "
                    f"the old version is kept in file backups).", path=path, backup=backup, replaced=n if all else 1)
 
+    # ---------------- any file: read, change in its own format, convert (0.1.170, services/file_editor.py) -------
+    READ_PARTS = 300                     # parts of a document shown at once
+
+    def read_file(self, which: str, start: int = 1) -> dict:
+        """Any file: a document's parts numbered (so edit_file can point at them), a PDF's or an e-book's text, a
+        picture's size (the tool adds what it shows), text and code with line numbers."""
+        from .. import file_editor as fe
+        path = self.resolve_path(which)
+        if not path or not os.path.isfile(path):
+            return _no(f"I couldn't find the file \u201c{which}\u201d.")
+        name = os.path.basename(path)
+        if os.path.getsize(path) > fe.MAX_FILE_BYTES:
+            return _no(f"{name} is too big to read here (over {fe.MAX_FILE_BYTES // (1024 * 1024)} MB).")
+        kind = fe.kind_of(name)
+        if kind == "text":
+            return self.read_text_file(path, start or 1)
+        with open(path, "rb") as f:
+            raw = f.read()
+        self.last_files = [path]
+        try:
+            if kind == "image":
+                head, _parts = fe.view_parts(raw, name)
+                from ..attachments import load_bytes
+                small = load_bytes(raw, name)                     # made small enough for the vision model
+                return _ok(f"{path}: {head}", path=path, picture=small.data_url)
+            if kind in ("docx", "pptx", "xlsx", "odt", "ods", "odp", "csv"):
+                head, parts = fe.view_parts(raw, name)
+                a = max(1, int(start or 1))
+                part = parts[a - 1:a - 1 + self.READ_PARTS]
+                more = len(parts) - (a - 1 + len(part))
+                return _ok(f"{path}\n{head}\n" + "\n".join(part) +
+                           (f"\n[{more} more parts: read on with start={a + len(part)}]" if more > 0 else ""), path=path)
+            from ..attachments import load_bytes
+            att = load_bytes(raw, name)
+            return _ok(f"{path}\n{att.text}", path=path)
+        except Exception as exc:
+            return _no(f"I couldn't read {name}: {exc}")
+
+    def edit_file(self, which: str, edits) -> dict:
+        """Change a file in its own format (file_editor.apply), after a backup; a picture made another format is saved
+        next to it."""
+        from .. import file_editor as fe
+        path = self.resolve_path(which)
+        if not path or not os.path.isfile(path):
+            return _no(f"I couldn't find the file \u201c{which}\u201d.")
+        why = self._writable(path)
+        if why:
+            return _no(why)
+        name = os.path.basename(path)
+        try:
+            with open(path, "rb") as f:
+                raw = f.read(fe.MAX_FILE_BYTES + 1)
+            out = fe.apply(raw, name, edits)
+        except fe.FileEditError as exc:
+            return _no(str(exc))
+        if not out.changed:
+            return _no("Nothing was changed: " + " ".join(out.problems[:5]) if out.problems else "Nothing was changed.")
+        target = path if out.name == name else os.path.join(os.path.dirname(path), out.name)
+        backup = self._backup(path) if target == path else ""
+        with open(target, "wb") as f:
+            f.write(out.raw)
+        self.last_files = [target]
+        said = f"Changed {os.path.basename(target)}: " + "; ".join(out.changes[:12]) + "."
+        if backup:
+            said += " The old version is kept in file backups."
+        if out.problems:
+            said += " Not done: " + " | ".join(out.problems[:6])
+        return _ok(said, path=target, backup=backup, changes=out.changes, problems=out.problems)
+
+    def convert_file(self, which: str, to: str) -> dict:
+        from .. import file_editor as fe
+        from ..file_maker import unique_path
+        path = self.resolve_path(which)
+        if not path or not os.path.isfile(path):
+            return _no(f"I couldn't find the file \u201c{which}\u201d.")
+        try:
+            with open(path, "rb") as f:
+                raw = f.read(fe.MAX_FILE_BYTES + 1)
+            new, new_name = fe.convert(raw, os.path.basename(path), to)
+        except fe.FileEditError as exc:
+            return _no(str(exc))
+        target = unique_path(os.path.dirname(path), new_name)
+        why = self._writable(target)
+        if why:
+            target = unique_path(self.files_dir or os.path.expanduser("~/Documents"), new_name)
+        with open(target, "wb") as f:
+            f.write(new)
+        self.last_files = [target]
+        return _ok(f"Made {target.replace(os.path.expanduser('~'), '~')} ({len(new) // 1024 or 1} KB).", path=target)
+
     # ---------------- apps & appearance ----------------
     def quit_app(self, name: str) -> dict:
         name = (name or "").strip()

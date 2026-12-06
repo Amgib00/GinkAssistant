@@ -16,7 +16,10 @@ PHOTO_RULES = (
     "record: describe it in general terms only, never diagnose and never give doses, and tell them to ask a qualified "
     "health professional. If it could be urgent -- heavy bleeding, trouble breathing, chest pain, a serious burn, "
     "signs of a stroke, a possible poisoning, or a baby or child who seems very unwell -- tell them to get emergency "
-    "help now, before anything else. Never try to identify a real person from their face."
+    "help now, before anything else. Never say who a real person is from their face, body or voice. Name someone only "
+    "when the photo itself says who they are -- a caption, a name badge, a credit line, a name on a jersey or a title "
+    "card -- and say that's where the name comes from. If they ask who someone is and nothing in the photo says, tell "
+    "them you don't recognise people by their faces, and offer to look up a public figure they name instead."
 )
 
 # Hospitals and clinics (a workspace in healthcare mode): photos of equipment, signs or documents are fine, but

@@ -40,13 +40,16 @@ def test_every_settings_action_shown_on_the_web_works_there():
     sa = bridge[bridge.index("settings_action: function"):]
     handled = set(re.findall(r'name === "([a-z_]+)"', sa)) | PAGE_ONLY
     missing = sorted(a for a, on_web in _actions().items() if on_web and a not in handled)
-    # hidden on the web by their structure (the line check can't see it): save_city is on the City row's second
-    # line, free_storage is in the apps' Storage panel, and remove_photo belongs to the photo row -- all of them
-    # marked apps: true (checked below). Memories are edited and forgotten in Gink's memory on the web too (0.1.167).
-    explained = {"save_city", "free_storage", "remove_photo"}
+    # hidden on the web by its structure (the line check can't see it): free_storage is in the apps' Storage panel.
+    # Memories are edited and forgotten in Gink's memory on the web too (0.1.167); the profile photo, the city, the
+    # approximate location, the briefing's time and "Try it now", the test notification and the natural voice test
+    # work on the web too (0.1.171).
+    explained = {"free_storage"}
     sp = read("src", "ginkassistant", "ui", "settings_page.py")
-    assert "{apps: true, type: 'photo'" in sp and 'name === "forget_memory"' in bridge and 'name === "memory_edit"' in bridge
-    assert "{apps: true, type: 'input', key: 'city'" in sp and "sections: info.web ? [" in sp
+    assert "{type: 'photo', label: 'Profile photo'" in sp and 'name === "forget_memory"' in bridge and 'name === "memory_edit"' in bridge
+    assert "{type: 'input', key: 'city', label: 'City'" in sp and "sections: info.web ? [" in sp
+    for action in ("set_photo", "remove_photo", "save_city", "detect_location", "save_briefing_time", "brief_now", "test_notify", "test_voice"):
+        assert f'name === "{action}"' in sa, action
     assert [a for a in missing if a not in explained] == [], f"buttons shown on the web that only say 'use the app': {missing}"
 
 
@@ -73,7 +76,8 @@ def test_downloads_links_and_instructions_on_the_web():
     assert 'if (what === "pro") { window.open(PRICING' in bridge and "/^(mailto|tel|sms):/i.test(u)" in bridge
     assert "The person's own instructions for you" in bridge
     settings = read("src", "ginkassistant", "ui", "settings_page.py")
-    assert "if (S.info && S.info.web) panels.forEach" in settings       # S.info: `info` doesn't exist where Settings draws
+    assert "var onWeb = !!(S.info && S.info.web);" in settings          # S.info: `info` doesn't exist where Settings draws
+    assert "return r && !(r.apps && onWeb);" in settings                # (0.1.171) a row whose info hasn't come is left out
 
 
 def test_instructions_sync_allows_a_paragraph(tmp_path, monkeypatch):

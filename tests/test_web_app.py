@@ -64,8 +64,9 @@ def test_reading_attached_documents_for_the_web_app(client):
     pdf = FPDF(); pdf.add_page(); pdf.set_font("Helvetica", size=12); pdf.cell(0, 10, "Revenue grew 40 percent.")
     r = c.post("/attachments/read", headers=h, json={"name": "report.pdf", "data": as_url("application/pdf", bytes(pdf.output()))})
     assert r.status_code == 200 and "Revenue grew 40 percent." in r.json()["text"]
+    # any file (0.1.173): attached and described -- what it is, its size -- instead of refused
     r = c.post("/attachments/read", headers=h, json={"name": "x.exe", "data": as_url("application/octet-stream", b"MZ")})
-    assert r.status_code == 422 and "can't read" in r.json()["detail"]
+    assert r.status_code == 200 and "a Windows program" in r.json()["text"] and r.json()["note"] == "2 B \u00b7 Windows program"
     from PIL import Image
     import io
     buf = io.BytesIO(); Image.new("RGB", (8, 8)).save(buf, "PNG")

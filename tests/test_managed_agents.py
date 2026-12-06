@@ -90,7 +90,9 @@ def test_background_and_restart(api):
         time.sleep(0.05)
     assert it["status"] == "completed" and it["output_text"] == "Background done."
     b._agent_db(lambda con: con.execute("UPDATE agent_interactions SET status='running' WHERE id=?", (it["id"],)))
-    b._agents_after_restart()
+    assert b._agents_after_restart() == [it["id"]]             # a recent run carries on by itself (0.1.173)...
+    b._agent_db(lambda con: con.execute("UPDATE agent_interactions SET status='running', resumed=1 WHERE id=?", (it["id"],)))
+    assert b._agents_after_restart() == []                     # ...once: interrupted again, it says it can't finish
     assert c.get(f"/v1/interactions/{it['id']}", headers=k).json()["status"] == "failed"
 
 
@@ -127,6 +129,10 @@ def test_cli_agent_shows_steps_and_the_answer(monkeypatch, capsys):
         def __exit__(self, *a): return False
         def post(self, url, json): sent.update(url=url, body=json); return R({"id": "int_1", "status": "running", "steps": []})
         def get(self, url): return R(polls.pop(0))
+
+        def request(self, method, url, headers=None, **kw):       # (0.1.173: sent with an Idempotency-Key, tried again)
+            sent.setdefault("keys", []).append((headers or {}).get("Idempotency-Key"))
+            return self.post(url, kw.get("json")) if method == "POST" else self.get(url)
     monkeypatch.setattr(m, "_client", lambda key, t: C())
     monkeypatch.setattr(m.time, "sleep", lambda s: None)
     monkeypatch.setattr(m, "settings", lambda: ("gink_test", "https://x/v1"))

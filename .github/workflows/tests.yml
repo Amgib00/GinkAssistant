@@ -55,8 +55,9 @@ jobs:
   sandbox:
     # The code sandbox (0.1.169, services/code_sandbox.py) with its REAL runtimes: CPython for WASI and QuickJS-NG,
     # downloaded and checked against their pinned SHA-256 hashes (tools/fetch_sandbox.py), then real Python and
-    # JavaScript run in it -- output, files read-only, no network, time and memory limits. Running code stays
-    # switched off on Gink's server (GINK_CODE_SANDBOX) until this job passes.
+    # JavaScript run in it -- output, files read-only, no network, time and memory limits. Since 0.1.172 running code
+    # is on by default, but each Gink server runs its own self-check of the same runtimes first and offers only the
+    # languages that pass (GINK_CODE_SANDBOX=off still turns it off).
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

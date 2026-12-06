@@ -148,8 +148,8 @@ def test_libreoffice_documents_spreadsheets_and_presentations():
 
 
 def test_old_formats_and_damaged_files_are_said_plainly():
-    with pytest.raises(att.AttachmentError, match=r"old Office format\. Save it as \.xlsx"):
-        att.load_bytes(b"\xd0\xcf\x11\xe0" + b"\x00" * 100, "accounts.xls")
+    old = att.load_bytes(b"\xd0\xcf\x11\xe0" + b"\x00" * 100, "accounts.xls")       # attached anyway (0.1.173), with the way out
+    assert old.kind == "text" and "old Office format: for everything in it, save it as .xlsx" in old.text
     with pytest.raises(att.AttachmentError, match="Couldn't open notes.pptx as a PowerPoint deck"):
         att.load_bytes(b"not a zip", "notes.pptx")
     with pytest.raises(att.AttachmentError, match="looks empty"):
@@ -157,7 +157,7 @@ def test_old_formats_and_damaged_files_are_said_plainly():
     assert {".xlsx", ".pptx", ".odt", ".ods", ".odp", ".docx", ".pdf"} <= att.DOC_EXT
     main = open(os.path.join(os.path.dirname(__file__), "..", "src", "ginkassistant", "ui", "main_screen.py"),
                 encoding="utf-8").read()
-    assert "att_svc.VIDEO_EXT | att_svc.DOC_EXT" in main                 # the apps' file picker offers them
+    assert "exts = None" in main and "file_types=exts" in main    # the apps' file picker offers them -- any file (0.1.175)
 
 
 def test_the_web_app_and_links_read_office_files_too(tmp_path, monkeypatch):

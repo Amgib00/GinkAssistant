@@ -277,16 +277,51 @@
   function say(text, ok) { var m = $("msg"); m.textContent = text || ""; m.className = "msg " + (ok ? "ok" : "err"); }
   function busy(form, on) { form.querySelectorAll("button, input").forEach(function (e) { e.disabled = on; }); }
 
-  // ---- talking to the server (and saying so when it's waking up)
+  // ---- talking to the server (and saying so when it's waking up). 0.1.173: on a slow or dropping connection a
+  // request is tried again by itself -- with the same Idempotency-Key, so a code is never sent twice for one tap and a
+  // code the server accepted signs you in even when its answer was lost on the way. Offline, it waits to be back.
+  var WAKE_TEXT = $("wake").textContent;
+  function idemKey() {
+    var a = new Uint8Array(16); crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+  }
+  function online() {
+    return new Promise(function (resolve) {
+      if (navigator.onLine !== false) return resolve();
+      window.addEventListener("online", function back() { window.removeEventListener("online", back); resolve(); });
+    });
+  }
   function post(path, body, query) {
-    var wake = setTimeout(function () { $("wake").hidden = false; }, 4000);
     var url = path + (query ? "?" + new URLSearchParams(query).toString() : "");
-    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) throw new Error((typeof j.detail === "string" && j.detail) || (j.error && j.error.message) || "Something went wrong. Please try again.");
-        return j; }); }, function () { throw new Error("Can't reach the Gink server. Check your connection."); })
-      .then(function (j) { clearTimeout(wake); $("wake").hidden = true; return j; },
-            function (e) { clearTimeout(wake); $("wake").hidden = true; throw e; });
+    var key = idemKey(), started = Date.now(), tries = 0;
+    function note(text) { $("wake").textContent = text; $("wake").hidden = false; }
+    var wake = setTimeout(function () { note(WAKE_TEXT); }, 4000);
+    function again(text) {
+      tries++;
+      if (Date.now() - started > 10 * 60000) return Promise.reject(new Error("Can't reach the Gink server. Check your connection."));
+      if (navigator.onLine === false) { note("You\u2019re offline. Gink will go on as soon as you\u2019re back online."); return online().then(attempt); }
+      note(text);
+      return new Promise(function (r) { setTimeout(r, Math.min(15000, 1000 * Math.pow(2, tries))); }).then(attempt);
+    }
+    function attempt() {
+      var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 45000);
+      return fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+                          body: body ? JSON.stringify(body) : undefined, signal: ctrl.signal })
+        .then(function (r) {
+          clearTimeout(timer);
+          var json = (r.headers.get("content-type") || "").indexOf("json") >= 0;
+          if (r.status === 502 || r.status === 504 || (r.status === 503 && !json)) return again(WAKE_TEXT);   // waking up
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (!r.ok) throw new Error((typeof j.detail === "string" && j.detail) || (j.error && j.error.message) || "Something went wrong. Please try again.");
+            return j;
+          });
+        }, function () {
+          clearTimeout(timer);
+          return again("The connection is slow \u2014 still trying" + (tries ? " (" + (tries + 1) + ")" : "") + "\u2026");
+        });
+    }
+    function done() { clearTimeout(wake); $("wake").hidden = true; $("wake").textContent = WAKE_TEXT; }
+    return attempt().then(function (j) { done(); return j; }, function (e) { done(); throw e; });
   }
 
   // ---- finishing: two-step if needed, then store the sign-in and go back

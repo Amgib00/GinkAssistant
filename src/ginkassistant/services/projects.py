@@ -223,14 +223,16 @@ def brief(project: dict, other_chats: Iterable[dict] = ()) -> str:
     return "\n\n".join(parts)
 
 
-def files_note(project: dict, question: str = "", budget: int = CONTEXT_FILES_CHARS) -> str:
+def files_note(project: dict, question: str = "", budget: int = CONTEXT_FILES_CHARS, head: str = FILES_HEAD,
+               where: str = "the project") -> str:
     """The project's files for this message ("" when it has none): whole when they fit, else the parts that matter
-    most for the question (see the module's docstring). Starts with FILES_HEAD."""
+    most for the question (see the module's docstring). Starts with `head` (FILES_HEAD). The files kept with a chat
+    use it too (0.1.170: head chat_reader.FILES_HEAD, where "this chat")."""
     files = clean(project)["files"]
     if not files:
         return ""
     if sum(len(f["text"]) for f in files) <= budget:
-        return (FILES_HEAD + " (use them when they help, and say which file you used):" +
+        return (head + " (use them when they help, and say which file you used):" +
                 "".join(f"\n--- {f['name']} ---\n{f['text']}" for f in files))
     q = sorted(words(question))
     parts = []                                   # (file index, part index, text, its words)
@@ -253,7 +255,7 @@ def files_note(project: dict, question: str = "", budget: int = CONTEXT_FILES_CH
                 order.append(fi)
             picked[fi].append((ci, c))
             used += len(c)
-    out = [FILES_HEAD + " (the parts that matter most for this message come first; use them when they help, and say "
+    out = [head + " (the parts that matter most for this message come first; use them when they help, and say "
            "which file you used):"]
     for fi in order:
         bits, last = [], None
@@ -265,7 +267,7 @@ def files_note(project: dict, question: str = "", budget: int = CONTEXT_FILES_CH
         out.append(f"--- {files[fi]['name']} (parts of it) ---\n" + "\n".join(bits))
     left = [f["name"] for i, f in enumerate(files) if i not in picked]
     if left:
-        out.append("Also in the project, not shown here (name a file to see it): " + ", ".join(left) + ".")
+        out.append(f"Also in {where}, not shown here (name a file to see it): " + ", ".join(left) + ".")
     return "\n".join(out)
 
 

@@ -1,4 +1,5 @@
-"""The Workspace page (tasks, reminders, alarms, timers, events) -- HTML for ui/tasks_screen.py's WebView.
+"""The Tasks & alarms page (tasks, reminders, alarms, timers, events) -- HTML for ui/tasks_screen.py's WebView, and
+(0.1.171) for Gink on the web, where tools/build_web_app.py makes it "Tasks & reminders" (alarms ring on devices).
 
 Premium look: a date header, one "tell Gink" box, summary cards that filter, a segmented filter, items grouped
 into Overdue / Today / Upcoming / Anytime / Done with round check circles, time chips, step progress bars and
@@ -102,7 +103,7 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport
 <div class="wrap">
   <header>
     <button class="back" id="back" aria-label="Back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
-    <div><h1>Workspace</h1><div class="date" id="date"></div></div>
+    <div><h1>Tasks &amp; alarms</h1><div class="date" id="date"></div></div>
     <div class="grow"></div>
     <button class="ghost" id="clear" hidden>Clear done</button>
   </header>

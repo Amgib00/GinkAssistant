@@ -117,7 +117,7 @@ def test_chat_page_draws_maps_by_itself():
     from ginkassistant.ui.web_chat_view import _build_page_html
     html = _build_page_html("Hi", "x")
     for text in ("window.upgradeMaps = function", "if (window.upgradeMaps) upgradeMaps(el);", "'/tiles/' + st.z",
-                 "/geo/search?limit=1&q=", "OpenStreetMap</a> contributors", "gmFit(places"):
+                 "/geo/search?limit=1&q=", "© OpenStreetMap</a>", "gmFit(places", "/places/details?p="):
         assert text in html, text
     assert "Show map" not in html                                                         # no button: by itself
 
@@ -182,7 +182,9 @@ def test_voice_messages_on_the_page_the_apps_web_and_genie():
         assert text in html, text
     bridge = read("webapp", "bridge.js")
     assert 'window.ginkVoiceRecorder = "page"' in bridge and "voice_message: voiceMessage" in bridge
-    assert "W.prefs.read_aloud || W.voiceReply" in bridge and '"/voice/transcribe", { audio_b64: v.data' in bridge
+    # a voice message is answered out loud: since 0.1.172 as a voice note (play, waveform, speed), else read aloud
+    assert "if (W.voiceReply) voiceNoteFor(aid, text, true);" in bridge and "else if (W.prefs.read_aloud) readAloud(text);" in bridge
+    assert '"/voice/transcribe", { audio_b64: v.data' in bridge
     main = read("src", "ginkassistant", "ui", "main_screen.py")
     assert 'kind == "voice_message"' in main and "async def voice_message(" in main and "or spoken:" in main
     genie = read("src", "ginkassistant", "services", "web_app", "genie.html")

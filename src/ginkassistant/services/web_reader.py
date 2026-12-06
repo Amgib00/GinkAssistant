@@ -80,6 +80,10 @@ See = Callable[[str, str], Awaitable[str]]           # (picture as a data URL, w
 Hear = Callable[[bytes, str], Awaitable[str]]        # (audio or video bytes, format) -> what's said
 # (contact sheets of a video's frames as data URLs, how they're laid out, what it is, its length) -> what it shows
 Watch = Callable[[List[str], str, str, float], Awaitable[str]]
+# (0.1.172) a whole online video watched by a video model from its address -- (watch address, what it is, its length in
+# seconds) -> "SEEN: ...\nSAID: ..." (what happens and what's said, with times). YouTube: the video model opens it itself.
+WatchUrl = Callable[[str, str, float], Awaitable[str]]
+WATCH_URL_SECONDS = 170
 
 
 def _generic_title(title: str, social: bool) -> bool:
@@ -424,18 +428,20 @@ def youtube_id(url: str) -> str:
 
 
 async def fetch_link(url: str, see: Optional[See] = None, hear: Optional[Hear] = None, keys: Optional[dict] = None,
-                     watch: Optional[Watch] = None) -> dict:
+                     watch: Optional[Watch] = None, watch_url: Optional[WatchUrl] = None) -> dict:
     """Everything Gink can open of one link: {"url", "site", "kind", "title", "author", "date", "seconds", "stats",
     "text", "body", "image", "seen", "heard", "watched", "note"} -- or with "error". Cached for 10 minutes.
-    watch: a video the link leads to is downloaded and watched whole -- its frames and its words (0.1.166)."""
+    watch: a video the link leads to is downloaded and watched whole -- its frames and its words (0.1.166).
+    watch_url: a YouTube video is watched whole by a video model, start to end, with what's said (0.1.172)."""
     keys = keys or {}
-    key = url + ("|see" if see else "") + ("|hear" if hear else "") + ("|watch" if watch else "")
+    key = url + ("|see" if see else "") + ("|hear" if hear else "") + ("|watch" if watch else "") + ("|whole" if watch_url else "")
     hit = _CACHE.get(key)
     if hit and time.time() - hit[0] < CACHE_SECONDS:
         return dict(hit[1])
     try:
-        guard = LINK_SECONDS + HEAR_SECONDS + 10 + (WATCH_DOWNLOAD_SECONDS + WATCH_SECONDS if watch else 0)
-        info = await asyncio.wait_for(_open(url, see, hear, keys, watch), guard)    # a last guard
+        guard = LINK_SECONDS + HEAR_SECONDS + 10 + (WATCH_DOWNLOAD_SECONDS + WATCH_SECONDS if watch else 0) + \
+            (WATCH_URL_SECONDS if watch_url else 0)
+        info = await asyncio.wait_for(_open(url, see, hear, keys, watch, watch_url), guard)    # a last guard
     except asyncio.TimeoutError:
         info = {"url": url, **_site_fields(url), "error": "it took too long to open"}
     except Exception as exc:
@@ -487,14 +493,16 @@ def card(info: dict) -> dict:
            "picture": f"/links/picture/{info['picture_id']}" if info.get("picture_id") and picture(info["picture_id"]) else "",
            "preview_only": note.startswith("Only the ") and "preview" in note,
            "watched": bool(info.get("watched")) or None, "heard": bool(info.get("heard")) or None,
+           "whole": bool(info.get("whole")) or None,
            "walled": "sign-in page" in note,
            "error": str(info.get("error") or "")[:160]}
     return {k: v for k, v in out.items() if v not in (None, "", False, 0)}
 
 
-def cached(url: str, see: bool = False, hear: bool = False, watch: bool = False) -> bool:
+def cached(url: str, see: bool = False, hear: bool = False, watch: bool = False, whole: bool = False) -> bool:
     """Opened in the last 10 minutes (the same way): opening it again costs nothing."""
-    hit = _CACHE.get(url + ("|see" if see else "") + ("|hear" if hear else "") + ("|watch" if watch else ""))
+    hit = _CACHE.get(url + ("|see" if see else "") + ("|hear" if hear else "") + ("|watch" if watch else "")
+                     + ("|whole" if whole else ""))
     return bool(hit and time.time() - hit[0] < CACHE_SECONDS)
 
 
@@ -520,7 +528,17 @@ async def _within(job, seconds: float):
         return None
 
 
-async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict, watch: Optional[Watch] = None) -> dict:
+def split_watched(text: str) -> tuple:
+    """A video model's notes -> (what it shows, what's said): "SEEN: ..." and "SAID: ..." (either may be missing)."""
+    t = str(text or "").strip()
+    m = re.search(r"(?im)^\s*(?:\*\*|#+\s*)?SAID(?:\*\*)?\s*:(?:\*\*)?", t)
+    seen, said = (t[:m.start()], t[m.end():]) if m else (t, "")
+    seen = re.sub(r"(?i)^\s*(?:\*\*|#+\s*)?SEEN(?:\*\*)?\s*:(?:\*\*)?\s*", "", seen.strip())
+    return seen.strip(), said.strip()
+
+
+async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict, watch: Optional[Watch] = None,
+                watch_url: Optional[WatchUrl] = None) -> dict:
     import httpx
     site = lk.site_of(url)
     info: dict = {"url": url, "site": site["name"], "kind": site["kind"]}
@@ -643,6 +661,17 @@ async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict, 
                     info.setdefault("note", f"Its video couldn't be downloaded to watch it: {got['error']}.")
             finally:
                 video_watch.forget(path)
+        whole_id = youtube_id(url) if (watch_url and site["name"] == "YouTube" and not media_url) else ""
+        if whole_id:                                    # a YouTube video, watched whole by the video model (0.1.172)
+            notes = await _within(watch_url(f"https://www.youtube.com/watch?v={whole_id}", lk.a_kind(info),
+                                            float(info.get("seconds") or 0)), WATCH_URL_SECONDS)
+            seen_whole, said_whole = split_watched(notes or "")
+            if seen_whole or said_whole:
+                if seen_whole:
+                    info["watched"] = lk.safe_text(seen_whole)[:5000]
+                if said_whole:
+                    info["heard"] = lk.safe_text(said_whole)[:MAX_CHARS]
+                info["whole"] = True
         if info.get("image"):
             info["image"] = urljoin(info.get("url") or url, str(info["image"]))
         # what its picture shows -- a reel's cover, a post's photo, the picture itself
@@ -685,12 +714,13 @@ async def _open(url: str, see: Optional[See], hear: Optional[Hear], keys: dict, 
 
 
 async def read_links(text: str = "", see: Optional[See] = None, hear: Optional[Hear] = None, keys: Optional[dict] = None,
-                     links: Optional[List[str]] = None, watch: Optional[Watch] = None) -> List[dict]:
+                     links: Optional[List[str]] = None, watch: Optional[Watch] = None,
+                     watch_url: Optional[WatchUrl] = None) -> List[dict]:
     """Every link in a message (or the given ones), opened at the same time."""
     links = links if links is not None else find_links(text)
     if not links:
         return []
-    return list(await asyncio.gather(*(fetch_link(u, see, hear, keys, watch) for u in links[:MAX_PAGES])))
+    return list(await asyncio.gather(*(fetch_link(u, see, hear, keys, watch, watch_url) for u in links[:MAX_PAGES])))
 
 
 def context_note(pages: List[dict], today: str = "", earlier: bool = False, code: str = "", budget: int = 12000) -> str:

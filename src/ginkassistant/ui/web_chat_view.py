@@ -313,6 +313,20 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
   .live-ask .live-mic { background: rgba(255,255,255,.16); color: #fff; padding: 0 14px; }
   .live-ask .live-mic.on { background: #ff453a; }
   #live-cam.busy .live-ask button[type=submit] { opacity: .5; pointer-events: none; }
+  /* keep watching (0.1.172): Gink looks again when the picture changes; the answer can be copied */
+  .live-watch { display: grid; place-items: center; padding: 0; }
+  .live-watch svg { width: 19px; height: 19px; }
+  .live-watch[aria-pressed="true"] { background: #A8F03C; color: #10200a; }
+  .live-answer { position: relative; padding-right: 44px !important; }
+  .live-copy { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border: 0; border-radius: 8px; display: grid; place-items: center;
+    background: rgba(255,255,255,.12); color: #fff; cursor: pointer; }
+  .live-copy svg { width: 15px; height: 15px; }
+  .live-copy.done { background: #A8F03C; color: #10200a; }
+  .live-answer:empty + .live-copy { display: none; }
+  .live-answer-wrap { position: relative; max-width: 760px; margin: 0 auto; }
+  .live-watching { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #A8F03C; margin-left: 8px; }
+  .live-watching[hidden] { display: none; }
+  .live-flip:focus-visible, .live-x:focus-visible, .live-copy:focus-visible { outline: 2px solid #A8F03C; outline-offset: 2px; }
   .live-flash { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: #fff; opacity: 0; pointer-events: none; }
   .live-flash.go { animation: live-flash .35s ease; }
   @keyframes live-flash { 15% { opacity: .55; } }
@@ -543,7 +557,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
   body.home .model .tier { display: none; }
   body.home .model::after { content: " \\2304"; color: var(--text-muted); font-size: 13px; }
   body.home .menu { bottom: auto; top: 46px; }         /* drop menus downward from the centre */
-  body.home #cstatus, body.home .disclaimer { opacity: 0; }
+  body.home #cstatus:empty, body.home .disclaimer { opacity: 0; }   /* a status at home shows too ("budget.pdf is over 20 MB") */
   body.home #feed { padding-bottom: 40px; }
   #welcome { transition: opacity 0.3s; }
   body.home #welcome { margin-top: calc(var(--app-h) * 0.5 - 182px); }   /* greeting + subtitle clear the composer */
@@ -839,6 +853,29 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
   .att.pic .x:hover { background: rgba(0, 0, 0, .75); color: #fff; }
   body.home #composer { position: relative; }
   #composer.dragging { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  /* 0.1.173: a clear place to drop files and folders, and the connection line ("Offline", "Reconnecting", "Back online") */
+  #dropzone { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 960; display: none; place-items: center; padding: 24px;
+              background: rgba(20, 24, 22, .42); background: color-mix(in srgb, var(--bg) 72%, transparent);
+              -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  #dropzone.on { display: grid; }
+  #dropzone .dz { display: grid; justify-items: center; gap: 6px; padding: 34px 46px; border-radius: 26px; text-align: center;
+                  border: 2px dashed var(--accent); background: var(--surface); color: var(--text-main);
+                  box-shadow: 0 24px 60px rgba(0, 0, 0, .18); max-width: min(440px, 86vw); pointer-events: none; }
+  #dropzone .dz svg { color: var(--accent); margin-bottom: 4px; }
+  #dropzone .dz b { font-size: 18px; font-weight: 650; }
+  #dropzone .dz span { color: var(--text-muted); font-size: 14px; }
+  #netline { position: fixed; z-index: 955; top: calc(var(--vv-top, 0px) + 12px); left: 50%; transform: translate(-50%, -8px);
+             display: flex; align-items: center; gap: 9px; max-width: min(92vw, 460px); padding: 7px 15px 7px 12px;
+             border-radius: 999px; background: var(--elevated); color: var(--text-main); border: 1px solid var(--border);
+             box-shadow: 0 8px 24px rgba(0, 0, 0, .14); font-size: 13px; line-height: 1.35; opacity: 0; pointer-events: none;
+             transition: opacity .2s ease, transform .2s ease; }
+  #netline.on { opacity: 1; transform: translate(-50%, 0); }
+  #netline i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex: none; }
+  #netline.reconnecting i, #netline.slow i { background: #E3A23B; }
+  #netline.reconnecting i { animation: netpulse 1.4s ease-in-out infinite; }
+  #netline.online i { background: var(--accent); }
+  @keyframes netpulse { 50% { opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { #netline { transition: none; } #netline i { animation: none !important; } }
   .uatts { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-bottom: 6px; max-width: 460px; }
   .uatts .att { margin: 0 0 6px 8px; animation: none; }
   .uatts .att.photo { padding: 0; border: none; background: none; }
@@ -1389,7 +1426,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
     if (removable || a.kind !== 'image') {
       var meta = document.createElement('span'); meta.className = 'meta';
       var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = a.name; meta.appendChild(nm);
-      if (a.note || a.loading) { var nt = document.createElement('span'); nt.className = 'nt'; nt.textContent = a.loading ? 'Reading\u2026' : a.note; meta.appendChild(nt); }
+      if (a.note || a.loading) { var nt = document.createElement('span'); nt.className = 'nt'; nt.textContent = a.loading ? (a.note || 'Reading\u2026') : a.note; meta.appendChild(nt); }
       d.appendChild(meta);
     }
     if (removable && !a.loading) {
@@ -1451,49 +1488,166 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
     });
   }
   window.videoFromData = function (dataUrl, name) { videoToChat(dataUrl, name); };   // the apps' file picker
-  function readAndEmit(file) {
-    if (isVideo(file)) {                                   // only its frames leave the page: no 20 MB limit here
-      var vurl = URL.createObjectURL(file);
-      return videoToChat(vurl, file.name || ('video-' + Date.now() + '.mp4'), function () { URL.revokeObjectURL(vurl); });
+  function saver() { try { return !!(window.ginkDataSaver && window.ginkDataSaver()); } catch (e) { return false; } }
+  // Any file (0.1.173): pictures are made smaller here (smaller still with Data saver), videos give their frames here,
+  // and every other file goes to Gink -- on the web as the file itself (window.ginkTakesFiles: large ones go up in
+  // parts that continue after a dropped connection), in the apps as data -- and since 0.1.175 a file over 20 MB in
+  // pieces (handOver): the app keeps it on the device and reads it there, whatever its size.
+  var HAND_PART = 1024 * 1024;
+  function handOver(file, name) {
+    var id = 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at = 0, size = file.size;
+    function chip(note) {
+      setAttachments(composerAtts.filter(function (a) { return !(a.loading && a.name === name); })
+                                 .concat([{name: name, kind: 'file', loading: true, note: note}]));
     }
-    if (file.size > 20 * 1024 * 1024) { setStatus(file.name + ' is over 20 MB.'); return; }
-    var name = file.name || ('pasted-' + Date.now() + '.png');
+    function waiting() { return ginkEvents.filter(function (e) { return e.type === 'attach_part'; }).length; }
+    function next() {
+      if (waiting() >= 3) { setTimeout(next, 80); return; }        // the app takes them a few times a second
+      var end = Math.min(size, at + HAND_PART), r = new FileReader();
+      r.onload = function () {
+        var data = String(r.result);
+        ginkEmit('attach_part', {id: id, name: name, size: size, offset: at, data: data.slice(data.indexOf(',') + 1),
+                                 last: end >= size});
+        at = end;
+        if (at < size) { chip('Opening ' + Math.floor(at * 100 / size) + '%'); setTimeout(next, 0); }
+      };
+      r.onerror = function () { ginkEmit('attach_part', {id: id, name: name, size: size, offset: at, error: 'unreadable'}); };
+      r.readAsDataURL(file.slice(at, end));
+    }
+    chip('Opening 0%');
+    next();
+  }
+  function readAndEmit(file, path) {
+    var name = path || file.name || ('pasted-' + Date.now() + '.png');
+    if (isVideo(file)) {                                   // only its frames leave the page: no size limit here
+      var vurl = URL.createObjectURL(file);
+      return videoToChat(vurl, name || ('video-' + Date.now() + '.mp4'), function () { URL.revokeObjectURL(vurl); });
+    }
+    var picture = /^image\\//.test(file.type || '') && !/gif|svg/.test(file.type || '') && file.size <= 40 * 1024 * 1024;
+    if (!picture && window.ginkTakesFiles) { ginkEmit('attach_file', {file: file, name: name}); return; }
+    if (file.size > 20 * 1024 * 1024) {                    // a very big photo: the web sends it in parts, the apps in pieces
+      if (window.ginkTakesFiles) ginkEmit('attach_file', {file: file, name: name}); else handOver(file, name);
+      return;
+    }
     setAttachments(composerAtts.concat([{name: name, kind: 'file', loading: true}]));
     var r = new FileReader();
     r.onload = function () {
       var url = r.result;
-      if (/^image\\//.test(file.type) && !/gif/.test(file.type)) {
-        // shrink big photos here so the hand-off to Python stays small
+      if (picture) {
+        // shrink big photos here so the hand-off stays small (Data saver: 1,024 pixels at most)
         var img = new Image();
         img.onload = function () {
-          var max = 1600, w = img.width, h = img.height, k = Math.min(1, max / Math.max(w, h));
+          var max = saver() ? 1024 : 1600, w = img.width, h = img.height, k = Math.min(1, max / Math.max(w, h));
           var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
           c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-          ginkEmit('attach_data', {name: name.replace(/\\.\\w+$/, '') + '.jpg', data: c.toDataURL('image/jpeg', 0.88)});
+          ginkEmit('attach_data', {name: name.replace(/\\.\\w+$/, '') + '.jpg', data: c.toDataURL('image/jpeg', saver() ? 0.75 : 0.88)});
         };
-        img.onerror = function () { ginkEmit('attach_data', {name: name, data: url}); };
+        img.onerror = function () {                        // TIFF, HEIC, PSD...: Gink's server turns it into a picture
+          if (window.ginkTakesFiles) { setAttachments(composerAtts.filter(function (a) { return !(a.loading && a.name === name); }));
+                                       ginkEmit('attach_file', {file: file, name: name}); }
+          else ginkEmit('attach_data', {name: name, data: url});
+        };
         img.src = url;
       } else { ginkEmit('attach_data', {name: name, data: url}); }
     };
     r.readAsDataURL(file);
   }
+  window.ginkReadFile = readAndEmit;
+  // Dropped folders (0.1.173): every file inside, with its path (hidden files and build folders left out), DROP_MAX at most
+  var DROP_MAX = 60;
+  function filesFromDrop(dt, done) {
+    var finished = false, out = [], pending = 0, skipped = 0, entries = [];
+    function end() { if (!finished) { finished = true; done(out, skipped); } }
+    Array.prototype.forEach.call(dt.items || [], function (it) {
+      var en = it.kind === 'file' && it.webkitGetAsEntry ? it.webkitGetAsEntry() : null;
+      if (en) entries.push(en);
+    });
+    if (!entries.some(function (en) { return en.isDirectory; })) {
+      return done(Array.prototype.map.call(dt.files || [], function (f) { return [f, '']; }).slice(0, DROP_MAX),
+                  Math.max(0, (dt.files || []).length - DROP_MAX));
+    }
+    function walk(en) {
+      if (/^\\./.test(en.name) || /^(node_modules|__pycache__|__MACOSX)$/.test(en.name)) return;
+      if (en.isFile) {
+        pending++;
+        en.file(function (f) {
+          if (out.length < DROP_MAX) out.push([f, en.fullPath.replace(/^\\//, '')]); else skipped++;
+          if (--pending === 0) end();
+        }, function () { if (--pending === 0) end(); });
+      } else if (en.isDirectory) {
+        var reader = en.createReader();
+        pending++;
+        (function more() {
+          reader.readEntries(function (list) {
+            if (list.length) { list.forEach(walk); more(); }
+            else if (--pending === 0) end();
+          }, function () { if (--pending === 0) end(); });
+        })();
+      }
+    }
+    entries.forEach(walk);
+    if (!pending) end();
+  }
+  window.ginkFilesFromDrop = filesFromDrop;
+  function dropZone(on) {
+    var z = document.getElementById('dropzone');
+    if (!z && on) {
+      z = document.createElement('div'); z.id = 'dropzone'; z.setAttribute('aria-hidden', 'true');
+      z.innerHTML = '<div class="dz"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" ' +
+        'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5"/>' +
+        '<path d="M4 14v4a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-4"/></svg><b>Drop to add to your message</b>' +
+        '<span>Any file, or a whole folder</span></div>';
+      document.body.appendChild(z);
+    }
+    if (z) z.classList.toggle('on', !!on);
+  }
   document.addEventListener('DOMContentLoaded', function () {
-    var comp = document.getElementById('composer');
+    var comp = document.getElementById('composer'), depth = 0;
     cin().addEventListener('paste', function (e) {
       var items = (e.clipboardData && e.clipboardData.files) || [];
-      if (items.length) { e.preventDefault(); Array.prototype.forEach.call(items, readAndEmit); }
+      if (items.length) { e.preventDefault(); Array.prototype.forEach.call(items, function (f) { readAndEmit(f); }); }
     });
-    ['dragenter', 'dragover'].forEach(function (ev) {
-      document.addEventListener(ev, function (e) { e.preventDefault(); comp.classList.add('dragging'); });
+    function withFiles(e) { var t = e.dataTransfer && e.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, 'Files') >= 0; }
+    document.addEventListener('dragenter', function (e) {
+      if (!withFiles(e)) return;
+      e.preventDefault();
+      if (depth++ === 0) { comp.classList.add('dragging'); dropZone(true); }
     });
-    ['dragleave', 'drop'].forEach(function (ev) {
-      document.addEventListener(ev, function (e) { e.preventDefault(); if (ev === 'drop' || !e.relatedTarget) comp.classList.remove('dragging'); });
+    document.addEventListener('dragover', function (e) {
+      if (!withFiles(e)) return;
+      e.preventDefault();
+      try { e.dataTransfer.dropEffect = 'copy'; } catch (x) {}
+    });
+    document.addEventListener('dragleave', function (e) {
+      if (!withFiles(e)) return;
+      if (--depth <= 0 || !e.relatedTarget) { depth = 0; comp.classList.remove('dragging'); dropZone(false); }
     });
     document.addEventListener('drop', function (e) {
-      var files = e.dataTransfer && e.dataTransfer.files;
-      if (files && files.length) Array.prototype.forEach.call(files, readAndEmit);
+      if (!withFiles(e)) return;
+      e.preventDefault(); depth = 0; comp.classList.remove('dragging'); dropZone(false);
+      filesFromDrop(e.dataTransfer, function (list, skipped) {
+        list.forEach(function (x) { readAndEmit(x[0], x[1]); });
+        if (skipped) { setStatus('Added the first ' + DROP_MAX + ' files (' + skipped + ' more were left out).');
+                       setTimeout(function () { setStatus(''); }, 6000); }
+      });
     });
   });
+  // The connection line (0.1.173): "Offline", "Reconnecting", "Back online" -- set by the web app's requests and by the
+  // apps when Gink's server can't be reached; Gink keeps what you sent and finishes it when the connection is back.
+  window.setConnection = function (state, text) {
+    var el = document.getElementById('netline');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'netline'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+      el.innerHTML = '<i></i><span></span>'; document.body.appendChild(el);
+    }
+    clearTimeout(window.__netHide);
+    var words = text || ({offline: 'Offline — Gink sends and finishes things when you’re back',
+                          reconnecting: 'Reconnecting… Gink keeps working on what you asked',
+                          online: 'Back online', slow: 'Slow connection — Gink is using less data'})[state] || '';
+    if (!state || !words) { el.className = ''; return; }
+    el.className = 'on ' + state; el.querySelector('span').textContent = words;
+    if (state === 'online') window.__netHide = setTimeout(function () { el.className = ''; }, 2600);
+  };
   function setSyncStatus(text) { var el = document.getElementById('sync-line'); if (el) el.textContent = text || ''; }
 
   // ---- video cards ---------------------------------------------------
@@ -1663,6 +1817,9 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
   function setComposerBusy(busy) { composerBusy = busy; var o = document.getElementById('orb'); if (o) o.classList.toggle('busy', busy); document.getElementById('send').classList.toggle('busy', busy); refreshSend(); }
   function setVoiceOn(on) { voiceOn = on; var o = document.getElementById('orb'); if (o) o.classList.toggle('listening', on); refreshSend(); }
   function setSpeaking(on) { speakingNow = !!on; refreshSend(); }
+  window.ginkIsSpeaking = function () {              // Gink's voice is playing (read aloud, or a voice note): Live waits
+    return speakingNow || !!(window.voiceNotePlaying && window.voiceNotePlaying());
+  };
   function setDictating(on) { var m = document.getElementById('mic'); m.classList.toggle('on', on); m.disabled = on; }
   function setStatus(text) { document.getElementById('cstatus').innerText = text || ''; }
   function insertComposerText(text) { var t = cin(); t.value = t.value ? (t.value.replace(/\\s+$/, '') + ' ' + text) : text; autoGrow(); refreshSend(); t.focus(); }
@@ -1699,8 +1856,25 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
     if (!el || el.querySelector('.gink-spin')) return '';
     return (el.innerText || el.textContent || '').trim();
   }
+  function liveSignature(video) {                    // 32 x 18 grey values: enough to tell a real change from noise
+    try {
+      var w = video.videoWidth || video.naturalWidth, h = video.videoHeight || video.naturalHeight; if (!w) return null;
+      var c = document.createElement('canvas'); c.width = 32; c.height = 18;
+      var g = c.getContext('2d'); g.drawImage(video, 0, 0, 32, 18);
+      var d = g.getImageData(0, 0, 32, 18).data, out = new Uint8Array(32 * 18);
+      for (var i = 0, j = 0; i < d.length; i += 4, j++) out[j] = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10;
+      return out;
+    } catch (e) { return null; }
+  }
+  function liveChange(a, b) {                        // the share of the picture that changed clearly (0..1)
+    if (!a || !b || a.length !== b.length) return 0;
+    var n = 0; for (var i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 28) n++;
+    return n / a.length;
+  }
+  window.liveSignature = liveSignature; window.liveChange = liveChange;      // (tests)
   function closeLive() {
     if (!LIVE) return;
+    clearTimeout(LIVE.watchTimer);
     try { if (LIVE.stream) LIVE.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
     if (LIVE.screen && !LIVE.stream) ginkEmit('screen_view', { on: false });    // the apps stop sending frames
     try { if (LIVE.rec) LIVE.rec.abort(); } catch (e) {}
@@ -1742,11 +1916,31 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
       flip.title = screen ? 'Use the camera' : 'Switch camera'; flip.textContent = screen ? '\U0001F4F7' : '\u21BB';
       var scr = document.createElement('button'); scr.type = 'button'; scr.className = 'live-flip'; scr.title = 'Show Gink your screen'; scr.textContent = '\U0001F5A5';
       var x = document.createElement('button'); x.type = 'button'; x.className = 'live-x'; x.title = 'Close'; x.textContent = '\u2715';
+      // keep watching (0.1.172): opt-in -- Gink looks again by itself when the picture changes (Settings > Voice)
+      var watchOn = !!(typeof PAGE !== 'undefined' && PAGE.live_keep_watching);
+      var watchBtn = document.createElement('button'); watchBtn.type = 'button'; watchBtn.className = 'live-flip live-watch';
+      watchBtn.title = 'Keep watching: Gink speaks up when the ' + (screen ? 'screen' : 'picture') + ' changes';
+      watchBtn.setAttribute('aria-label', 'Keep watching'); watchBtn.setAttribute('aria-pressed', watchOn ? 'true' : 'false');
+      watchBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>';
+      var watching = document.createElement('span'); watching.className = 'live-watching'; watching.textContent = 'Watching'; watching.hidden = !watchOn;
+      top.querySelector('.live-title').appendChild(watching);
+      top.appendChild(watchBtn);
       top.appendChild(flip);
       if (!screen && window.screenViewAvailable && screenViewAvailable()) top.appendChild(scr);
       top.appendChild(x);
       var bottom = document.createElement('div'); bottom.className = 'live-bottom';
       var answer = document.createElement('div'); answer.className = 'live-answer'; answer.setAttribute('aria-live', 'polite');
+      var answerWrap = document.createElement('div'); answerWrap.className = 'live-answer-wrap';
+      var copy = document.createElement('button'); copy.type = 'button'; copy.className = 'live-copy'; copy.title = 'Copy the answer';
+      copy.setAttribute('aria-label', 'Copy the answer');
+      var COPY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.7a2.2 2.2 0 0 0-2.2-2.2H6.7a2.2 2.2 0 0 0-2.2 2.2v6.6a2.2 2.2 0 0 0 2.2 2.2h1.8"/></svg>';
+      copy.innerHTML = COPY_SVG;
+      copy.onclick = function () {
+        var t = (answer.innerText || answer.textContent || '').trim(); if (!t) return;
+        var done = function () { copy.classList.add('done'); copy.innerHTML = '\u2713'; setTimeout(function () { copy.classList.remove('done'); copy.innerHTML = COPY_SVG; }, 1400); };
+        copyText(t, done);
+      };
+      answerWrap.appendChild(answer); answerWrap.appendChild(copy);
       var hint = document.createElement('div'); hint.className = 'live-hint';
       hint.textContent = screen ? 'Gink looks at your screen each time you ask \u2014 nothing is sent until then.' : liveHint();
       var form = document.createElement('form'); form.className = 'live-ask';
@@ -1757,22 +1951,52 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
       var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (SR) form.appendChild(mic);
       form.appendChild(go);
-      bottom.appendChild(answer); bottom.appendChild(hint); bottom.appendChild(form);
+      bottom.appendChild(answerWrap); bottom.appendChild(hint); bottom.appendChild(form);
       root.appendChild(video); root.appendChild(flash); root.appendChild(top); root.appendChild(bottom);
       document.body.appendChild(root);
       LIVE = { el: root, stream: stream, facing: facing || 'environment', rec: null, obs: null, waiting: false, hands: !!SR,
-               quiet: 0, again: 0, screen: screen, pendingQ: '' };
-      function ask(q) {
+               quiet: 0, again: 0, screen: screen, pendingQ: '', watch: watchOn, watchTimer: 0, lastSig: null, lastAsk: 0,
+               autoAsks: 0, touched: Date.now() };
+      function ask(q, how) {                                             // how: 'spoken' | 'auto' | undefined (typed)
         if (!LIVE || LIVE.waiting) return;
         var text = (q || '').trim() || (screen ? 'What\u2019s on my screen?' : 'What\u2019s this?');   // nothing typed: Gink works it out
         var data = liveFrame(video); if (!data) { LIVE.pendingQ = text; return; }          // no frame yet: ask when one arrives
         flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
         LIVE.waiting = true; root.classList.add('busy'); answer.textContent = 'Looking\u2026'; input.value = '';
+        LIVE.lastAsk = Date.now(); LIVE.lastSig = liveSignature(video);
+        if (how !== 'auto') LIVE.touched = Date.now();
         setTimeout(function () { if (LIVE && LIVE.waiting) window.liveDone(); }, 90000);
-        ginkEmit('live_ask', { data: data, name: 'live-' + new Date().toISOString().slice(11, 19).replace(/:/g, '') + '.jpg', question: text });
+        ginkEmit('live_ask', { data: data, name: 'live-' + new Date().toISOString().slice(11, 19).replace(/:/g, '') + '.jpg', question: text,
+                               spoken: how === 'spoken', auto: how === 'auto' });
       }
       form.onsubmit = function (e) { e.preventDefault(); ask(input.value); };
       LIVE.ask = ask;
+      // keep watching: a tiny grey copy of the picture every few seconds; when it has changed a lot (and stays that
+      // way), and Gink isn't busy or speaking, it asks by itself -- at most every 20 seconds, 30 times a session, and
+      // only for 10 minutes after you last asked something yourself
+      function watchTick() {
+        if (!LIVE || !LIVE.watch) return;
+        LIVE.watchTimer = setTimeout(watchTick, 4000);
+        if (LIVE.waiting || document.hidden || (window.ginkIsSpeaking && ginkIsSpeaking())) return;
+        if (Date.now() - LIVE.lastAsk < 20000 || LIVE.autoAsks >= 30 || Date.now() - LIVE.touched > 600000) return;
+        var sig = liveSignature(video); if (!sig) return;
+        if (!LIVE.lastSig) { LIVE.lastSig = sig; return; }
+        var change = liveChange(LIVE.lastSig, sig);
+        if (change < 0.12) { LIVE.pendingSig = null; return; }
+        if (!LIVE.pendingSig || liveChange(LIVE.pendingSig, sig) > 0.05) { LIVE.pendingSig = sig; return; }   // still moving: wait
+        LIVE.pendingSig = null; LIVE.autoAsks++;
+        ask(screen ? 'Keep watching: my screen just changed. In one or two short sentences, what\u2019s new, and anything useful to know about it?'
+                   : 'Keep watching: the view just changed. In one or two short sentences, what\u2019s new, and anything useful to know about it?', 'auto');
+      }
+      function setWatch(on) {
+        LIVE.watch = !!on; watchBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); watching.hidden = !on;
+        clearTimeout(LIVE.watchTimer);
+        if (on) { LIVE.touched = Date.now(); LIVE.lastSig = liveSignature(video); LIVE.watchTimer = setTimeout(watchTick, 4000); }
+        hint.textContent = on ? 'Keep watching is on: Gink looks again when the ' + (screen ? 'screen' : 'picture') + ' changes.'
+                              : (screen ? 'Gink looks at your screen each time you ask \u2014 nothing is sent until then.' : liveHint());
+      }
+      watchBtn.onclick = function () { setWatch(!LIVE.watch); ginkEmit('setting', { key: 'live_keep_watching', value: LIVE.watch }); };
+      if (watchOn) setTimeout(function () { if (LIVE && LIVE.watch) setWatch(true); }, 1200);
       x.onclick = closeLive;
       flip.onclick = function () { openLive(screen ? 'environment' : LIVE && LIVE.facing === 'environment' ? 'user' : 'environment'); };
       scr.onclick = function () { openLive('screen'); };
@@ -1782,7 +2006,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
         LIVE.rec = rec; mic.classList.add('on');
         rec.onresult = function (e) { var t = ''; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; input.value = t;
           heard = heard || !!t.trim();
-          if (e.results[e.results.length - 1].isFinal && t.trim()) { LIVE.quiet = 0; rec.stop(); ask(t); } };
+          if (e.results[e.results.length - 1].isFinal && t.trim()) { LIVE.quiet = 0; rec.stop(); ask(t, 'spoken'); } };
         rec.onend = function () {
           if (!LIVE) return;
           LIVE.rec = null; mic.classList.remove('on');
@@ -1831,7 +2055,15 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
     if (!LIVE) return;
     LIVE.waiting = false; LIVE.el.classList.remove('busy');
     var a = liveLastAnswer(); if (a) LIVE.el.querySelector('.live-answer').textContent = a;
-    if (LIVE.hands && LIVE.listen) { LIVE.quiet = 0; LIVE.again = setTimeout(function () { if (LIVE && LIVE.listen) LIVE.listen(); }, 1500); }   // ready for the next one
+    if (LIVE.hands && LIVE.listen) {                                    // ready for the next one -- once Gink has finished
+      LIVE.quiet = 0;                                                   // speaking (it never hears itself)
+      var wait = function () {
+        if (!LIVE || !LIVE.listen) return;
+        if (window.ginkIsSpeaking && ginkIsSpeaking()) { LIVE.again = setTimeout(wait, 500); return; }
+        LIVE.listen();
+      };
+      LIVE.again = setTimeout(wait, 1500);
+    }
   };
 
   // ---- People: like Photos on iPhone. The faces in photos you share with Gink (and photos you add here) are found and
@@ -3031,9 +3263,18 @@ class WebChatFeed:
         (the cards' pictures come from it)."""
         await self._js(f"if (window.showLinks) showLinks({json.dumps(message_id)}, {json.dumps(links)}, {json.dumps(base)})")
 
+    async def add_voice_note(self, message_id: str, data_url: str, autoplay: bool = False):
+        """A reply as a voice note in the chat: play, waveform, speed and download (0.1.172; ui/live_media.py)."""
+        await self._js(f"window.addVoiceNote && addVoiceNote({json.dumps(message_id)}, {json.dumps(data_url)}, "
+                       f"{{autoplay: {'true' if autoplay else 'false'}}})")
+
     async def set_step_media(self, message_id: str, label: str, items: list):
         """Thumbnails at the right of a step line (created image, file badge, videos)."""
         await self._js(f"setStepMedia({json.dumps(message_id)}, {json.dumps(label)}, {json.dumps(items)})")
+
+    async def set_connection(self, state: str, text: str = ""):
+        """The connection line (0.1.173): "offline", "reconnecting", "online" (Back online, for a moment) or ""."""
+        await self._js(f"window.setConnection && setConnection({json.dumps(state)}, {json.dumps(text)})")
 
     async def set_spin_label(self, message_id: str, label: str):
         """What Gink is doing right now, under the spinner ("Searching the web…")."""
@@ -3050,9 +3291,19 @@ class WebChatFeed:
         await self._js(f"finalizeMessage({json.dumps(message_id)}, {json.dumps(rendered)})")
 
     async def load_chat(self, turns: list, new_id):
-        """Draw a whole saved chat in one step (no placeholders), then glide to its end."""
-        items = [{"role": "user", "text": t.get("content", "")} if t.get("role") == "user" else
-                 {"role": "assistant", "id": new_id(), "html": render_markdown_body(t.get("content", ""))} for t in turns]
+        """Draw a whole saved chat in one step (no placeholders), then glide to its end. A long chat's answers are
+        formatted beside the app (0.1.170: the whole chat is shown, not its last 24 messages)."""
+        ids = [new_id() if t.get("role") != "user" else "" for t in turns]
+
+        def build():
+            return [{"role": "user", "text": t.get("content", "")} if t.get("role") == "user" else
+                    {"role": "assistant", "id": ids[i], "html": render_markdown_body(t.get("content", ""))}
+                    for i, t in enumerate(turns)]
+        if len(turns) > 60:
+            import asyncio as _asyncio
+            items = await _asyncio.get_running_loop().run_in_executor(None, build)
+        else:
+            items = build()
         await self._js(f"loadChat({json.dumps(items)})")
 
     async def add_complete_assistant_message(self, message_id: str, raw_markdown: str):

@@ -68,6 +68,13 @@ class HistoryStore:
                 "INSERT OR IGNORE INTO chat_meta (session_id, updated, deleted)"
                 " SELECT DISTINCT session_id, ?, 0 FROM chat_history", (time.time(),)
             )
+            # the files attached in a chat stay with it on this device (0.1.170): later messages read them, and Gink
+            # edits them (the file itself, kept as it was). Never synced; deleted with the chat.
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS chat_files (session_id TEXT NOT NULL, name TEXT NOT NULL,"
+                " text TEXT NOT NULL DEFAULT '', raw BLOB, size INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL,"
+                " PRIMARY KEY (session_id, name))"
+            )
             conn.commit()
 
     # -- temporary chats ------------------------------------------------------
@@ -153,9 +160,50 @@ class HistoryStore:
             return self.forget_temporary(session_id)
         with self._connect() as conn:
             conn.execute("DELETE FROM chat_history WHERE session_id = ?", (session_id,))
+            conn.execute("DELETE FROM chat_files WHERE session_id = ?", (session_id,))
             self._touch(conn, session_id, deleted=True)
             conn.commit()
         self._changed()
+
+    # -- the files attached in a chat (0.1.170) --------------------------------
+    CHAT_FILES_MAX = 20                  # files kept per chat (the oldest go first)
+    CHAT_FILE_TEXT_MAX = 300_000         # characters of a file's text
+    CHAT_FILE_RAW_MAX = 15 * 1024 * 1024  # the file itself, kept for edits (bigger: its text only)
+
+    def add_chat_file(self, session_id: str, name: str, text: str = "", raw: Optional[bytes] = None) -> bool:
+        """Keep a file attached in a chat (the same name again: its newest version). A temporary chat keeps none."""
+        name = str(name or "").strip().replace("\\", "/").split("/")[-1][:120]
+        if not session_id or not name or self.is_temporary(session_id):
+            return False
+        if raw is not None and len(raw) > self.CHAT_FILE_RAW_MAX:
+            raw = None
+        text = str(text or "")[:self.CHAT_FILE_TEXT_MAX]
+        with self._connect() as conn:
+            conn.execute("INSERT OR REPLACE INTO chat_files (session_id, name, text, raw, size, added) VALUES (?, ?, ?, ?, ?, ?)",
+                         (session_id, name, text, sqlite3.Binary(raw) if raw is not None else None,
+                          len(raw) if raw is not None else len(text.encode("utf-8")), time.time()))
+            extra = conn.execute("SELECT name FROM chat_files WHERE session_id = ? ORDER BY added DESC LIMIT -1 OFFSET ?",
+                                 (session_id, self.CHAT_FILES_MAX)).fetchall()
+            for (old,) in extra:
+                conn.execute("DELETE FROM chat_files WHERE session_id = ? AND name = ?", (session_id, old))
+            conn.commit()
+        return True
+
+    def chat_files(self, session_id: str) -> List[Dict[str, Any]]:
+        """The files kept with a chat, oldest first: [{"name", "text", "size", "added", "editable"}]."""
+        if not session_id or self.is_temporary(session_id):
+            return []
+        with self._connect() as conn:
+            rows = conn.execute("SELECT name, text, size, added, raw IS NOT NULL FROM chat_files WHERE session_id = ?"
+                                " ORDER BY added", (session_id,)).fetchall()
+        return [{"name": r[0], "text": r[1] or "", "size": int(r[2] or 0), "added": float(r[3] or 0),
+                 "editable": bool(r[4])} for r in rows]
+
+    def chat_file_raw(self, session_id: str, name: str) -> Optional[bytes]:
+        """A kept file as it was attached (or as Gink last edited it) -- None when only its text was kept."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT raw FROM chat_files WHERE session_id = ? AND name = ?", (session_id, name)).fetchone()
+        return bytes(row[0]) if row and row[0] is not None else None
 
     def latest_session(self) -> Optional[str]:
         """The chat touched last that's still in Recents (not archived or deleted, with messages): Settings > General >
@@ -190,6 +238,7 @@ class HistoryStore:
                     gone.append(sid)
             for sid in gone:
                 conn.execute("DELETE FROM chat_history WHERE session_id = ?", (sid,))
+                conn.execute("DELETE FROM chat_files WHERE session_id = ?", (sid,))
                 self._touch(conn, sid, deleted=True)
             conn.commit()
         if gone:
@@ -381,6 +430,8 @@ class HistoryStore:
                         self._task_news.append({"id": d["id"], "title": (d.get("payload") or {}).get("title") or "",
                                                 "text": str(msgs[-1].get("content") or "")})
                 conn.execute("DELETE FROM chat_history WHERE session_id = ?", (d["id"],))
+                if d.get("deleted"):                         # deleted on another device: its files go here too
+                    conn.execute("DELETE FROM chat_files WHERE session_id = ?", (d["id"],))
                 if not d.get("deleted"):
                     for m in (d.get("payload") or {}).get("messages", []):
                         if m.get("content"):

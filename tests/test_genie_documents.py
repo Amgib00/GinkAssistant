@@ -1,6 +1,8 @@
 """Documents in Gink Genie and in agents' environments (0.1.165): a PDF, Word, Excel, PowerPoint or LibreOffice file
 added to a project is kept exactly as it is (preview download, ZIP, GitHub) and read_file gives Genie and agents its
-text -- read off the server's event loop, once. Documents are never edited. The AI is simulated (tests/test_genie.py)."""
+text -- read off the server's event loop, once. Since 0.1.170 a Word, Excel, PowerPoint or LibreOffice file's text for
+the AI is its parts numbered, so edit_document can change it in its own format (tests/test_files_everywhere.py); the
+Code tab shows the text people read. Documents are never written as text. The AI is simulated (tests/test_genie.py)."""
 import asyncio
 import base64
 import io
@@ -32,10 +34,12 @@ def test_documents_are_kept_as_they_are_and_read_as_text(genie_srv):
     assert entry["document"] is True and "picture" not in entry and entry["size"] == len(book)
     got = c.get(f"/genie/projects/{pid}/file", headers=h, params={"path": "prices.xlsx"}).json()
     assert got["document"] is True and got["mime"].endswith("spreadsheetml.sheet") and "content" not in got
-    assert got["text"].startswith("[prices.xlsx") and "School fees\t250000\t2027-01-15\tTRUE" in got["text"]
+    assert got["text"].startswith("[prices.xlsx -- a document: ask Genie to change it]")        # the Code tab: its text
+    assert "School fees\t250000\t2027-01-15\tTRUE" in got["text"]
     assert "prices.xlsx (document, " in b._genie_tool(pid, "list_files", {}, [])
     read = b._genie_tool(pid, "read_file", {"path": "prices.xlsx"}, [])
-    assert "School fees\t250000" in read and read.lstrip().startswith("1")                   # numbered lines, as for code
+    assert read.startswith("[prices.xlsx: an Excel workbook, sheets Budget 2027 (4 rows), Notes (2 rows).")
+    assert "Budget 2027!A2 = School fees | B2 = 250000 | C2 = 2027-01-15 | D2 = TRUE" in read   # its cells, dates as dates
     assert "documents can be added and read, not written" in b._genie_tool(
         pid, "write_file", {"path": "prices.xlsx", "content": "x"}, [])
     assert c.put(f"/genie/projects/{pid}/file", headers=h, json={"path": "menu.pdf", "content": "%PDF-1.4"}).status_code == 422
@@ -46,7 +50,9 @@ def test_documents_are_kept_as_they_are_and_read_as_text(genie_srv):
     assert big.status_code == 422 and "documents can be up to" in big.json()["detail"]
     assert c.put(f"/genie/projects/{pid}/file", headers=h, json={"path": "menu.pdf", "content_b64": _b64(MENU)}).status_code == 200
     pdf = c.get(f"/genie/projects/{pid}/file", headers=h, params={"path": "menu.pdf"}).json()
-    assert pdf["text"].startswith("[menu.pdf, 1 page -- a document: it can be read, not edited]\n")
+    assert pdf["text"].startswith("[menu.pdf, 1 page -- a document: ask Genie to change it]\n")
+    assert b._genie_tool(pid, "read_file", {"path": "menu.pdf"}, []).startswith(
+        "1| [menu.pdf, 1 page -- a document: edit_document removes, keeps or turns its pages")
     assert "Jollof rice 2500 NGN" in pdf["text"]
     # names: a document keeps its ending, and only documents can take one
     c.put(f"/genie/projects/{pid}/file", headers=h, json={"path": "notes.md", "content": "# Notes"})
@@ -77,7 +83,8 @@ def test_a_zip_brings_its_documents_and_says_what_it_skipped(genie_srv):
     assert sorted(imp["imported"]) == ["index.html", "plan.pptx"]
     assert "old.doc (not a text file, picture or document)" in imp["skipped"]
     assert any(s.startswith("broken.xlsx (broken.xlsx isn't a real XLSX file") for s in imp["skipped"]), imp["skipped"]
-    assert b._genie_tool(pid, "read_file", {"path": "plan.pptx"}, []).count("[Slide ") == 2
+    read = b._genie_tool(pid, "read_file", {"path": "plan.pptx"}, [])
+    assert "Slide 2:" in read and "S1¶1 Rainy season plan" in read and "S2¶2 Rice and water: 40,000 XOF" in read
 
 
 def test_genie_reads_a_document_off_the_event_loop_when_asked(genie_srv, monkeypatch):
@@ -103,7 +110,7 @@ def test_genie_reads_a_document_off_the_event_loop_when_asked(genie_srv, monkeyp
     assert r["reply"] == "I built a price page from prices.xlsx." and r["changes"] == [{"path": "index.html", "action": "created"}]
     assert where[0] == "thread"                                               # the slow first read: in a thread
     tool = [m for m in SEEN[1]["messages"] if m["role"] == "tool"][-1]["content"]
-    assert "School fees\t250000\t2027-01-15\tTRUE" in tool
+    assert "Budget 2027!A2 = School fees | B2 = 250000 | C2 = 2027-01-15 | D2 = TRUE" in tool
     assert "Documents (marked “document”" in SEEN[0]["messages"][0]["content"]
     assert "for a document" in [t for t in SEEN[0]["tools"] if t["function"]["name"] == "read_file"][0]["function"]["description"]
 

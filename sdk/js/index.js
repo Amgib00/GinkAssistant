@@ -41,8 +41,44 @@ function env(name) {
   try { return (typeof process !== "undefined" && process.env && process.env[name]) || ""; } catch (e) { return ""; }
 }
 
+// 0.1.173: the server restarting or waking up (502, 504, a 503 that isn't Gink's own JSON) -- worth trying again
+function waking(res) {
+  if (res.status === 502 || res.status === 504) return true;
+  return res.status === 503 && !/json/.test(res.headers.get("content-type") || "") && res.headers.get("x-should-retry") !== "false";
+}
+const pause = (tries) => new Promise((r) => setTimeout(r, Math.min(20000, 800 * 2 ** Math.min(tries, 5)) * (0.75 + Math.random() * 0.5)));
+function newKey() {
+  if (globalThis.crypto && globalThis.crypto.randomUUID) return globalThis.crypto.randomUUID().replace(/-/g, "");
+  return Date.now().toString(16) + Math.random().toString(16).slice(2) + Math.random().toString(16).slice(2);
+}
+// Server-sent events from a response: { event, data } for each one (comments and keep-alives skipped)
+async function* sseEvents(res) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "", event = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buf += decoder.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).replace(/\r$/, "");
+      buf = buf.slice(nl + 1);
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) { yield { event, data: line.slice(5).trim() }; event = ""; }
+    }
+  }
+}
+export const UPLOAD_PART = 1024 * 1024;                // a large file goes up in parts, starting at this size (0.1.173)...
+export const UPLOAD_PART_MAX = 8 * 1024 * 1024;        // ...growing on a fast line up to this (0.1.175)
+export const UPLOAD_OVER = 4 * 1024 * 1024;            // ...when it's bigger than this
+
 export class Gink {
-  constructor({ apiKey, baseURL, fetch: fetchImpl, location } = {}) {
+  // maxRetries / retryFor (ms), 0.1.173: a dropped connection or a server that is restarting is tried again by itself,
+  // with an Idempotency-Key (the server does it once); chatStream() and interactions.stream() pick up where they stopped.
+  constructor({ apiKey, baseURL, fetch: fetchImpl, location, maxRetries = 4, retryFor = 300000 } = {}) {
+    this.maxRetries = maxRetries;
+    this.retryFor = retryFor;
     this.location = location;                          // false: no location metadata (city/region), the clock only
     this.apiKey = apiKey || env("GINK_API_KEY");
     if (!this.apiKey) throw new GinkAPIError("No API key: pass { apiKey } or set GINK_API_KEY.", 401, "invalid_api_key");
@@ -110,19 +146,133 @@ export class Gink {
         return (await this.request("POST", "/audio/transcriptions", { body: form })).text || "";
       },
       // Gink's natural voice: an ArrayBuffer of WAV audio
-      speech: async (text, { voice, speed } = {}) =>
-        (await this.request("POST", "/audio/speech", { json: { input: String(text), ...(voice ? { voice } : {}), ...(speed ? { speed } : {}) }, raw: true })).arrayBuffer(),
+      // format (0.1.172): "wav" (the default), "mp3", "opus" (a voice note, Ogg), "aac" or "flac"
+      speech: async (text, { voice, speed, format } = {}) =>
+        (await this.request("POST", "/audio/speech", { json: { input: String(text), ...(voice ? { voice } : {}), ...(speed ? { speed } : {}),
+                                                               ...(format ? { response_format: format } : {}) }, raw: true })).arrayBuffer(),
+    };
+    const fileForm = (file, name, fields = {}) => {
+      const blob = file instanceof Blob ? file : new Blob([file]);
+      const form = new FormData();
+      form.append("file", blob, name || (typeof File !== "undefined" && file instanceof File ? file.name : "file"));
+      for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null && v !== "") form.append(k, String(v));
+      return form;
     };
     this.files = {                                     // files, read like attachments in Gink's apps (0.1.165)
-      // -> { name, kind, text, characters, pages, slides, note }
-      read: async (file, { name } = {}) => {
-        const blob = file instanceof Blob ? file : new Blob([file]);
-        const form = new FormData();
-        form.append("file", blob, name || (typeof File !== "undefined" && file instanceof File ? file.name : "file"));
-        return this.request("POST", "/files/read", { body: form });
-      },
+      // -> { name, kind, text, characters, pages, slides, note, view } -- view: its parts numbered for edit()
+      read: async (file, { name } = {}) => this.request("POST", "/files/read", { body: fileForm(file, name) }),
+      // The file changed in its own format, its look kept (0.1.170): Word, Excel, PowerPoint, LibreOffice, CSV, text
+      // and code, PDF and pictures. instruction: Gink's AI works out the changes (counts as a message); edits: the
+      // changes themselves, made exactly with no AI -- [{ op: "replace", find, with }, { op: "set", at: "¶12" |
+      // "Budget!B4" | "S2¶3" | "L40", text | value }, ...]. -> a file: { name, mime, size, data, edited, changes,
+      // problems, summary, answer?, bytes(), blob() }
+      edit: async (file, { instruction, edits, name, context } = {}) => withBytes(await this.request("POST", "/files/edit", {
+        body: fileForm(file, name, { instruction, context, edits: edits == null ? undefined : JSON.stringify(edits) }),
+      })),
+      // A copy in another format: pdf, docx, pptx, md, txt, html (documents), xlsx, csv (tables), png, jpg, webp
+      // (pictures; a picture can become a pdf too).
+      convert: async (file, to, { name, sheet } = {}) =>
+        withBytes(await this.request("POST", "/files/convert", { body: fileForm(file, name, { to, sheet }) })),
+      // A new file: docx, pptx ("# Title", then a slide for each "## Heading"), pdf, md, html, txt or json from
+      // Markdown content -- or xlsx, csv from rows (an array of arrays, the first one the headers).
+      make: async (format, title, { content, rows } = {}) => withBytes(await this.request("POST", "/files/make", {
+        json: { format: String(format), title: String(title), ...(content == null ? {} : { content: String(content) }), ...(rows == null ? {} : { rows }) },
+      })),
     };
     const enc = encodeURIComponent;
+    // Large files in parts (0.1.173): each part sent again by itself after a dropped connection, and an upload that
+    // stopped carries on from what the server has. -> { id, size, received, complete } -- use it as upload_id.
+    // Since 0.1.175 any file up to 2 GB: a File/Blob is read piece by piece (in Node a path, or fs.openAsBlob(path)),
+    // parts grow on a fast line, the same file sent again carries on where it stopped, onProgress(sent, total) after
+    // each part -- and an archive can be looked into: entries(), entry(), download().
+    const plainOpts = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "" && v !== 0));
+    this.uploads = {
+      create: async (file, { name, mime, onProgress } = {}) => {
+        let fname = name || (typeof File !== "undefined" && file instanceof File ? file.name : "file");
+        let stamp = file && file.lastModified ? Math.floor(file.lastModified / 1000) : 0, blob;
+        if (typeof file === "string") {                // Node: a path, read from the disk piece by piece
+          const fs = await import("node:fs");
+          blob = fs.openAsBlob ? await fs.openAsBlob(file) : new Blob([await fs.promises.readFile(file)]);
+          fname = name || file.split(/[\\/]/).pop();
+          stamp = Math.floor((await fs.promises.stat(file)).mtimeMs / 1000);
+        } else blob = file instanceof Blob ? file : new Blob([file]);
+        let up = await this.request("POST", "/uploads", { json: { name: fname, size: blob.size, mime: mime || blob.type || "",
+                                                                    fingerprint: `${fname}|${blob.size}|${stamp}` } });
+        let at = up.received || 0, part = UPLOAD_PART, top = Math.min(UPLOAD_PART_MAX, up.max_chunk || UPLOAD_PART_MAX);
+        while (at < blob.size) {
+          const began = Date.now();
+          try {
+            up = await this.request("PUT", `/uploads/${enc(up.id)}?offset=${at}`, { body: blob.slice(at, at + part), idempotencyKey: `${up.id}-${at}` });
+          } catch (err) {
+            if (err && err.status === 413 && part > 262144) { part = top = Math.max(262144, part >> 1); continue; }   // an older server
+            if (!err || err.status !== 409) throw err;    // not "send it from where the server is": a real problem
+            up = await this.uploads.get(up.id);
+          }
+          const took = (Date.now() - began) / 1000;      // a fast line: bigger parts; a slow one: smaller
+          if (took < 1.5 && part < top) part = Math.min(top, part * 2);
+          else if (took > 8 && part > 262144) part = Math.max(262144, part >> 1);
+          at = up.received || 0;
+          if (onProgress) onProgress(at, blob.size);
+        }
+        return up;
+      },
+      get: (id) => this.request("GET", `/uploads/${enc(id)}`),
+      delete: (id) => this.request("DELETE", `/uploads/${enc(id)}`),
+      // An archive's files: { format, data: [{ path, size, packed }], total, truncated, has_more } -- prefix: one
+      // folder's; mentioned: the files a message names ("what does src/app.py do?")
+      entries: (id, { prefix, mentioned, limit, offset } = {}) =>
+        this.request("POST", `/uploads/${enc(id)}/entries`, { json: plainOpts({ prefix, mentioned, limit, offset }) }),
+      // One file from inside it, read the way Gink reads any file: { name, path, kind, text, note, size }
+      entry: (id, path) => this.request("POST", `/uploads/${enc(id)}/entry`, { json: { path: String(path) } }),
+      // One file from inside it (or, without a path, the whole upload) as it is: a Blob
+      download: async (id, path = "") =>
+        (await this.request("POST", `/uploads/${enc(id)}/download`, { json: { path: String(path || "") }, raw: true })).blob(),
+    };
+    // Real places and what's known about them (0.1.174), from OpenStreetMap and Wikimedia (and Foursquare's ratings
+    // when the server has them -- never made up): nearby("pharmacies", { near: "Yaba, Lagos" }) -> { title, places,
+    // center, source }; details(places) -> what each is, open now, hours, address, phone, website, photo; mapUrl(places)
+    // -> the full map in a browser.
+    this.places = {
+      nearby: async (what = "", { near = "", lat, lon, q = "", limit = 8, radius = 0, order = "" } = {}) => {
+        let kind = String(what || "").trim().toLowerCase();
+        kind = PLACE_KINDS.includes(kind) ? kind : (PLACE_WORDS[kind] || "");
+        if (what && !kind && !q) q = near ? `${what} near ${near}` : String(what);
+        const params = new URLSearchParams({ limit: String(limit) });
+        if (q) params.set("q", q); else { if (kind) params.set("kind", kind); if (near) params.set("near", near); }
+        if (lat != null && lon != null) { params.set("lat", String(lat)); params.set("lon", String(lon)); }
+        if (radius) params.set("radius", String(radius));
+        if (order) params.set("order", order);
+        const j = await this.request("GET", `/places/nearby?${params}`);
+        return { ...j, places: j.data || [] };
+      },
+      details: async (places) => {
+        const keep = (places || []).slice(0, 10).map((p) => {
+          const item = { name: p.name || p.query, lat: p.lat, lon: p.lon };
+          if (p.ref) item.ref = p.ref;
+          return item;
+        });
+        return (await this.request("POST", "/places/details", { json: { places: keep } })).data || [];
+      },
+      mapUrl: (places, { title = "" } = {}) => mapUrl(places, { title, base: this.baseURL }),
+    };
+    const big = (file) => typeof file === "string" ||
+      (file instanceof Blob ? file.size : (file && (file.byteLength || file.length)) || 0) > UPLOAD_OVER;
+    const upName = (file, name) => name || (typeof file === "string" ? file.split(/[\\/]/).pop()
+      : typeof File !== "undefined" && file instanceof File ? file.name : "file");
+    const upFirst = async (file, name, fields, onProgress) => ({ ...fields, name: upName(file, name),
+      upload_id: (await this.uploads.create(file, { name: upName(file, name), onProgress })).id });
+    const plainFields = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ""));
+    // a path (Node) or a file over 4 MB goes up in parts first -- up to 2 GB, read on the server in pieces (0.1.175):
+    // an archive answers with its files (entries) and upload_id, to read any of them with uploads.entry()
+    this.files.read = async (file, { name, onProgress } = {}) => big(file)
+      ? this.request("POST", "/files/read", { json: await upFirst(file, name, {}, onProgress) })
+      : this.request("POST", "/files/read", { body: fileForm(file, name) });
+    this.files.edit = async (file, { instruction, edits, name, context } = {}) => withBytes(big(file)
+      ? await this.request("POST", "/files/edit", { json: await upFirst(file, name, plainFields({ instruction, context, edits })) })
+      : await this.request("POST", "/files/edit", { body: fileForm(file, name, { instruction, context, edits: edits == null ? undefined : JSON.stringify(edits) }) }));
+    this.files.convert = async (file, to, { name, sheet } = {}) => withBytes(big(file)
+      ? await this.request("POST", "/files/convert", { json: await upFirst(file, name, plainFields({ to, sheet })) })
+      : await this.request("POST", "/files/convert", { body: fileForm(file, name, { to, sheet }) }));
     this.projects = {                                  // the Workspace's projects (0.1.169), the same as your apps'
       list: async () => (await this.request("GET", "/projects")).data || [],
       kinds: async () => (await this.request("GET", "/projects/kinds")).data || [],
@@ -176,19 +326,49 @@ export class Gink {
     };
   }
 
-  // A file's text (0.1.165): PDF, Word, Excel (every sheet, row by row), PowerPoint (every slide with its notes),
-  // LibreOffice, text and code. file: a Blob/File, ArrayBuffer or Uint8Array; name says what it is ("plan.pptx").
   /** A conversation's own memory (see memories.forChat). */
   chatMemory(messages, options = {}) { return this.memories.forChat(messages, options); }
 
   /** Today's top stories from newsrooms around the world, each with its own video when it has one (0.1.166). */
   async news() { return (await this.request("GET", "/news")).data || []; }
 
+  /** Your morning briefing (0.1.171), as Gink's apps and the web make it: the weather in `city`, today's plans from the
+   * tasks, reminders and events your Gink devices sync, and a headline. `now`: your local time (default: this clock). */
+  async briefing({ city = "", now, name = "", weather = true, plans = true, news = true, units = "" } = {}) {
+    const pad = (n) => String(n).padStart(2, "0"), d = now instanceof Date ? now : now ? null : new Date();
+    const local = d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` : String(now);
+    const body = { city, name, now: local, weather: !!weather, plans: !!plans, news: !!news };
+    if (units) body.units = units;
+    return this.request("POST", "/briefing", { json: body });
+  }
+
+  /** Research beyond the open web (0.1.172): scholarly papers, preprints, medicine, books, a GitHub repository's commit
+   * history, openly licensed pictures and sounds, development data and public figures -- each record with its source,
+   * metadata, relations and licence. kinds: "papers", "preprints", "medicine", "books", "code", "media", "people", "data"
+   * (none: chosen by the query's words). */
+  async research(query, { kinds, limit } = {}) {
+    const body = { query: String(query) };
+    if (kinds) body.kinds = Array.isArray(kinds) ? kinds : [kinds];
+    if (limit) body.limit = Number(limit);
+    return (await this.request("POST", "/research", { json: body })).data || [];
+  }
+
+  /** The written register of the sources research uses: each one's terms and what they allow (0.1.172). */
+  async researchSources() { return (await this.request("GET", "/sources")).data || []; }
+
   /** Settings > Usage (0.1.167): today's allowance and the messages, images and songs of each of the last `days` days. */
   usage({ days = 30 } = {}) { return this.request("GET", `/usage?days=${encodeURIComponent(days)}`); }
 
+  // A file's text (0.1.165): PDF, Word, Excel (every sheet, row by row), PowerPoint (every slide with its notes),
+  // LibreOffice, text and code. file: a Blob/File, ArrayBuffer or Uint8Array; name says what it is ("plan.pptx").
   async readFile(file, { name } = {}) {
     return this.files.read(file, { name });
+  }
+
+  // A file changed by an instruction (0.1.170) -- e.g. await gink.editFile(bytes, "make the title Ghana's 2026 plan",
+  // { name: "plan.docx" }) -> { name, data, changes, summary, bytes() }
+  async editFile(file, instruction, { name, context } = {}) {
+    return this.files.edit(file, { instruction, name, context });
   }
 
   // What one link is and says: its site, kind ("reel", "video", "post", "PDF", "page"...), caption (text), what its
@@ -217,17 +397,69 @@ export class Gink {
     }
   }
 
-  async request(method, path, { json, body, raw } = {}) {
+  async request(method, path, { json, body, raw, idempotencyKey } = {}) {
     const headers = { Authorization: `Bearer ${this.apiKey}`, ...placeHeaders(this.location) };
     if (json !== undefined) headers["Content-Type"] = "application/json";
+    if (method !== "GET") headers["Idempotency-Key"] = idempotencyKey || newKey();     // done once, however often sent
+    const started = Date.now();
     let res;
-    try {
-      res = await this._fetch(this.baseURL + path, { method, headers, body: json !== undefined ? JSON.stringify(json) : body });
-    } catch (err) {
-      throw new GinkAPIError(`Couldn't reach Gink (${err && err.name ? err.name : "network error"}).`, 0, "network");
+    for (let tries = 0; ; tries++) {
+      try {
+        res = await this._fetch(this.baseURL + path, { method, headers, body: json !== undefined ? JSON.stringify(json) : body });
+      } catch (err) {
+        if (tries >= this.maxRetries || Date.now() - started > this.retryFor)
+          throw new GinkAPIError(`Couldn't reach Gink (${err && err.name ? err.name : "network error"}).`, 0, "network");
+        await pause(tries);
+        continue;
+      }
+      if (waking(res) && tries < this.maxRetries && Date.now() - started < this.retryFor) { await pause(tries); continue; }
+      break;
     }
     if (!res.ok) throw await toError(res);
     return raw ? res : res.json();
+  }
+
+  // The answer as it's written, piece by piece (0.1.173): for await (const piece of gink.chatStream("...")). When the
+  // connection drops, the server keeps writing it and this picks it up from the last piece that arrived -- or, when the
+  // server no longer has it, asks for the rest (gink_resume_from), joined on without repeats.
+  async *chatStream(message, { model, system, project, ...extra } = {}) {
+    const messages = Array.isArray(message) ? message
+      : [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: String(message) }];
+    if (project) extra.gink_project = project;
+    const body = { messages, stream: true, ...(model ? { model } : {}), ...extra };
+    let rid = newKey(), said = "", got = 0, tries = 0, resuming = false;
+    const started = Date.now();
+    body.gink_resume = rid;
+    const headers = () => ({ Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json", ...placeHeaders(this.location) });
+    for (;;) {
+      let res;
+      try {
+        res = resuming
+          ? await this._fetch(`${this.baseURL}/chat/completions/resume/${rid}?from=${got}`, { headers: headers() })
+          : await this._fetch(this.baseURL + "/chat/completions", { method: "POST", headers: headers(), body: JSON.stringify(body) });
+        if (resuming && res.status === 404) {          // the server restarted: the rest, from what's here
+          rid = newKey(); got = 0; resuming = false; body.gink_resume = rid; body.gink_resume_from = said;
+          continue;
+        }
+        if (!res.ok && !waking(res)) throw await toError(res);
+        if (!res.ok) throw new TypeError("the server is restarting");
+        for await (const ev of sseEvents(res)) {
+          got++;
+          if (ev.data === "[DONE]") return;
+          let chunk; try { chunk = JSON.parse(ev.data); } catch (e) { continue; }
+          if (chunk.error) throw new GinkAPIError(String(chunk.error.message || chunk.error), 0, String(chunk.error.code || ""));
+          const piece = (((chunk.choices || [])[0] || {}).delta || {}).content;
+          if (piece) { said += piece; yield piece; }
+        }
+        throw new TypeError("the answer's stream ended early");
+      } catch (err) {
+        if (err instanceof GinkAPIError) throw err;
+        if (tries >= this.maxRetries * 4 || Date.now() - started > Math.max(this.retryFor, 900000))
+          throw new GinkAPIError(`Couldn't reach Gink (${err && err.name ? err.name : "network error"}).`, 0, "network");
+        await pause(tries++);
+        resuming = got > 0 || resuming;
+      }
+    }
   }
 
   async _chatData(message, { model, system, project, ...extra } = {}) {
@@ -315,6 +547,38 @@ export function sources(text, baseURL = DEFAULT_BASE_URL) {
   return out.sort((a, b) => (b.official ? 1 : 0) - (a.official ? 1 : 0));
 }
 
+const PLACE_KINDS = ["food", "cafe", "bar", "shop", "market", "museum", "sight", "park", "beach", "hotel", "transport", "health",
+  "pharmacy", "hospital", "school", "worship", "money", "fuel"];
+const PLACE_WORDS = { restaurant: "food", restaurants: "food", cafes: "cafe", "café": "cafe", "cafés": "cafe", coffee: "cafe",
+  bars: "bar", pubs: "bar", shops: "shop", stores: "shop", markets: "market", museums: "museum", sights: "sight", parks: "park",
+  beaches: "beach", hotels: "hotel", stations: "transport", pharmacies: "pharmacy", hospitals: "hospital", clinics: "hospital",
+  schools: "school", mosques: "worship", churches: "worship", atm: "money", atms: "money", banks: "money", bank: "money",
+  gas: "fuel" };
+
+function b64url(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  const b64 = typeof btoa === "function" ? btoa(bin) : Buffer.from(bytes).toString("base64");
+  return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+// The full map in a browser (0.1.174): Gink's map page with these places -- [{ name, lat, lon, category?, note?, tip?,
+// ref? }], or a map from maps() / places.nearby(). The places travel after the # (browsers never send it to the server).
+export function mapUrl(places, { title = "", base = DEFAULT_BASE_URL } = {}) {
+  if (places && !Array.isArray(places)) { title = title || places.title || ""; places = places.places || places.data || []; }
+  const keep = [];
+  for (const p of (places || []).slice(0, 10)) {
+    if (!p || typeof p.lat !== "number" || typeof p.lon !== "number") continue;
+    const q = { name: String(p.name || p.query || "Place").slice(0, 120), lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6) };
+    for (const k of ["category", "note", "tip", "ref"]) if (p[k]) q[k] = String(p[k]).slice(0, 240);
+    if (!q.category && p.kind) q.category = String(p.kind);
+    keep.push(q);
+  }
+  const root = String(base || "").replace(/\/+$/, "").replace(/\/v1$/, "");
+  return `${root}/map#${b64url(JSON.stringify({ title: String(title || "").slice(0, 120), places: keep }))}`;
+}
+
 export function maps(text) {
   const out = [];
   for (const m of String(text || "").matchAll(/```map\s*\n([\s\S]*?)```/g)) {
@@ -322,7 +586,7 @@ export function maps(text) {
     const places = ((data && (data.places || data.markers)) || []).slice(0, 10)
       .filter((p) => p && (p.name || p.query)).map((p) => {
         const place = {};
-        for (const k of ["name", "query", "lat", "lon", "category", "note"]) if (p[k] !== undefined && p[k] !== "") place[k] = p[k];
+        for (const k of ["name", "query", "lat", "lon", "category", "note", "tip", "ref"]) if (p[k] !== undefined && p[k] !== "") place[k] = p[k];
         if (typeof p.lat === "number" && typeof p.lon === "number")
           place.map_url = `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=16/${p.lat}/${p.lon}`;
         return place;
@@ -445,6 +709,17 @@ function bytesToBase64(bytes) {
   return btoa(bin);
 }
 
+// A file from /files/edit, /files/convert or /files/make, with its bytes at hand (0.1.170).
+function withBytes(file) {
+  if (!file || typeof file !== "object") return file;
+  Object.defineProperty(file, "bytes", { value: () => base64ToBytes(file.data || ""), enumerable: false });
+  Object.defineProperty(file, "blob", {
+    value: () => new Blob([base64ToBytes(file.data || "")], { type: file.mime || "application/octet-stream" }),
+    enumerable: false,
+  });
+  return file;
+}
+
 function base64ToBytes(b64) {
   if (typeof Buffer !== "undefined") return new Uint8Array(Buffer.from(b64, "base64"));
   const bin = atob(b64), out = new Uint8Array(bin.length);
@@ -471,23 +746,37 @@ class Interactions {
 
   create(params) { return this.c.request("POST", "/interactions", { json: body(params) }); }
 
+  // Live events. A dropped connection (0.1.173): the run goes on on the server and its events pick up from the last
+  // step that arrived (/interactions/{id}/events?after=N); before its id is known, the start is sent again with the
+  // same Idempotency-Key -- the same run.
   async *stream(params) {
-    const res = await this.c.request("POST", "/interactions", { json: body(params, { stream: true }), raw: true });
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = "", type = "";
+    const key = newKey(), started = Date.now();
+    let id = "", steps = 0, tries = 0;
     for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      let nl;
-      while ((nl = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, nl).replace(/\r$/, "");
-        buf = buf.slice(nl + 1);
-        if (line.startsWith("event: ")) type = line.slice(7).trim();
-        else if (line.startsWith("data: ")) yield { type, data: JSON.parse(line.slice(6)) };
+      try {
+        const res = id
+          ? await this.c.request("GET", `/interactions/${encodeURIComponent(id)}/events?after=${steps}`, { raw: true })
+          : await this.c.request("POST", "/interactions", { json: body(params, { stream: true }), raw: true, idempotencyKey: key });
+        for await (const ev of sseEvents(res)) {
+          const data = JSON.parse(ev.data);
+          if (ev.event === "status") id = data.id || id;
+          else if (ev.event === "step") steps++;
+          yield { type: ev.event, data };
+          if (ev.event === "done") return;
+        }
+        throw new TypeError("the run's events ended early");
+      } catch (err) {
+        if (err instanceof GinkAPIError && err.code !== "network") throw err;
+        if (tries >= this.c.maxRetries * 4 || Date.now() - started > 1800000) throw err;
+        await pause(tries++);
       }
     }
+  }
+
+  // A run's live events again, from step `after` on (0.1.173)
+  async *events(id, { after = 0 } = {}) {
+    const res = await this.c.request("GET", `/interactions/${encodeURIComponent(id)}/events?after=${after}`, { raw: true });
+    for await (const ev of sseEvents(res)) yield { type: ev.event, data: JSON.parse(ev.data) };
   }
 
   get(id) { return this.c.request("GET", `/interactions/${encodeURIComponent(id)}`); }
@@ -513,6 +802,14 @@ export class Environment {
   async download(path) { return new Uint8Array(await (await this._c.request("GET", this.path(path), { raw: true })).arrayBuffer()); }
   async text(path) { return new TextDecoder().decode(await this.download(path)); }
   // the whole environment checked (nothing runs): { ok, problems, missing, broken, fix_request }
+  // A whole project into this environment (0.1.175): a ZIP (a File/Blob, or in Node a path) of any size up to an
+  // upload's, sent in parts and unpacked on the server -> { imported: [paths], skipped: [why] }
+  async importZip(file, { onProgress } = {}) {
+    const up = await this._c.uploads.create(file, { onProgress });
+    const out = await this._c.request("POST", `/environments/${encodeURIComponent(this.id)}/import`, { json: { upload_id: up.id } });
+    if (out.environment) Object.assign(this, out.environment);
+    return out;
+  }
   check() { return this._c.request("GET", `/environments/${encodeURIComponent(this.id)}/check`); }
   async refresh() { Object.assign(this, await this._c.request("GET", `/environments/${encodeURIComponent(this.id)}`)); return this; }
   delete() { return this._c.request("DELETE", `/environments/${encodeURIComponent(this.id)}`); }

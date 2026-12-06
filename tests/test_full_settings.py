@@ -459,15 +459,18 @@ def test_links_and_videos_follow_the_capabilities_settings(srv, monkeypatch):
             return re.findall(r"https?://\S+", text)
         def cached(self, *a):
             return True
-        async def read_links(self, links, see, hear, keys, watch):
+        async def read_links(self, links, see, hear, keys, watch, watch_url=None):
             seen.append(watch)
+            whole.append(watch_url)
             return []
+    whole = []
     monkeypatch.setattr(b, "_reader", lambda name: Web())
+    monkeypatch.setenv("GEMINI_API_KEY", "gem")                     # whole YouTube videos too (0.1.172)
     asyncio.run(b._read_links_for("ib@example.com", ["https://example.com/v.mp4"], settings=True))
-    assert callable(seen[-1])                                                                  # videos watched
+    assert callable(seen[-1]) and callable(whole[-1])                                         # videos watched
     c.put("/account/preferences", headers=h, json={"prefs": {"watch_videos": False}})
     asyncio.run(b._read_links_for("ib@example.com", ["https://example.com/v.mp4"], settings=True))
-    assert seen[-1] is None
+    assert seen[-1] is None and whole[-1] is None
     asyncio.run(b._read_links_for("ib@example.com", ["https://example.com/v.mp4"]))           # developers: their parameters
     assert callable(seen[-1])
     c.put("/account/preferences", headers=h, json={"prefs": {"read_links": False}})

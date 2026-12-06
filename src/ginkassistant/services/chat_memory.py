@@ -8,6 +8,10 @@ goes everywhere; this one is about one chat and goes nowhere else. It is updated
 model (Gink's server for Gink Cloud, Groq directly with your own key), shown and edited in the chat's menu (Chat
 memory), synced with the chat, and gone when the chat is deleted. A temporary chat has none.
 
+0.1.170: it keeps more (MAX_FACTS) and keeps it exactly -- names, numbers, amounts, dates and choices as they were
+written, each with the number of the message it came from (#12), because a long chat is now read whole (its older
+turns folded, services/chat_reader.py) and the memory is what ties it together.
+
 No dependencies: the apps, the web app's server, the CLI's tests and Gink's server share it.
 """
 from __future__ import annotations
@@ -19,10 +23,11 @@ from typing import List, Optional
 
 EVERY = 6                 # messages between updates (each update reads only the messages since the last one)
 FIRST_AT = 6              # a chat gets a memory once it has this many messages
-MAX_FACTS = 12
-SUMMARY_MAX = 600
-FACT_MAX = 220
-READ_MAX = 1500           # characters of each message the update reads
+MAX_FACTS = 24            # 0.1.170: twice as many (it was 12)
+SUMMARY_MAX = 800
+FACT_MAX = 260
+READ_MAX = 3000           # characters of each message the update reads (0.1.170: it was 1500)
+TRANSCRIPT_MAX = 16000    # all of what one update reads (a small, fast model)
 
 SYSTEM = (
     "You keep the memory of ONE chat between a person and Gink, an AI assistant, so Gink can keep its thread after "
@@ -30,9 +35,11 @@ SYSTEM = (
     "with JSON only: {\"summary\": \"...\", \"facts\": [\"...\"]}.\n"
     "summary: one or two sentences -- what this chat is about and where it stands now.\n"
     "facts: short lines worth keeping for the rest of THIS chat: what the person asked for and their requirements "
-    "(names, numbers, dates, choices, style), what was decided, what Gink made (with its title and version) and what "
-    "is still to do. Keep the earlier facts that still hold, update the ones that changed, drop the ones that no "
-    "longer matter. At most " + str(MAX_FACTS) + ", newest last.\n"
+    "(names, numbers, amounts, dates, choices, style), what was decided, what Gink made (with its title and version), "
+    "the files in the chat and what's in them, and what is still to do. Copy every name, number, amount, date and "
+    "choice EXACTLY as it was written -- never round, convert or reword them -- and end each fact with the number of "
+    "the message it came from, like (#12). Keep the earlier facts that still hold, update the ones that changed "
+    "(say what it was before), drop the ones that no longer matter. At most " + str(MAX_FACTS) + ", newest last.\n"
     "Never include passwords, codes, card or account numbers, or health details. Don't invent anything that isn't in "
     "the messages. Write in the language the chat is in.")
 
@@ -97,8 +104,9 @@ def _text_of(content) -> str:
     return " ".join(str(content or "").split())
 
 
-def transcript(messages: List[dict], title: str = "", memory=None) -> str:
-    """What the update reads: the chat's title, its memory so far and the new messages (each at most READ_MAX)."""
+def transcript(messages: List[dict], title: str = "", memory=None, first: int = 0) -> str:
+    """What the update reads: the chat's title, its memory so far and the new messages (each at most READ_MAX),
+    numbered from `first` (their number in the chat) when it's known."""
     m = normal(memory)
     lines = [f"Chat: {title.strip()[:120]}" if title and title.strip() else "Chat: (untitled)"]
     if m["summary"] or m["facts"]:
@@ -106,16 +114,22 @@ def transcript(messages: List[dict], title: str = "", memory=None) -> str:
     else:
         lines.append("Current memory: (empty)")
     lines.append("Newest messages:")
+    n = int(first or 0)
     for msg in messages or []:
         if not isinstance(msg, dict) or msg.get("role") not in ("user", "assistant"):
             continue
+        number = f"#{n} " if n > 0 else ""
+        n = n + 1 if n > 0 else 0
         text = _text_of(msg.get("content"))
         if not text:
             continue
         if len(text) > READ_MAX:
-            text = text[:READ_MAX - 40] + " ... " + text[-30:]
-        lines.append(("Person: " if msg["role"] == "user" else "Gink: ") + text)
-    return "\n".join(lines)[-16000:]
+            text = text[:READ_MAX - 300] + " ... " + text[-260:]
+        lines.append(number + ("Person: " if msg["role"] == "user" else "Gink: ") + text)
+    head, body = "\n".join(lines[:3]), "\n".join(lines[3:])
+    if len(head) + len(body) <= TRANSCRIPT_MAX:
+        return "\n".join(lines)
+    return head + "\n" + body[-max(2000, TRANSCRIPT_MAX - len(head)):]     # the chat and its memory always stay
 
 
 def parse(answer: str, before=None, upto: int = 0) -> Optional[dict]:

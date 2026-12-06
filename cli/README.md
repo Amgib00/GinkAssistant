@@ -8,6 +8,10 @@ gink                                         # chat: /new, /model NAME, /models,
 cat notes.txt | gink "summarise this"
 gink -s "latest news in my country"             # search the web (with sources)
 gink news                                     # today's top stories from newsrooms around the world, with their videos
+gink briefing --city "Accra, Ghana"           # your morning briefing: weather, today's plans from your synced tasks, a headline
+gink research "malaria vaccine trials" --kind medicine   # beyond the open web, each record with its source and licence
+gink sources                                  # the sources research uses, their terms and what they allow
+gink say "See you at 6!" -o note.ogg          # Gink's voice as a voice note (or .mp3, .wav, .m4a, .flac)
 gink --image "a baobab at sunset" -o tree.png
 gink see label.jpg "what does this say?"     # about a photo (Gink Pro)
 gink models
@@ -60,6 +64,13 @@ clean text: headings, lists and code without their Markdown marks.
 ```bash
 gink read budget-2027.xlsx                        # every sheet, row by row (dates as dates)
 gink read rainy-season-plan.pptx "what's the first step?"   # an answer from the file
+gink read harbour-app.zip                         # any file up to 2 GB: what's in it, and the files that explain it
+gink read harbour-app.zip --entry src/routes.py "what does this do?"   # one file inside the archive
+gink read harbour-app.zip --files                 # everything in it, with sizes
+gink edit report.docx "change every 2025 to 2026 and make the title shorter"   # -> "report (edited).docx", look kept
+gink edit budget-2027.xlsx "add a row for transport: 120 in March"            # formulas and styles stay as they were
+gink convert report.docx pdf                      # pdf, docx, pptx, md, txt, html, xlsx, csv, png, jpg, webp
+gink make pptx "Rainy season plan" plan.md        # a new deck: "## Heading" starts each slide (docx, pdf, xlsx, csv...)
 gink site "A one-page site for Ama's bakery in Osu, Accra, with opening hours"
 gink sites                                        # yours, with their addresses
 gink site edit ID "make the header green"  |  gink site get ID page.html  |  gink site rm ID
@@ -113,6 +124,54 @@ gink webhook secret       # what the notifications are signed with
 
 In your server (Python): `event = gink.verify_webhook(request_body_bytes, request.headers["Gink-Signature"], secret)`.
 
+## Places and the full map
+
+```bash
+gink places "pharmacies near Yaba, Lagos"         # real places, nearest first: open now or not, hours, address, phone
+gink places "cafés in Accra" --open                # ...and the full map in your browser
+gink map "Table Mountain, Cape Town" --open
+```
+
+```python
+found = client.places.nearby("bars", near="Westlands, Nairobi")  # or q="bars near Westlands", or lat=..., lon=...
+for p in client.places.details(found.places):                    # what each is, hours, address, phone, photo
+    print(p.name, p.label, p.open_text)
+print(client.places.map_url(found))                               # the full map: the places after the #, never sent
+```
+
+Ratings appear only when Gink's server has a ratings source (Foursquare); nothing is ever made up.
+
+## Slow or dropping connections
+
+Everything is tried again by itself after a dropped connection or while the server restarts, with an
+`Idempotency-Key`, so the server does it once. A streamed answer picks up where it stopped (the server keeps writing
+it), an agent's run goes on on the server and its steps pick up again, and `gink read` sends a file over 4 MB in parts
+that carry on after a drop -- any file up to 2 GB, read from the disk piece by piece, and the same file again within the
+hour carries on where it stopped (or is already there).
+
+```python
+for piece in client.chat_stream("Explain how a mobile-money transfer works"):   # picks up after a drop
+    print(piece, end="", flush=True)
+for event in client.interactions.events(it.id, after=12):                       # the steps after the 12th
+    print(event.type)
+up = client.uploads.create("lecture-recording.m4a")                             # in parts; up.id as upload_id
+client = Client(max_retries=6, retry_for=600)                                    # more patience on a poor line
+```
+
+## Big files and archives
+
+Any file up to 2 GB goes up in parts, read from the disk piece by piece (`on_progress(sent, total)` while it goes), and
+is read in pieces on the server: an archive's list and the files that explain it, a long log's start and end, a
+database's tables, a long recording heard. Then any file inside an archive can be read by its path.
+
+```python
+found = client.files.read("site-backup-2026.tar.gz", on_progress=lambda sent, total: print(sent * 100 // total, "%"))
+print(found.text)                                                  # what's in it, its README read, the list of files
+client.uploads.entries(found.upload_id, mentioned="what does wp-config.php set?").data   # the files a message names
+client.uploads.entry(found.upload_id, "backup/wp-config.php").text                       # one of them, read
+client.uploads.download(found.upload_id, "backup/uploads/logo.png", to="logo.png")       # saved as it is
+```
+
 ## In Python (the SDK)
 
 ```python
@@ -127,6 +186,10 @@ for event in client.interactions.create(input="Update report.md with this year's
     print(event.type, event.data)                    # live: step, status, done
 
 print(client.chat("What's the weather where I am right now?"))    # live information included
+print(client.briefing(city="Accra, Ghana").markdown)                # your morning briefing (0.1.171)
+for r in client.research("rain gardens in cities", kinds="papers"):  # with its licence and relations (0.1.172)
+    print(r.title, r.url, r.license["name"])
+open("note.ogg", "wb").write(client.audio.speech("See you at 6!", format="opus"))   # a voice note
 found = client.search("When is the next election in my country?", with_sources=True)
 for s in found["sources"]:                                           # official sources first, each with its real logo
     print("official" if s["official"] else "        ", s["title"], s["url"], s["icon"])
@@ -136,6 +199,10 @@ print(client.watch("clip.mp4", "what happens here?"))                  # about a
 reel = client.read_link("https://www.facebook.com/reel/2322629778521786")   # a link: page, PDF, post, reel...
 print(reel.kind, reel.get("author"), reel.get("text"), reel.get("seen"))    # "reel", who posted it, caption, picture
 print(client.read_file("budget-2027.xlsx"))                                 # PDF, Word, Excel, PowerPoint, LibreOffice
+client.files.edit("report.docx", "replace 2025 with 2026 everywhere").save("report-2026.docx")   # its own format
+client.files.edit("budget.xlsx", edits=[{"op": "set", "at": "Budget!B4", "value": "=SUM(B2:B3)"}]).save()  # no AI
+client.files.convert("report.docx", "pdf").save()                           # pdf, docx, pptx, md, csv, png...
+client.files.make("pptx", "Harvest plan", "## Week 1\n- Clear the field\n## Week 2\n- Plant").save()
 site = client.websites.create("A page for Kofi's tailoring shop in Kumasi")  # hosted by Gink: site.url
 answer = client.chat("Make a habit tracker in React", gink_artifacts=True, gink_fit=True)
 for a in client.artifacts(answer):                                     # page, react, chart, table, slides, image, ...

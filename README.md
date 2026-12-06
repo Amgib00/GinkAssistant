@@ -12,7 +12,10 @@
 Built with Python and [BeeWare](https://beeware.org) (Toga + Briefcase).
 
 ## What Gink does
-- **Chat** with streaming answers, chat history that saves itself, smart titles, drafts
+- **Chat** with streaming answers, chat history that saves itself, smart titles, drafts -- long chats read whole
+  (older messages folded, never dropped)
+- **Files of every kind**: reads them, and changes Word, Excel, PowerPoint, LibreOffice, CSV, text and code files,
+  PDFs and pictures in their own format, keeping their look; turns them into other formats
 - **Voice**: natural voices, voice conversations, and **"Hey Gink"** (wake word detected on the device)
 - **Does things**: alarms, reminders, tasks, files (PDF, Word, Excel...), images, weather,
   currency and maths; on desktop also apps, Finder, Terminal, music, volume, screenshots, notes

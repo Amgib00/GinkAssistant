@@ -67,7 +67,6 @@ PROJECTS_CSS = r"""
     .prj-bar { display: block; position: sticky; top: 0; height: calc(58px + env(safe-area-inset-top, 0px)); margin-bottom: calc(-58px - env(safe-area-inset-top, 0px));
       background: linear-gradient(var(--bg) 72%, rgba(0, 0, 0, 0)); z-index: 2; pointer-events: none; }
   }
-  body.webapp .prj-tasks { display: none; }
   .prj-top > div { flex: 1; min-width: 0; }
   .prj-h1 { font-size: 28px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; margin: 0; color: var(--text-main);
     overflow-wrap: anywhere; }
@@ -289,12 +288,13 @@ PROJECTS_LOGIC_JS = r"""
       if (lines.length) parts.push('The project\'s other chats (shared within this project, so you may use them here), newest first:\n' + lines.join('\n'));
       return parts.join('\n\n');
     }
-    function filesNote(project, question, budget) {
-      if (budget === undefined) budget = L.CONTEXT_FILES_CHARS;
+    function filesNote(project, question, budget, head, where) {   // head/where: a chat's own files too (0.1.170)
+      if (budget === undefined || budget === null) budget = L.CONTEXT_FILES_CHARS;
+      head = head || L.FILES_HEAD; where = where || 'the project';
       var files = clean(project).files;
       if (!files.length) return '';
       if (files.reduce(function (a, f) { return a + f.text.length; }, 0) <= budget)
-        return L.FILES_HEAD + ' (use them when they help, and say which file you used):' +
+        return head + ' (use them when they help, and say which file you used):' +
                files.map(function (f) { return '\n--- ' + f.name + ' ---\n' + f.text; }).join('');
       var q = words(question).sort(), parts = [];
       files.forEach(function (f, fi) {
@@ -320,7 +320,7 @@ PROJECTS_LOGIC_JS = r"""
           picked[s[3]].push([s[2], s[4]]); used += s[4].length;
         }
       });
-      var out = [L.FILES_HEAD + ' (the parts that matter most for this message come first; use them when they help, and say which file you used):'];
+      var out = [head + ' (the parts that matter most for this message come first; use them when they help, and say which file you used):'];
       order.forEach(function (fi) {
         var bits = [], last = null;
         picked[fi].slice().sort(function (a, b) { return a[0] - b[0]; }).forEach(function (pc) {
@@ -330,7 +330,7 @@ PROJECTS_LOGIC_JS = r"""
         out.push('--- ' + files[fi].name + ' (parts of it) ---\n' + bits.join('\n'));
       });
       var left = files.filter(function (f, i) { return !picked[i]; }).map(function (f) { return f.name; });
-      if (left.length) out.push('Also in the project, not shown here (name a file to see it): ' + left.join(', ') + '.');
+      if (left.length) out.push('Also in ' + where + ', not shown here (name a file to see it): ' + left.join(', ') + '.');
       return out.join('\n');
     }
     function contextMessages(project, question, others) {
@@ -618,7 +618,7 @@ PROJECTS_JS = r"""
 
   document.addEventListener('DOMContentLoaded', function () {
     var page = document.getElementById('prj-page'), body = document.getElementById('prj-body');
-    if (typeof GINK_WEBAPP !== 'undefined' && GINK_WEBAPP) document.body.classList.add('webapp');   // tasks live in the apps
+    if (typeof GINK_WEBAPP !== 'undefined' && GINK_WEBAPP) document.body.classList.add('webapp');   // Gink on the web
     var wm = document.querySelector('#topbar .wordmark');                 // the chat's project, beside the wordmark
     if (wm && !document.getElementById('prj-crumb')) {
       var cb = document.createElement('button'); cb.type = 'button'; cb.id = 'prj-crumb';

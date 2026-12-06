@@ -1,0 +1,71 @@
+{
+  "about": "The written register of what Gink's own model may learn from (0.1.172). Every source names its licence and points to a written licence in licenses/. build_sources.py only takes a source the rights gate lets in: a licence that allows training, a licence file that exists, and -- for your own or bought data -- a signed licence. See README.md.",
+  "sources": [
+    {
+      "id": "gutenberg-classics",
+      "name": "Project Gutenberg: public-domain books",
+      "kind": "gutenberg",
+      "enabled": true,
+      "ids": [1342, 2000, 17489, 15399, 408, 1661],
+      "license": "Public-Domain-US",
+      "license_file": "licenses/Public-Domain-US.md",
+      "attribution": "Texts from Project Gutenberg (www.gutenberg.org), public domain in the USA.",
+      "provenance": "https://gutendex.com (Project Gutenberg's catalogue); the plain-text editions",
+      "notes": "English, Spanish (Don Quijote) and French (Les Misérables) originals; Olaudah Equiano's narrative; The Souls of Black Folk; Sherlock Holmes."
+    },
+    {
+      "id": "flask-history",
+      "name": "Flask: a web framework with its full commit history",
+      "kind": "git",
+      "enabled": false,
+      "url": "https://github.com/pallets/flask",
+      "license": "BSD-3-Clause",
+      "license_file": "licenses/BSD-3-Clause.md",
+      "max_commits": 400,
+      "attribution": "Flask, copyright Pallets, BSD-3-Clause.",
+      "provenance": "git clone of the public repository",
+      "notes": "Turn on (enabled: true) to teach how a real project changed over the years: each commit with its message, its parents and its diff."
+    },
+    {
+      "id": "owner-documents",
+      "name": "Your organisation's documents (books, articles, reports, manuals)",
+      "kind": "folder",
+      "enabled": false,
+      "path": "owner/documents",
+      "license": "custom",
+      "license_file": "licenses/OWNER-DATA-LICENSE.md",
+      "signed_by": "",
+      "signed_on": "",
+      "allows": {"train": true, "commercial": true},
+      "attribution": "",
+      "provenance": "Put the files in tools/gink_model/sources/owner/documents (never committed: see .gitignore)",
+      "notes": "Proprietary or bought data goes here only with a signed licence (the template in licenses/) that lets you train on it."
+    },
+    {
+      "id": "owner-workflows",
+      "name": "Conversation and workflow records (with consent)",
+      "kind": "jsonl-chat",
+      "enabled": false,
+      "path": "owner/workflows.jsonl",
+      "license": "custom",
+      "license_file": "licenses/OWNER-DATA-LICENSE.md",
+      "signed_by": "",
+      "signed_on": "",
+      "consent": "opt-in",
+      "allows": {"train": true, "commercial": true},
+      "provenance": "Records exported in chat format; each line must say \"consent\": true (people who opted in)",
+      "notes": "Never people's chats without their clear opt-in. Never Claude's output (Anthropic's terms): rows marked generated_by claude/anthropic are left out."
+    },
+    {
+      "id": "media-archive",
+      "name": "Image, audio and video archive (captions and transcripts)",
+      "kind": "media-manifest",
+      "enabled": false,
+      "path": "owner/media.jsonl",
+      "license": "per-item",
+      "license_file": "licenses/CC-BY-4.0.md",
+      "provenance": "One line per item: file or url, title, creator, license (CC0-1.0, CC-BY-4.0...), caption and/or transcript",
+      "notes": "Each item's own licence decides: CC0, public domain and CC BY go in (with credit); NC, ND and unlicensed items are left out."
+    }
+  ]
+}

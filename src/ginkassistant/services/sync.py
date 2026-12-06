@@ -22,6 +22,8 @@ import httpx
 
 SYNC_INTERVAL = 60
 DEBOUNCE = 4
+RETRY_FIRST, RETRY_MOST = 5, 60    # after a failed round (0.1.173): again in 5 s, 10 s, 20 s... a minute at most
+TIMEOUT = 60                       # a slow line has time to carry a big round
 
 
 class SyncService:
@@ -42,6 +44,7 @@ class SyncService:
         self._busy = False
         self.last_ok: Optional[float] = None
         self.last_error: str = ""
+        self.fails = 0                  # failed rounds in a row (0.1.173): the next one comes sooner
 
     # -- state -------------------------------------------------------------
     def _load(self) -> dict:
@@ -77,7 +80,7 @@ class SyncService:
             if self.projects is not None:
                 self.sources["projects"] = self.projects
             push = {k: src.changes_since(last_push) for k, src in self.sources.items() if src is not None}
-            async with httpx.AsyncClient(timeout=25) as client:
+            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
                 resp = await client.post(f"{self.base_url_fn().rstrip('/')}/sync",
                                          json={"since": state.get("since", 0), "push": push},
                                          headers={"Authorization": f"Bearer {token}"})
@@ -99,13 +102,14 @@ class SyncService:
             # Anything changed locally while the request was in flight has
             # updated > pushed_at, so it still goes out next round.
             self._save({"since": data.get("now", 0), "last_push": pushed_at})
-            self.last_ok, self.last_error = time.time(), ""
+            self.last_ok, self.last_error, self.fails = time.time(), "", 0
             self.on_status("Synced")
             if any(counts.values()):
                 self.on_remote_change(counts)
             return True
         except Exception:
             self.last_error = "Offline \u2014 will sync later"
+            self.fails += 1
             self.on_status(self.last_error)
             return False
         finally:
@@ -130,8 +134,9 @@ class SyncService:
         self._kick = asyncio.Event()
         await self.sync_once()
         while self._running:
+            wait = min(RETRY_MOST, RETRY_FIRST * 2 ** (self.fails - 1)) if self.fails else SYNC_INTERVAL
             try:
-                await asyncio.wait_for(self._kick.wait(), timeout=SYNC_INTERVAL)
+                await asyncio.wait_for(self._kick.wait(), timeout=wait)
                 await asyncio.sleep(DEBOUNCE)          # gather a burst of edits
             except asyncio.TimeoutError:
                 pass

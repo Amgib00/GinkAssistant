@@ -1,12 +1,30 @@
 """Gink Developer API client: managed agents (interactions), environments, chat, photos (see), links, files, websites, images."""
+import base64
 import json
 import os
+import random
 import time
+import uuid
 from typing import Iterator, Optional
 
 import httpx
 
 DEFAULT_BASE = "https://gink-server.onrender.com/v1"
+UPLOAD_PART = 1024 * 1024           # a large file goes up in parts, starting at this size (0.1.173)...
+UPLOAD_PART_MAX = 8 * 1024 * 1024   # ...growing on a fast line up to this (0.1.175)
+UPLOAD_OVER = 4 * 1024 * 1024       # ...when it's bigger than this
+
+
+def _waking(r) -> bool:
+    """The server restarting or waking up (502, 504, a 503 that isn't Gink's own JSON) -- worth trying again."""
+    if r.status_code in (502, 504):
+        return True
+    return r.status_code == 503 and "json" not in (r.headers.get("content-type") or "") and \
+        (r.headers.get("x-should-retry") or "").lower() != "false"
+
+
+def _pause(tries: int) -> float:
+    return min(20.0, 0.8 * (2 ** min(tries, 5))) * random.uniform(0.75, 1.25)
 
 
 def utc_offset() -> str:
@@ -94,7 +112,8 @@ def maps(text: str) -> list:
         for p in (data.get("places") or data.get("markers") or [])[:10] if isinstance(data, dict) else []:
             if not isinstance(p, dict) or not (p.get("name") or p.get("query")):
                 continue
-            place = {k: p.get(k) for k in ("name", "query", "lat", "lon", "category", "note") if p.get(k) not in (None, "")}
+            place = {k: p.get(k) for k in ("name", "query", "lat", "lon", "category", "note", "tip", "ref")
+                     if p.get(k) not in (None, "")}
             if isinstance(p.get("lat"), (int, float)) and isinstance(p.get("lon"), (int, float)):
                 place["map_url"] = f"https://www.openstreetmap.org/?mlat={p['lat']}&mlon={p['lon']}#map=16/{p['lat']}/{p['lon']}"
             places.append(place)
@@ -111,6 +130,32 @@ _EXT = {"python": "py", "javascript": "js", "typescript": "ts", "html": "html", 
         "sql": "sql", "java": "java", "kotlin": "kt", "swift": "swift", "go": "go", "rust": "rs", "ruby": "rb",
         "php": "php", "csharp": "cs", "cpp": "cpp", "c": "c", "yaml": "yaml", "toml": "toml", "dart": "dart",
         "jsx": "jsx", "tsx": "tsx", "chart": "json", "csv": "csv", "tsv": "tsv", "slides": "md"}
+
+
+def map_url(places, title: str = "", base: str = "https://gink-server.onrender.com") -> str:
+    """The full map in a browser (0.1.174): Gink's map page with these places -- [{"name", "lat", "lon", "category"?,
+    "note"?, "tip"?, "ref"?}], or a map from maps() / places.nearby(). The places travel after the # (browsers never
+    send it to the server)."""
+    import json as _json
+    if isinstance(places, dict):
+        title, places = title or str(places.get("title") or ""), places.get("places") or places.get("data") or []
+    keep = []
+    for p in list(places or [])[:10]:
+        p = dict(p)
+        if not isinstance(p.get("lat"), (int, float)) or not isinstance(p.get("lon"), (int, float)):
+            continue
+        q = {"name": str(p.get("name") or p.get("query") or "Place")[:120], "lat": round(float(p["lat"]), 6),
+             "lon": round(float(p["lon"]), 6)}
+        for k in ("category", "note", "tip", "ref"):
+            if p.get(k):
+                q[k] = str(p[k])[:240]
+        if not q.get("category") and p.get("kind"):
+            q["category"] = str(p["kind"])
+        keep.append(q)
+    raw = _json.dumps({"title": str(title or "")[:120], "places": keep}, ensure_ascii=False, separators=(",", ":"))
+    root = str(base or "").rstrip("/")
+    root = root[:-3] if root.endswith("/v1") else root
+    return root + "/map#" + base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
 
 
 def artifacts(text: str) -> list:
@@ -280,9 +325,14 @@ def _saved_key() -> str:
 
 class Client:
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None, timeout: float = 600,
-                 http: Optional[httpx.Client] = None, location: Optional[bool] = None):
-        """location=False: send no location metadata (city/region), only the clock's UTC offset (or GINK_LOCATION=off)."""
+                 http: Optional[httpx.Client] = None, location: Optional[bool] = None, max_retries: int = 4,
+                 retry_for: float = 300):
+        """location=False: send no location metadata (city/region), only the clock's UTC offset (or GINK_LOCATION=off).
+        max_retries / retry_for (0.1.173): a dropped connection or a server that is restarting is tried again by itself,
+        up to max_retries times within retry_for seconds -- with an Idempotency-Key, so the server does it once; live
+        streams (chat_stream, interactions.create(stream=True)) pick up from where they stopped."""
         self.location = location
+        self.max_retries, self.retry_for = max(0, int(max_retries)), float(retry_for)
         self.api_key = api_key or os.environ.get("GINK_API_KEY") or _saved_key()
         if not self.api_key:
             raise GinkAPIError("No API key: pass api_key=, set GINK_API_KEY, or run `gink login`.", 401, "invalid_api_key")
@@ -302,16 +352,34 @@ class Client:
         self.websites = _Websites(self)
         self.projects = _Projects(self)
         self.code = _Code(self)
+        self.uploads = _Uploads(self)
+        self.places = _Places(self)
 
     # ---- plumbing
     def _headers(self) -> dict:
         return dict({"Authorization": f"Bearer {self.api_key}", "User-Agent": "gink-python"}, **place_headers(self.location))
 
-    def request(self, method: str, path: str, **kw) -> httpx.Response:
-        try:
-            r = self._http.request(method, self.base_url + path, headers=self._headers(), **kw)
-        except httpx.HTTPError as exc:
-            raise GinkAPIError(f"Couldn't reach Gink ({type(exc).__name__}).", 0, "network") from exc
+    def request(self, method: str, path: str, idempotency_key: str = "", **kw) -> httpx.Response:
+        """One call to the API -- again by itself after a dropped connection or while the server restarts (0.1.173),
+        with the same Idempotency-Key (POST, PUT, PATCH, DELETE), so it's done once."""
+        headers = dict(self._headers(), **(kw.pop("headers", None) or {}))
+        if method.upper() != "GET":
+            headers["Idempotency-Key"] = idempotency_key or uuid.uuid4().hex
+        tries, started = 0, time.monotonic()
+        while True:
+            try:
+                r = self._http.request(method, self.base_url + path, headers=headers, **kw)
+            except httpx.HTTPError as exc:
+                if tries >= self.max_retries or time.monotonic() - started > self.retry_for:
+                    raise GinkAPIError(f"Couldn't reach Gink ({type(exc).__name__}).", 0, "network") from exc
+                time.sleep(_pause(tries))
+                tries += 1
+                continue
+            if _waking(r) and tries < self.max_retries and time.monotonic() - started < self.retry_for:
+                time.sleep(_pause(tries))
+                tries += 1
+                continue
+            break
         if r.status_code >= 400:
             try:
                 err = r.json().get("error") or {}
@@ -332,6 +400,67 @@ class Client:
         body = dict({"messages": messages}, **({"model": model} if model else {}), **extra)
         return self.request("POST", "/chat/completions", json=body).json()
 
+    def chat_stream(self, message, model: str = "", system: str = "", **extra) -> Iterator[str]:
+        """The answer as it's written, piece by piece (0.1.173). When the connection drops, the server keeps writing
+        it and this picks it up from the last piece that arrived (/chat/completions/resume/{id}) -- or, when the server
+        no longer has it, asks for the rest (gink_resume_from), joined on without repeats. Gink's options as in chat()."""
+        messages = message if isinstance(message, list) else (
+            ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": str(message)}])
+        if extra.get("project"):
+            extra["gink_project"] = extra.pop("project")
+        else:
+            extra.pop("project", None)
+        body = dict({"messages": messages, "stream": True}, **({"model": model} if model else {}), **extra)
+        rid, said, got, tries, resuming, started = uuid.uuid4().hex, "", 0, 0, False, time.monotonic()
+        body["gink_resume"] = rid
+        while True:
+            try:
+                if resuming:
+                    ctx = self._http.stream("GET", f"{self.base_url}/chat/completions/resume/{rid}", params={"from": got},
+                                            headers=self._headers())
+                else:
+                    ctx = self._http.stream("POST", self.base_url + "/chat/completions", json=body, headers=self._headers())
+                with ctx as r:
+                    if resuming and r.status_code == 404:          # the server restarted: the rest, from what's here
+                        r.read()
+                        rid, got, resuming = uuid.uuid4().hex, 0, False
+                        body["gink_resume"], body["gink_resume_from"] = rid, said
+                        continue
+                    if r.status_code >= 400:
+                        r.read()
+                        if _waking(r):
+                            raise httpx.TransportError(f"the server answered {r.status_code}")
+                        try:
+                            err = r.json().get("error") or {}
+                        except ValueError:
+                            err = {}
+                        raise GinkAPIError(str(err.get("message") or r.text[:300]), r.status_code, err.get("code", ""))
+                    for line in r.iter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        got += 1
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            return
+                        try:
+                            chunk = json.loads(data)
+                        except ValueError:
+                            continue
+                        if chunk.get("error"):
+                            e = chunk["error"] if isinstance(chunk["error"], dict) else {"message": str(chunk["error"])}
+                            raise GinkAPIError(str(e.get("message") or "The AI service had a problem."), 0, str(e.get("code") or ""))
+                        piece = ((chunk.get("choices") or [{}])[0].get("delta") or {}).get("content") or ""
+                        if piece:
+                            said += piece
+                            yield piece
+                    raise httpx.RemoteProtocolError("the answer's stream ended early")
+            except httpx.HTTPError as exc:
+                if tries >= self.max_retries * 4 or time.monotonic() - started > max(self.retry_for, 900):
+                    raise GinkAPIError(f"Couldn't reach Gink ({type(exc).__name__}).", 0, "network") from exc
+                time.sleep(_pause(tries))
+                tries += 1
+                resuming = got > 0 or resuming
+
     def chat(self, message, model: str = "", system: str = "", **extra) -> str:
         """One answer. `message` is text or a full messages list. Live info (date, weather, rates...) is added by Gink.
         Gink's options, as keyword arguments: gink_web="auto" (open the links in the question -- pages, PDFs, posts
@@ -339,8 +468,8 @@ class Client:
         Gink's apps), gink_code=True (GitHub repositories in the question are
         read), gink_artifacts=True (finished things in titled blocks: artifacts()), gink_tasks=True ("every morning..."
         gets a ```schedule block: schedules_in()), gink_maps=True (```map blocks: maps()), gink_fit=True (a long
-        conversation is fitted to the AI's limits -- earlier versions of an artifact and older turns left out --
-        instead of a 413 "too large"), gink_continue=True (an answer cut off by its length goes on by itself, joined
+        conversation is fitted to the AI's limits -- earlier versions of an artifact left out, older turns folded
+        into one message that keeps their details -- instead of a 413 "too large"), gink_continue=True (an answer cut off by its length goes on by itself, joined
         without repeats -- for long pages and documents), project="prj_..." (a Workspace project: the answer follows
         its instructions and reads its files and other chats)."""
         data = self._chat_data(message, model=model, system=system, **extra)
@@ -462,6 +591,35 @@ class Client:
         what Gink reads for it."""
         return [_Obj(x) for x in self.request("GET", "/news").json().get("data", [])]
 
+    def briefing(self, city: str = "", now=None, name: str = "", weather: bool = True, plans: bool = True,
+                 news: bool = True, units: str = "") -> _Obj:
+        """Your morning briefing (0.1.171), the same as in Gink's apps and on the web: the weather in `city`, today's
+        plans from the tasks, reminders and events your Gink devices sync, and a headline. `now` is your local time
+        (a datetime or ISO text; default: this computer's clock); units="f" gives Fahrenheit. -> .markdown, .spoken."""
+        import datetime as _dt
+        when = now if now is not None else _dt.datetime.now()
+        body = {"city": city, "name": name, "now": when.isoformat(timespec="seconds") if hasattr(when, "isoformat") else str(when),
+                "weather": bool(weather), "plans": bool(plans), "news": bool(news)}
+        if units:
+            body["units"] = units
+        return _Obj(self.request("POST", "/briefing", json=body).json())
+
+    def research(self, query: str, kinds=None, limit: int = 0) -> list:
+        """Research beyond the open web (0.1.172): scholarly papers, preprints, medicine, books, a GitHub repository's
+        commit history, openly licensed pictures and sounds, development data and public figures. kinds: any of
+        "papers", "preprints", "medicine", "books", "code", "media", "people", "data" (none: chosen by the query's
+        words). Each record: .title, .url, .authors, .date, .summary, .source, .license (name, url), .relations."""
+        body = {"query": query}
+        if kinds:
+            body["kinds"] = [kinds] if isinstance(kinds, str) else list(kinds)
+        if limit:
+            body["limit"] = int(limit)
+        return [_Obj(x) for x in self.request("POST", "/research", json=body).json().get("data", [])]
+
+    def research_sources(self) -> list:
+        """The written register of the sources research uses: each one's terms and what they allow (0.1.172)."""
+        return [_Obj(x) for x in self.request("GET", "/sources").json().get("data", [])]
+
     def chat_memory(self, messages: list, memory=None, title: str = "") -> _Obj:
         """A conversation's own memory (see client.memories.for_chat): summary, facts, system_message."""
         return self.memories.for_chat(messages, memory=memory, title=title)
@@ -510,20 +668,58 @@ class _Interactions:
         return Interaction(self.c.request("POST", "/interactions", json=body).json())
 
     def _stream(self, body) -> Iterator[Event]:
-        try:
-            with self.c._http.stream("POST", self.c.base_url + "/interactions", headers=self.c._headers(), json=body) as r:
-                if r.status_code >= 400:
-                    r.read()
-                    raise GinkAPIError(r.text[:300], r.status_code)
-                kind = ""
-                for line in r.iter_lines():
-                    if line.startswith("event: "):
-                        kind = line[7:].strip()
-                    elif line.startswith("data: "):
-                        data = json.loads(line[6:])
-                        yield Event(type=kind, data=Interaction(data) if kind == "done" else _Obj(data))
-        except httpx.HTTPError as exc:
-            raise GinkAPIError(f"Couldn't reach Gink ({type(exc).__name__}).", 0, "network") from exc
+        """Live events. A dropped connection (0.1.173): the run goes on on the server, and its events pick up from the
+        last step that arrived (/interactions/{id}/events?after=N); before its id is known, the start is sent again
+        with the same Idempotency-Key -- the same run."""
+        key, iid, steps, tries, started = uuid.uuid4().hex, "", 0, 0, time.monotonic()
+        while True:
+            try:
+                if iid:
+                    ctx = self.c._http.stream("GET", f"{self.c.base_url}/interactions/{iid}/events", params={"after": steps},
+                                              headers=self.c._headers())
+                else:
+                    ctx = self.c._http.stream("POST", self.c.base_url + "/interactions", json=body,
+                                              headers=dict(self.c._headers(), **{"Idempotency-Key": key}))
+                with ctx as r:
+                    if r.status_code >= 400:
+                        r.read()
+                        if _waking(r):
+                            raise httpx.TransportError(f"the server answered {r.status_code}")
+                        raise GinkAPIError(r.text[:300], r.status_code)
+                    kind = ""
+                    for line in r.iter_lines():
+                        if line.startswith("event: "):
+                            kind = line[7:].strip()
+                        elif line.startswith("data: "):
+                            data = json.loads(line[6:])
+                            if kind == "status":
+                                iid = data.get("id") or iid
+                            elif kind == "step":
+                                steps += 1
+                            yield Event(type=kind, data=Interaction(data) if kind == "done" else _Obj(data))
+                            if kind == "done":
+                                return
+                    raise httpx.RemoteProtocolError("the run's events ended early")
+            except httpx.HTTPError as exc:
+                if tries >= self.c.max_retries * 4 or time.monotonic() - started > 1800:
+                    raise GinkAPIError(f"Couldn't reach Gink ({type(exc).__name__}).", 0, "network") from exc
+                time.sleep(_pause(tries))
+                tries += 1
+
+    def events(self, interaction_id: str, after: int = 0) -> Iterator[Event]:
+        """A run's live events again, from step `after` on (0.1.173): for a run started elsewhere, or in the background."""
+        with self.c._http.stream("GET", f"{self.c.base_url}/interactions/{interaction_id}/events", params={"after": int(after)},
+                                 headers=self.c._headers()) as r:
+            if r.status_code >= 400:
+                r.read()
+                raise GinkAPIError(r.text[:300], r.status_code)
+            kind = ""
+            for line in r.iter_lines():
+                if line.startswith("event: "):
+                    kind = line[7:].strip()
+                elif line.startswith("data: "):
+                    data = json.loads(line[6:])
+                    yield Event(type=kind, data=Interaction(data) if kind == "done" else _Obj(data))
 
     def get(self, interaction_id: str) -> Interaction:
         return Interaction(self.c.request("GET", f"/interactions/{interaction_id}").json())
@@ -542,7 +738,8 @@ class _Interactions:
 
 
 class Environment(_Obj):
-    """A persistent workspace (a Gink Genie project). env.files, env.upload(path, data), env.download(path)."""
+    """A persistent workspace (a Gink Genie project). env.files, env.upload(path, data), env.download(path),
+    env.import_zip("project.zip") (a whole project, any size up to an upload's -- 0.1.175)."""
 
     def __init__(self, data: dict, client: Client):
         super().__init__(data)
@@ -555,6 +752,15 @@ class Environment(_Obj):
 
     def download(self, path: str) -> bytes:
         return self._c.request("GET", f"/environments/{self['id']}/files/{path}").content
+
+    def import_zip(self, file, on_progress=None) -> _Obj:
+        """A whole project into this environment (0.1.175): a ZIP (a path, bytes or an open file -- any size up to an
+        upload's, sent from the disk in parts), unpacked on the server -> {"imported": [paths], "skipped": [why]}."""
+        up = self._c.uploads.create(file, "" if not isinstance(file, (bytes, bytearray)) else "project.zip",
+                                    on_progress=on_progress)
+        out = self._c.request("POST", f"/environments/{self['id']}/import", json={"upload_id": up.id}).json()
+        self.update(out.get("environment") or {})
+        return _Obj(out)
 
     def check(self) -> _Obj:
         """The whole environment checked (nothing runs): .ok, .problems, .missing, .broken, .fix_request --
@@ -813,33 +1019,263 @@ class _Audio:
         r = self.c.request("POST", "/audio/transcriptions", files={"file": (name, raw)}, data=data)
         return r.json().get("text", "")
 
-    def speech(self, text: str, voice: str = "", speed: str = "") -> bytes:
-        """Gink's natural voice: WAV bytes (voice: e.g. "Female (Jenny)"; speed: "slow" or "fast")."""
+    def speech(self, text: str, voice: str = "", speed: str = "", format: str = "") -> bytes:
+        """Gink's natural voice: audio bytes (voice: e.g. "Female (Jenny)"; speed: "slow" or "fast"; format: "wav"
+        (the default), "mp3", "opus" (a voice note, Ogg), "aac" or "flac" -- 0.1.172)."""
         body = {"input": text}
         if voice:
             body["voice"] = voice
         if speed:
             body["speed"] = speed
+        if format:
+            body["response_format"] = format
         return self.c.request("POST", "/audio/speech", json=body).content
 
 
+class FileResult(_Obj):
+    """A file Gink changed, converted or made (0.1.170): .bytes is the file, .save(path) writes it."""
+
+    @property
+    def bytes(self) -> bytes:
+        return base64.b64decode(self.get("data") or "")
+
+    def save(self, path: str = "") -> str:
+        """Write the file (to path, or its own name here) -> where it went."""
+        path = path or self.get("name") or "gink-file"
+        with open(path, "wb") as f:
+            f.write(self.bytes)
+        return path
+
+
 class _Files:
-    """Files, read like attachments in Gink's apps (0.1.165): client.files.read("budget.xlsx")."""
+    """Files of every kind: read like attachments in Gink's apps (0.1.165) -- and changed in their own format,
+    converted and made (0.1.170): client.files.edit("report.docx", "replace 2025 with 2026 everywhere").save()."""
 
     def __init__(self, client: Client):
         self.c = client
 
-    def read(self, file, name: str = "") -> _Obj:
-        """file: a path or bytes (name says what it is: "plan.pptx") -> {"name", "kind", "text", "characters", "pages",
-        "slides", "note"}. PDF (every page), Word, Excel (every sheet, row by row, dates as dates), PowerPoint (every
-        slide with its speaker notes), LibreOffice (.odt, .ods, .odp), text and code; up to 20 MB."""
+    @staticmethod
+    def _load(file, name: str = ""):
         if isinstance(file, (bytes, bytearray)):
-            raw, fname = bytes(file), name or "file"
-        else:
-            with open(str(file), "rb") as f:
-                raw = f.read()
+            return bytes(file), name or "file"
+        with open(str(file), "rb") as f:
+            raw = f.read()
+        return raw, name or os.path.basename(str(file))
+
+    def read(self, file, name: str = "", on_progress=None) -> _Obj:
+        """file: a path or bytes (name says what it is: "plan.pptx") -> {"name", "kind", "text", "characters", "pages",
+        "slides", "note", "view"}. PDF (every page), Word, Excel (every sheet, row by row, dates as dates), PowerPoint
+        (every slide with its speaker notes), LibreOffice (.odt, .ods, .odp), RTF, EPUB, notebooks, emails, ZIP
+        archives, text and code -- and since 0.1.173 any file: what it is and what can be read from it. A file over
+        4 MB goes up in parts first (client.uploads) -- since 0.1.175 up to 2 GB, read from the disk piece by piece:
+        a big file is read in pieces on the server too (an archive: its files in "entries", and "upload_id" to read
+        any of them with client.uploads.entry). on_progress(sent, total) while it goes up. view: a document's parts
+        numbered for edit()."""
+        if not isinstance(file, (bytes, bytearray)) and os.path.getsize(str(file)) > UPLOAD_OVER:
             fname = name or os.path.basename(str(file))
+            up = self.c.uploads.create(str(file), fname, on_progress=on_progress)
+            return _Obj(self.c.request("POST", "/files/read", json={"upload_id": up.id, "name": fname}).json())
+        raw, fname = self._load(file, name)
+        if len(raw) > UPLOAD_OVER:
+            up = self.c.uploads.create(raw, fname, on_progress=on_progress)
+            return _Obj(self.c.request("POST", "/files/read", json={"upload_id": up.id, "name": fname}).json())
         return _Obj(self.c.request("POST", "/files/read", files={"file": (fname, raw)}).json())
+
+    def edit(self, file, instruction: str = "", edits=None, name: str = "", context: str = "") -> FileResult:
+        """The file changed in its own format, its look kept: Word, Excel, PowerPoint, LibreOffice, CSV, text and code,
+        PDF (pages, form, details) and pictures. instruction: Gink's AI works out the changes (counts as a message);
+        edits: the changes themselves, made exactly with no AI -- [{"op": "replace", "find", "with"}, {"op": "set",
+        "at": "\u00b612" | "Budget!B4" | "S2\u00b63" | "L40", "text" | "value"}, ...]. -> FileResult with name, data,
+        edited, changes, problems, summary (and answer, when the request was a question about the file)."""
+        raw, fname = self._load(file, name)
+        form = {}
+        if instruction:
+            form["instruction"] = instruction
+        if edits is not None:
+            form["edits"] = json.dumps(edits)
+        if context:
+            form["context"] = context
+        if len(raw) > UPLOAD_OVER:                       # up in parts first (0.1.173)
+            body = dict(form, upload_id=self.c.uploads.create(raw, fname).id, name=fname)
+            if edits is not None:
+                body["edits"] = edits
+            return FileResult(self.c.request("POST", "/files/edit", json=body).json())
+        return FileResult(self.c.request("POST", "/files/edit", files={"file": (fname, raw)}, data=form).json())
+
+    def convert(self, file, to: str, name: str = "", sheet: str = "") -> FileResult:
+        """A copy in another format: pdf, docx, pptx, md, txt, html (documents), xlsx, csv (tables), png, jpg, webp
+        (pictures; a picture can become a pdf too)."""
+        raw, fname = self._load(file, name)
+        form = {"to": to}
+        if sheet:
+            form["sheet"] = sheet
+        if len(raw) > UPLOAD_OVER:                       # up in parts first (0.1.173)
+            body = dict(form, upload_id=self.c.uploads.create(raw, fname).id, name=fname)
+            return FileResult(self.c.request("POST", "/files/convert", json=body).json())
+        return FileResult(self.c.request("POST", "/files/convert", files={"file": (fname, raw)}, data=form).json())
+
+    def make(self, format: str, title: str, content: str = "", rows=None) -> FileResult:
+        """A new file: docx, pptx ("# Title", then a slide for each "## Heading"), pdf, md, html, txt or json from
+        Markdown content -- or xlsx, csv from rows (a list of lists, the first one the headers)."""
+        body = {"format": format, "title": title}
+        if content:
+            body["content"] = content
+        if rows is not None:
+            body["rows"] = rows
+        return FileResult(self.c.request("POST", "/files/make", json=body).json())
+
+
+class _Uploads:
+    """Large files in parts (0.1.173): each part sent again by itself after a dropped connection, and an upload that
+    stopped carries on from what the server has. client.uploads.create("talk.m4a") -> .id, for files.read/edit/convert
+    (upload_id). An upload is deleted after an hour unused, or with delete().
+
+    Since 0.1.175 any file up to 2 GB: read from the disk piece by piece (never whole in memory), in parts that grow
+    on a fast line, and the same file sent again (after the program stopped) carries on where it stopped. An archive
+    (ZIP, JAR, APK, TAR, .tar.gz...) can then be looked into: entries() lists its files, entry() reads one, download()
+    saves one."""
+
+    def __init__(self, client: Client):
+        self.c = client
+
+    def create(self, file, name: str = "", mime: str = "", on_progress=None) -> _Obj:
+        """file: a path, bytes or an open binary file. on_progress(sent, total) after each part."""
+        import io as _io
+        if isinstance(file, (bytes, bytearray)):
+            src, size, fname, stamp, own = _io.BytesIO(bytes(file)), len(file), name or "file", 0, True
+        elif hasattr(file, "read"):
+            src, own = file, False
+            here = src.tell()
+            size = src.seek(0, 2) - here
+            src.seek(here)
+            fname, stamp = name or os.path.basename(str(getattr(file, "name", "") or "file")), 0
+        else:
+            path = str(file)
+            src, size, own = open(path, "rb"), os.path.getsize(path), True
+            fname, stamp = name or os.path.basename(path), int(os.path.getmtime(path))
+        start = src.tell()
+        try:
+            up = _Obj(self.c.request("POST", "/uploads", json={"name": fname, "size": size, "mime": mime,
+                                                               "fingerprint": f"{fname}|{size}|{stamp}"}).json())
+            at, part = int(up.get("received") or 0), UPLOAD_PART
+            top = min(UPLOAD_PART_MAX, int(up.get("max_chunk") or UPLOAD_PART_MAX))
+            while at < size:
+                src.seek(start + at)
+                data = src.read(min(part, size - at))
+                began = time.monotonic()
+                try:
+                    up = _Obj(self.c.request("PUT", f"/uploads/{up.id}", params={"offset": at}, content=data,
+                                             idempotency_key=f"{up.id}-{at}").json())
+                except GinkAPIError as exc:
+                    if exc.status == 413 and part > 256 * 1024:  # an older server takes smaller parts
+                        part = top = max(256 * 1024, part // 2)
+                        continue
+                    if exc.status != 409:                # not "send it from where the server is": a real problem
+                        raise
+                    up = self.get(up.id)
+                took = time.monotonic() - began
+                if took < 1.5 and part < top:            # a fast line: bigger parts; a slow one: smaller
+                    part = min(top, part * 2)
+                elif took > 8 and part > 256 * 1024:
+                    part = max(256 * 1024, part // 2)
+                at = int(up.get("received") or 0)
+                if on_progress:
+                    on_progress(at, size)
+            return up
+        finally:
+            if own:
+                src.close()
+
+    def get(self, upload_id: str) -> _Obj:
+        """-> {id, name, size, received, complete, expires}"""
+        return _Obj(self.c.request("GET", f"/uploads/{upload_id}").json())
+
+    def delete(self, upload_id: str) -> None:
+        self.c.request("DELETE", f"/uploads/{upload_id}")
+
+    def entries(self, upload_id: str, prefix: str = "", mentioned: str = "", limit: int = 0, offset: int = 0) -> _Obj:
+        """An archive's files -> {"format": "zip" | "tar", "data": [{"path", "size", "packed"}], "total", "truncated",
+        "has_more"}. prefix: one folder's; mentioned: the files a message names ("what does src/app.py do?")."""
+        body = {k: v for k, v in (("prefix", prefix), ("mentioned", mentioned), ("limit", limit), ("offset", offset)) if v}
+        return _Obj(self.c.request("POST", f"/uploads/{upload_id}/entries", json=body).json())
+
+    def entry(self, upload_id: str, path: str) -> _Obj:
+        """One file from inside an archive, read the way Gink reads any file -> {"name", "path", "kind", "text", "note",
+        "size"} (a picture: data_url)."""
+        return _Obj(self.c.request("POST", f"/uploads/{upload_id}/entry", json={"path": path}).json())
+
+    def download(self, upload_id: str, path: str = "", to: str = "") -> str:
+        """One file from inside an archive (or, without path, the whole upload), saved as it is, piece by piece ->
+        where it went (to, or its own name here)."""
+        out = to or os.path.basename(path.rstrip("/")) or (self.get(upload_id).get("name") or "download")
+        headers = dict(self.c._headers(), **{"Idempotency-Key": uuid.uuid4().hex})
+        with self.c._http.stream("POST", self.c.base_url + f"/uploads/{upload_id}/download", json={"path": path},
+                                 headers=headers) as r:
+            if r.status_code >= 400:
+                r.read()
+                try:
+                    err = r.json().get("error") or {}
+                    msg, code = err.get("message") or r.text, err.get("code", "")
+                except ValueError:
+                    msg, code = r.text[:300], ""
+                raise GinkAPIError(str(msg), r.status_code, code)
+            with open(out, "wb") as f:
+                for block in r.iter_bytes():
+                    f.write(block)
+        return out
+
+
+class _Places:
+    """Real places and what's known about them (0.1.174), from OpenStreetMap and Wikimedia (and Foursquare's ratings
+    when the server has them -- never made up):
+        found = client.places.nearby("pharmacies", near="Yaba, Lagos")    # or q="bars near Westlands", or lat=, lon=
+        client.places.details(found.places)       # what each is, open now, hours, address, phone, website, photo
+        client.places.map_url(found)               # the full map in a browser"""
+    KINDS = ("food", "cafe", "bar", "shop", "market", "museum", "sight", "park", "beach", "hotel", "transport", "health",
+             "pharmacy", "hospital", "school", "worship", "money", "fuel")
+    WORDS = {"restaurant": "food", "restaurants": "food", "food": "food", "cafes": "cafe", "café": "cafe", "cafés": "cafe",
+             "coffee": "cafe", "bars": "bar", "pubs": "bar", "shops": "shop", "stores": "shop", "markets": "market",
+             "museums": "museum", "sights": "sight", "parks": "park", "beaches": "beach", "hotels": "hotel",
+             "stations": "transport", "pharmacies": "pharmacy", "hospitals": "hospital", "clinics": "hospital",
+             "schools": "school", "mosques": "worship", "churches": "worship", "atm": "money", "atms": "money",
+             "banks": "money", "bank": "money", "fuel": "fuel", "gas": "fuel"}
+
+    def __init__(self, client: Client):
+        self.c = client
+
+    def nearby(self, what: str = "", near: str = "", lat: Optional[float] = None, lon: Optional[float] = None,
+               q: str = "", limit: int = 8, radius: int = 0, order: str = "") -> _Obj:
+        """Real places of a kind somewhere, nearest first (order="notable": the best-known first) -> {"title", "places":
+        [{"name", "lat", "lon", "kind", "label", "ref", "distance", "address", "hours", "open_now", "open_text", ...}],
+        "center", "source"}. what: "pharmacies", "bar", ... -- or q: the whole question."""
+        kind = str(what or "").strip().lower()
+        kind = kind if kind in self.KINDS else self.WORDS.get(kind, "")
+        params = {"limit": int(limit)}
+        if what and not kind:                         # words the server reads itself: "vegan places to eat"
+            q = q or (f"{what} near {near}" if near else str(what))
+        for k, v in (("kind", kind if not q else ""), ("near", near if not q else ""), ("q", q), ("lat", lat), ("lon", lon),
+                     ("radius", int(radius) if radius else None), ("order", order)):
+            if v not in (None, ""):
+                params[k] = v
+        j = self.c.request("GET", "/places/nearby", params=params).json()
+        return _Obj(dict(j, places=[_Obj(p) for p in j.get("data", [])]))
+
+    def details(self, places) -> list:
+        """Everything known about up to 10 places ({"name", "lat", "lon", "ref"?} -- e.g. nearby()'s places or a map's
+        from maps()): kind and label, rating (rating_scale, ratings, rating_source), hours, week, open_now, open_text,
+        address, phone, website, photo with photo_credit, links."""
+        keep = []
+        for p in list(places or [])[:10]:
+            p = dict(p)
+            item = {"name": p.get("name") or p.get("query"), "lat": p.get("lat"), "lon": p.get("lon")}
+            if p.get("ref"):
+                item["ref"] = p["ref"]
+            keep.append(item)
+        return [_Obj(x) for x in self.c.request("POST", "/places/details", json={"places": keep}).json().get("data", [])]
+
+    def map_url(self, places, title: str = "") -> str:
+        """The full map in a browser, with these places (see gink.map_url)."""
+        return map_url(places, title, self.c.base_url)
 
 
 class _Websites:

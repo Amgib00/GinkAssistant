@@ -1,6 +1,7 @@
 """
 Gink's own map style (0.1.160): what a real map looks like in Gink -- light and calm like the maps people know (soft
-land, blue water, green parks, white streets, yellow motorways, quiet grey neighbourhood names), and a dark version.
+land, blue water, green parks, white streets, yellow motorways, quiet grey neighbourhood names), and a dark version
+(night blue since 0.1.174: deep navy land, darker water, streets in cool slate).
 
 For vector maps drawn on the device by MapLibre GL (ui/live_media.py) from OpenMapTiles-schema tiles -- OpenFreeMap's
 OpenStreetMap data through Gink's server (backend_server: /vmap/style.json, /vmap/t/..., /vmap/fonts/...). No sprite
@@ -33,19 +34,19 @@ PALETTES = {
         "poi_food": "#C2410C", "poi_shop": "#3B5BDB", "poi_culture": "#6741D9", "poi_nature": "#2B8A3E",
         "poi_health": "#C92A2A", "poi_transport": "#1864AB", "poi_lodging": "#9C36B5", "poi_other": "#5C5F66",
     },
-    "dark": {
-        "land": "#1D2023", "wood": "#1F3224", "grass": "#213529", "farmland": "#22272A", "wetland": "#1E3130",
-        "sand": "#2D2A23", "ice": "#2A2F33", "rock": "#26292C", "commercial": "#212428", "industrial": "#202326",
-        "cemetery": "#20302A", "hospital": "#2D2326", "school": "#292722", "pitch": "#203327", "park": "#1F3427",
-        "water": "#173A56", "building": "#2A2E33", "building_line": "#34393F", "runway": "#2C3034",
-        "motorway": "#6B5A2F", "motorway_case": "#4C4024", "trunk": "#5B5131", "trunk_case": "#443C26",
-        "major": "#4A4F56", "major_case": "#32363B", "minor": "#3B3F45", "minor_case": "#2C3035",
-        "path": "#4B5056", "rail": "#4B4F55", "border": "#6B6680", "border_state": "#4D4A5C",
-        "city": "#ECEEF0", "town": "#DADDE1", "village": "#C3C7CC", "hood": "#8E949B", "road_text": "#AEB4BB",
-        "water_text": "#80AED4", "park_text": "#88B48E", "halo": "#1D2023", "country": "#B9BEC4",
-        "shield_text": "#D6DADF", "shield": "#3A3F45", "shield_line": "#555B62",
+    "dark": {                     # night blue (0.1.174): deep navy land, darker water, streets in cool slate
+        "land": "#0F1A2B", "wood": "#122A2B", "grass": "#132C2B", "farmland": "#121F30", "wetland": "#11262E",
+        "sand": "#1D2531", "ice": "#1A2738", "rock": "#16212F", "commercial": "#122034", "industrial": "#111D2E",
+        "cemetery": "#13292C", "hospital": "#1E1D2F", "school": "#191F31", "pitch": "#132F2D", "park": "#132F2A",
+        "water": "#091221", "building": "#16243A", "building_line": "#1F3049", "runway": "#1B2A40",
+        "motorway": "#4B5E7C", "motorway_case": "#2D3C54", "trunk": "#3F5272", "trunk_case": "#29374E",
+        "major": "#34475F", "major_case": "#1B293D", "minor": "#27374E", "minor_case": "#192638",
+        "path": "#2F3F57", "rail": "#35465F", "border": "#5E6C86", "border_state": "#3F4C64",
+        "city": "#E8EEF7", "town": "#D4DCEA", "village": "#B9C4D6", "hood": "#8897AF", "road_text": "#A4B2C7",
+        "water_text": "#6E94C2", "park_text": "#7FAE97", "halo": "#0F1A2B", "country": "#B4BFD0",
+        "shield_text": "#D6DEEA", "shield": "#1E2C42", "shield_line": "#33465F",
         "poi_food": "#FF9B6B", "poi_shop": "#91A7FF", "poi_culture": "#B197FC", "poi_nature": "#69DB7C",
-        "poi_health": "#FF8787", "poi_transport": "#74C0FC", "poi_lodging": "#E599F7", "poi_other": "#ADB5BD",
+        "poi_health": "#FF8787", "poi_transport": "#74C0FC", "poi_lodging": "#E599F7", "poi_other": "#A5B1C2",
     },
 }
 

@@ -31,22 +31,44 @@ def test_the_runtimes_are_exact_pinned_releases():
     assert sb.language_of("PY") == "python" and sb.language_of("node") == "javascript" and sb.language_of("") == "python"
 
 
-def test_it_is_off_until_the_servers_owner_switches_it_on(monkeypatch, tmp_path):
+def test_it_is_on_by_default_but_runs_nothing_without_its_runtimes(monkeypatch, tmp_path):
+    """0.1.172: switched on unless the server's owner says off -- yet nothing runs until the runtimes are there AND
+    the self-check passed on that server."""
     monkeypatch.delenv("GINK_CODE_SANDBOX", raising=False)
-    assert not sb.switched_on() and sb.languages() == [] and not sb.enabled()
+    monkeypatch.setenv("GINK_SANDBOX_DIR", str(tmp_path))            # on, but no runtimes there: still nothing runs
+    assert sb.switched_on() and sb.languages() == [] and not sb.enabled()
     with pytest.raises(sb.SandboxOff):
         sb.run("print(1)")
     st = sb.status()
     assert st["enabled"] is False and st["languages"] == [] and st["limits"]["network"] is False
+    assert st["self_check"] == "no runtimes"
     assert str(tmp_path) not in json.dumps(st) and "/" not in json.dumps(st["languages"])
-    monkeypatch.setenv("GINK_CODE_SANDBOX", "on")
-    monkeypatch.setenv("GINK_SANDBOX_DIR", str(tmp_path))            # on, but no runtimes there: still nothing runs
-    assert sb.switched_on() and sb.languages() == []
-    for word in ("on", "1", "TRUE", "yes"):
+    for word in ("on", "1", "TRUE", "yes", ""):
         monkeypatch.setenv("GINK_CODE_SANDBOX", word)
         assert sb.switched_on()
-    monkeypatch.setenv("GINK_CODE_SANDBOX", "off")
-    assert not sb.switched_on()
+    for word in ("off", "0", "false", "NO"):
+        monkeypatch.setenv("GINK_CODE_SANDBOX", word)
+        assert not sb.switched_on()
+
+
+def test_nothing_runs_for_anyone_until_the_self_check_passes(monkeypatch, tmp_path):
+    monkeypatch.setenv("GINK_CODE_SANDBOX", "on")
+    monkeypatch.setattr(sb, "_installed", lambda: ["python", "javascript"])
+    ran = []
+
+    def fake_run(code, lang="python", timeout=10, _gate=True, **kw):
+        ran.append((lang, _gate))
+        if lang == "python":
+            return {"stdout": "42\nclosed\noffline\n", "exit_code": 0}
+        return {"stdout": "42\nLEAK\n", "exit_code": 0}                # JavaScript could reach out: never on
+    monkeypatch.setattr(sb, "run", fake_run)
+    monkeypatch.setitem(sb._CHECK, "state", "")
+    assert sb.languages() == ["python"] and ran == [("python", False), ("javascript", False)]
+    assert sb.self_check()["state"] == "passed" and "didn't pass its self-check" in sb._CHECK["why"]
+    assert sb.languages() == ["python"] and len(ran) == 2                 # once per server start
+    monkeypatch.setattr(sb, "run", lambda *a, **k: {"stdout": "41\n", "exit_code": 0})
+    assert sb.self_check(force=True)["state"] == "failed" and sb.languages() == [] and sb.status()["self_check"] == "failed"
+    monkeypatch.setitem(sb._CHECK, "state", "")
 
 
 def test_requests_are_checked_before_anything_runs(monkeypatch):
@@ -119,14 +141,14 @@ def test_downloads_are_checked_and_unsafe_archives_refused(monkeypatch, tmp_path
     assert (tmp_path / "rt2" / "javascript" / "qjs-wasi.wasm").read_bytes() == good
 
 
-def test_the_server_image_and_github_fetch_it_but_leave_it_off():
+def test_the_server_image_and_github_fetch_it_and_switch_it_on():
     docker = open(os.path.join(ROOT, "deploy", "Dockerfile"), encoding="utf-8").read()
     assert "fetch_sandbox.py /srv/sandbox --precompile --optional" in docker and "ENV GINK_SANDBOX_DIR=/srv/sandbox" in docker
     for mod in ("projects.py", "safe_math.py", "code_sandbox.py"):
         assert f"COPY src/ginkassistant/services/{mod} ./{mod}" in docker
     assert "wasmtime==" in open(os.path.join(ROOT, "deploy", "requirements-server.txt"), encoding="utf-8").read()
     render = open(os.path.join(ROOT, "render.yaml"), encoding="utf-8").read()
-    assert "key: GINK_CODE_SANDBOX" in render and 'value: "off"' in render.split("key: GINK_CODE_SANDBOX")[1][:200]
+    assert "key: GINK_CODE_SANDBOX" in render and 'value: "on"' in render.split("key: GINK_CODE_SANDBOX")[1][:200]
     tests_yml = open(os.path.join(ROOT, ".github", "workflows", "tests.yml"), encoding="utf-8").read()
     job = tests_yml.split("\n  sandbox:\n")[1].split("\n  dependency-review:")[0]
     assert "tools/fetch_sandbox.py" in job and 'GINK_SANDBOX_REAL: "1"' in job and "tests/test_code_sandbox.py" in job
@@ -135,7 +157,7 @@ def test_the_server_image_and_github_fetch_it_but_leave_it_off():
 # ---------------------------------------------------------------- the API and agents while it's off
 @pytest.fixture
 def api(genie_srv, monkeypatch):
-    monkeypatch.delenv("GINK_CODE_SANDBOX", raising=False)
+    monkeypatch.setenv("GINK_CODE_SANDBOX", "off")       # on by default since 0.1.172: these tests need it off
     b, c, h = genie_srv
     b._upsert_user("ib@example.com", "Ibrahim", None, "password")
     key = b._create_api_key("ib@example.com", "test")["key"]

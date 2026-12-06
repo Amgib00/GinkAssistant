@@ -202,10 +202,10 @@ def test_chat_page_draws_real_maps_and_falls_back():
     assert f"v{version}/LICENSE.txt" in open(os.path.join(VENDOR, "maplibre-gl.js"), encoding="utf-8").read(300)
     assert os.path.exists(os.path.join(VENDOR, "MAPLIBRE-LICENSE.txt")) and "sourceMappingURL" not in open(
         os.path.join(VENDOR, "maplibre-gl.js"), encoding="utf-8").read()[-300:]
-    for text in ("gmServer() + '/vendor/maplibre-gl'", "cooperativeGestures: true", "'/vmap/style.json?theme='",
+    for text in ("gmServer() + '/vendor/maplibre-gl'", "cooperativeGestures: !opts.full", "'/vmap/style.json?theme='",
                  "'/place/photo?name='", "styleimagemissing", "new IntersectionObserver", "gmMap(canvas, g.places, g.onPick)",
                  "GM_VECTOR.broken", "https://maps.apple.com/?daddr=", "https://www.google.com/maps/dir/?api=1&destination=",
-                 "© OpenStreetMap", "if (!view.closest('.gmap-overlay') && !(e.ctrlKey || e.metaKey)) return;",
+                 "© OpenStreetMap", "if (!view.closest('.gmap-overlay') && !view.closest('.gmap.full') && !(e.ctrlKey || e.metaKey)) return;",
                  "'gink-places'", "function streamView(text)", "el.innerText = streamView(text)"):
         assert text in html, text
     assert "maplibregl" not in live_media.JS.split("function gmLib()")[0].split("var MAPLIBRE_VERSION")[1] or True
@@ -236,6 +236,9 @@ def _serve_map(page, seen):
     page.route("**/vmap/style.json**", style)
     page.route("**/vmap/t/**", tile)
     page.route("**/vmap/fonts/**", lambda r: r.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"}))
+    # a Gink server from before 0.1.174 (no /places/details): the map asks for the photos alone, as it used to
+    page.route("**/places/details**", lambda r: r.fulfill(status=404, content_type="application/json", body="{}",
+                                                          headers={"Access-Control-Allow-Origin": "*"}))
     page.route("**/place/photo**", lambda r: r.fulfill(status=200, content_type="application/json",
                                                        headers={"Access-Control-Allow-Origin": "*"},
                                                        body=json.dumps({"image": "https://gink.test/place/img/abc"})))
@@ -273,7 +276,7 @@ def test_vector_maps_in_a_real_browser(tmp_path):
         page.wait_for_selector(".gmap .maplibregl-canvas", timeout=20000)
         page.wait_for_function("document.querySelectorAll('.gmap .gm-mk').length === 3", timeout=20000)
         assert page.locator(".gm-canvas.raster").count() == 0 and page.locator(".gm-card").count() == 3
-        kinds = page.evaluate("[...document.querySelectorAll('.gm-card .gm-ct span')].map(s => s.textContent)")
+        kinds = page.evaluate("[...document.querySelectorAll('.gm-card .gm-ct')].map(s => s.textContent)")
         assert kinds == ["Museum", "Sight", "Café"]                                          # given, then guessed
         assert "theme=light" in seen["style"][0] and seen["style"][0].startswith("https://gink.test/vmap/style.json")
         page.wait_for_timeout(1500)

@@ -91,7 +91,7 @@ client.tasks.pause(task.id)</code></pre>
       <p>Let people schedule in their own words: chat with <code>gink_tasks</code> and an answer to &ldquo;every Monday at 9, plan my week&rdquo; ends with a schedule block that <code>schedules_in()</code> reads, ready for <code>tasks.create</code>. In JavaScript, <code>gink.tasks.create({ task, every, at })</code> and <code>schedulesIn(text)</code>; in a terminal, <code>gink tasks add "..." --every weekly --day monday --at 09:00</code>.</p>
 
       <h2 id="artifacts">Artifacts, the web and code</h2>
-      <p>Three options make chat work like Gink&rsquo;s apps. <code>gink_artifacts</code>: finished things (a page, a React component, a chart, a CSV table, slides, an SVG, a diagram, a document, a long code file) come in one block with a title, and <code>artifacts()</code> gives each one with its kind, file name and version. <code>gink_fit</code>: a long conversation is fitted to the AI&rsquo;s limits (earlier versions of an artifact and older turns left out) instead of a 413 &ldquo;too large&rdquo;. <code>gink_web="auto"</code>: the links in a question are opened by Gink&rsquo;s server (pages, PDFs, posts and reels: see <a href="#links">Links</a>), and the web is searched when the answer needs it. <code>gink_code</code>: GitHub repositories in the question are read, with the files that match it.</p>
+      <p>Three options make chat work like Gink&rsquo;s apps. <code>gink_artifacts</code>: finished things (a page, a React component, a chart, a CSV table, slides, an SVG, a diagram, a document, a long code file) come in one block with a title, and <code>artifacts()</code> gives each one with its kind, file name and version. <code>gink_fit</code>: a long conversation is fitted to the AI&rsquo;s limits (earlier versions of an artifact left out, and older turns folded into one message that keeps the user&rsquo;s words and the details that matter word for word) instead of a 413 &ldquo;too large&rdquo;. <code>gink_web="auto"</code>: the links in a question are opened by Gink&rsquo;s server (pages, PDFs, posts and reels: see <a href="#links">Links</a>), and the web is searched when the answer needs it. <code>gink_code</code>: GitHub repositories in the question are read, with the files that match it.</p>
 <pre><code>answer = client.chat("Make a pomodoro timer page", gink_artifacts=True)
 for a in client.artifacts(answer):
     open(a["filename"], "w").write(a["content"])     # pomodoro-timer.html
@@ -116,7 +116,16 @@ for link in found.links:
 <pre><code>text = client.read_file("budget-2027.xlsx")
 deck = client.files.read("rainy-season-plan.pptx")
 print(deck.slides, deck.text[:400])</code></pre>
-      <p>Over HTTP: <code>POST /v1/files/read</code> with a multipart <code>file</code>, or JSON <code>{"name", "data"}</code> (a data: URL) or <code>{"name", "base64"}</code>. In JavaScript, <code>await gink.readFile(file)</code>; in a terminal, <code>gink read plan.pptx</code>, or <code>gink read plan.pptx "what's the first step?"</code> for an answer from it.</p>
+      <p>Over HTTP: <code>POST /v1/files/read</code> with a multipart <code>file</code>, or JSON <code>{"name", "data"}</code> (a data: URL) or <code>{"name", "base64"}</code>. In JavaScript, <code>await gink.readFile(file)</code>; in a terminal, <code>gink read plan.pptx</code>, or <code>gink read plan.pptx "what's the first step?"</code> for an answer from it. For Word, Excel, PowerPoint, LibreOffice and CSV files, <code>view</code> has the file&rsquo;s parts numbered the way edits point at them: <code>&para;12</code> a paragraph, <code>S2&para;3</code> a slide&rsquo;s third paragraph, <code>Budget!B4</code> a cell.</p>
+      <p>Gink also changes a file in its own format, keeping its look &mdash; Word, Excel (styles, formulas and tables kept), PowerPoint, LibreOffice, CSV, text and code, PDF (pages, forms, details) and pictures. Give an <code>instruction</code> and Gink&rsquo;s AI works out the edits (it counts as a message), or give the <code>edits</code> yourself and they&rsquo;re made exactly, with no AI. You get the new file back with what changed and what couldn&rsquo;t be done.</p>
+<pre><code>new = client.files.edit("report.docx", "replace 2025 with 2026 everywhere")
+print(new.summary, new.changes)
+new.save("report-2026.docx")
+client.files.edit("budget.xlsx", edits=[{"op": "set", "at": "Budget!B4", "value": "=SUM(B2:B3)"},
+                                        {"op": "append", "sheet": "Budget", "row": ["Taxi", 35]}]).save()
+client.files.convert("report.docx", "pdf").save()               # pdf, docx, pptx, md, txt, html, xlsx, csv, png, jpg, webp
+client.files.make("pptx", "Harvest plan", "# Harvest plan\n## Week 1\n- Clear the field").save()</code></pre>
+      <p>Over HTTP: <code>POST /v1/files/edit</code>, <code>/v1/files/convert</code> and <code>/v1/files/make</code> (multipart, with <code>edits</code> as a JSON string, or JSON with <code>base64</code>), each returning <code>{"name", "mime", "size", "data"}</code> with the file in base64. In JavaScript, <code>gink.files.edit(file, {instruction})</code>, <code>convert</code> and <code>make</code>, whose results have <code>bytes()</code> and <code>blob()</code>; in a terminal, <code>gink edit report.docx "make the title shorter"</code>, <code>gink convert report.docx pdf</code> and <code>gink make pptx "Q3 review" notes.md</code>. Agents and Gink Genie have the same as tools: <code>edit_document</code>, <code>make_document</code>, <code>convert_file</code>, <code>edit_picture</code> and <code>look_at_picture</code>.</p>
 
       <h2 id="websites">Websites</h2>
       <p>The same websites Gink makes in its apps, hosted by Gink at <code>/s/&lt;id&gt;</code>: made from a description, published from your own HTML, changed with an instruction. Outside scripts and password fields are taken out of every page.</p>
@@ -142,11 +151,54 @@ client.place_photo("Zeitz MOCAA", -33.9085, 18.4228)  # image, title, page, cred
     print(story.source, story.title, story.get("video"))</code></pre>
       <p>Over HTTP: <code>GET /v1/news</code>. In JavaScript, <code>await gink.news()</code>; in a terminal, <code>gink news</code>.</p>
 
+      <h2 id="briefing">The morning briefing</h2>
+      <p>Your briefing, the same as in Gink&rsquo;s apps and on the web: the weather in a city, today&rsquo;s plans from the tasks, reminders and events your Gink devices sync, the overdue ones, and a headline. Send your local time so &ldquo;today&rdquo; is yours; leave out the weather, the plans or the news as you like.</p>
+<pre><code>b = client.briefing(city="Nairobi, Kenya", units="c")
+print(b.markdown)        # as the chat shows it
+print(b.spoken)          # what Gink reads aloud</code></pre>
+      <p>Over HTTP: <code>POST /v1/briefing</code> with <code>city</code>, <code>now</code>, <code>weather</code>, <code>plans</code>, <code>news</code> and <code>units</code>. In JavaScript, <code>await gink.briefing({ city: "Nairobi, Kenya" })</code>; in a terminal, <code>gink briefing --city "Nairobi, Kenya"</code>.</p>
+
+      <h2 id="research">Research beyond the open web</h2>
+      <p>Scholarly papers (OpenAlex, arXiv, PubMed), books (Open Library, Project Gutenberg), a GitHub repository&rsquo;s commit history, openly licensed pictures and sounds (Openverse), country data (World Bank) and public figures (Wikidata, Wikipedia). Every record carries its metadata, its relations &mdash; citations, subjects, a commit&rsquo;s parents, a person&rsquo;s occupations and awards &mdash; and its licence, so you know what you may reuse. Leave out <code>kinds</code> and the query&rsquo;s words choose.</p>
+<pre><code>for r in client.research("rain gardens in cities", kinds="papers"):
+    print(r.title, r.url, r.license["name"], r.relations.get("cited_by"))
+for s in client.research_sources():                 # each source's terms, and what they allow
+    print(s.name, s.terms, s.use["train"])</code></pre>
+      <p>Over HTTP: <code>POST /v1/research</code> with <code>query</code>, <code>kinds</code> and <code>limit</code>; <code>GET /v1/sources</code>. In chat, <code>"gink_research": true</code> (or a list of kinds) gives the records to the AI to cite. Agents have the <code>research_sources</code> tool with their web tools. In JavaScript, <code>await gink.research("&hellip;", { kinds: "books" })</code>; in a terminal, <code>gink research "&hellip;" --kind medicine</code>.</p>
+
+      <h2 id="low-internet">Slow or dropping connections</h2>
+      <p>Every SDK call is tried again by itself after a dropped connection or while the server restarts, with an <code>Idempotency-Key</code>, so the server does it once. Your own HTTP calls can send one too: a retry with the same key gets the first answer (<code>Idempotent-Replayed: true</code>); the same key for a different request is <code>422</code>.</p>
+<pre><code>for piece in client.chat_stream("Plan a week of meals"):   # picks up where it stopped after a drop
+    print(piece, end="", flush=True)
+for e in client.interactions.create(input="Write report.md", stream=True):
+    print(e.type)                                          # the run goes on on the server; events pick up again
+print(client.files.read("site-survey.pdf").text)          # over 4 MB it goes up in parts that carry on (up to 2 GB)
+up = client.uploads.create("interview.m4a")                # or upload once, then use up.id as "upload_id"</code></pre>
+      <p>Over HTTP: send <code>"gink_resume": "&lt;your id&gt;"</code> with a streamed chat; after a drop, <code>GET /v1/chat/completions/resume/{id}?from=N</code> (N: the events you have) gives the rest &mdash; the server kept writing for up to 15 minutes. If it answers <code>404 resume_gone</code>, send the chat again with <code>"gink_resume_from"</code> (the text you have): the rest is joined on without repeats. <code>DELETE</code> the same address stops it. Agent runs: <code>GET /v1/interactions/{id}/events?after=N</code>. Files: <code>POST /v1/uploads</code> {<code>name</code>, <code>size</code>}, <code>PUT /v1/uploads/{id}?offset=N</code> with each part, then <code>"upload_id"</code> in <code>/v1/files/read</code>, <code>/edit</code> and <code>/convert</code>. In JavaScript, <code>for await (const piece of gink.chatStream("&hellip;"))</code> and <code>gink.uploads.create(file)</code>; the CLI does all of it by itself.</p>
+      <h3 id="big-files">Big files and archives</h3>
+      <p>Any file up to 2&nbsp;GB goes up in parts of up to 8&nbsp;MB; send a <code>"fingerprint"</code> (name, size and date) with <code>POST /v1/uploads</code> and the same file again carries on the upload already started. <code>/v1/files/read</code> reads a big file in pieces: an archive answers with its files (<code>entries</code>, <code>entries_total</code>). Then <code>POST /v1/uploads/{id}/entries</code> lists them (<code>prefix</code>, or <code>mentioned</code>: the files a message names), <code>POST /v1/uploads/{id}/entry</code> {<code>path</code>} reads one the way Gink reads any file, and <code>POST /v1/uploads/{id}/download</code> gives it as it is. For agents, <code>POST /v1/environments/{id}/import</code> {<code>upload_id</code>} puts a whole project in an environment.</p>
+<pre><code>found = client.files.read("site-backup-2026.tar.gz", on_progress=lambda sent, total: print(sent, total))
+client.uploads.entries(found.upload_id, mentioned="what does wp-config.php set?")
+client.uploads.entry(found.upload_id, "backup/wp-config.php").text
+env.import_zip("harbour-app.zip")                          # a whole project for an agent
+# CLI: gink read harbour-app.zip --files    gink read harbour-app.zip --entry src/routes.py "what does it do?"</code></pre>
+
+      <h2 id="places">Places and the full map</h2>
+      <p>Real places of a kind somewhere, nearest first, with whether each is open now: <code>GET /v1/places/nearby?q=bars near Westlands, Nairobi</code> (or <code>kind</code> with <code>near</code>, or <code>lat</code> and <code>lon</code>). Everything known about up to 10 places &mdash; what each is, its hours (<code>week</code>: Monday first, minutes from midnight), address, phone, website and a photo with its credit &mdash; with <code>POST /v1/places/details</code>. The data comes from OpenStreetMap and Wikimedia; a rating appears only when the server has a ratings source (Foursquare), and is never made up. Chat with <code>"gink_maps": true</code> and &ldquo;cafés in Osu, Accra&rdquo; finds real places before the answer is written; each place in its <code>```map</code> block keeps its <code>"ref"</code> and a <code>"tip"</code>.</p>
+<pre><code>found = client.places.nearby("pharmacies", near="Yaba, Lagos")
+for p in client.places.details(found.places):
+    print(p.name, p.label, p.open_text, p.address)
+print(client.places.map_url(found))          # the full map in a browser: the places after the #, never sent to us</code></pre>
+      <p>In JavaScript: <code>await gink.places.nearby("bars", { near: "Accra" })</code>, <code>gink.places.details(places)</code> and <code>mapUrl(places)</code>. The CLI: <code>gink places "markets in Kumasi" --open</code>. A page can show the map in a frame: <code>&lt;iframe src="{{API}}/map?embed=1&amp;place=Table%20Mountain|-33.9628|18.4098"&gt;</code>.</p>
+
       <h2 id="voice">Voice messages</h2>
       <p>Speech to text in any language (WAV, WebM, OGG, M4A, MP3, FLAC), and Gink&rsquo;s natural voice back.</p>
 <pre><code>text = client.audio.transcribe("voice-note.m4a")
 wav = client.audio.speech("Your table is booked for 8.")
-open("reply.wav", "wb").write(wav)</code></pre>
+open("reply.wav", "wb").write(wav)
+note = client.audio.speech("See you at 6!", format="opus")   # mp3, opus (a voice note), aac, flac or wav
+open("note.ogg", "wb").write(note)</code></pre>
+      <p>Audio files change in their own format with <code>/v1/files/edit</code>: trim, cut a part out, speed, volume, fade, less noise, mono, another format &mdash; say it in words and Gink finds the times from what&rsquo;s said. <code>/v1/files/convert</code> turns a video&rsquo;s sound into MP3; <code>/v1/files/make</code> with <code>"format": "mp3"</code> speaks your text.</p>
       <p>In a terminal: <code>gink transcribe voice-note.m4a</code> and <code>gink say "Hello" -o hello.wav</code>.</p>
 
       <h2 id="memory">Memory</h2>

@@ -56,8 +56,10 @@ def test_fitting_keeps_the_newest_artifact_and_the_last_turns_first():
     assert cf.fit(msgs, 30000, 6144)[1] == 6144                                                 # fits: all the room
     small = cf.fit(msgs[:1] + msgs[-3:], 8000, 6144, min_answer=1024)
     assert small and small[1] < 6144 and "less room for the answer" in small[2]                  # less room, nothing lost
-    gentle = cf.fit(msgs, 12000, 6144, min_answer=4000, level=1)                               # older turns go, the page stays
-    assert gentle and page(3) in gentle[0][-2]["content"] and "older turns left out" in gentle[2] and gentle[1] >= 4000
+    gentle = cf.fit(msgs, 12000, 6144, min_answer=4000, level=1)                    # older turns are folded, the page stays
+    assert gentle and page(3) in gentle[0][-2]["content"] and "older turns folded" in gentle[2] and gentle[1] >= 4000
+    fold = gentle[0][1]["content"]                                                # 0.1.170: folded, not left out
+    assert fold.startswith(cf.FOLD_HEAD) and "#1 Person: make me anything" in fold and "#3 Person: add more to it" in fold
     assert cf.fit(msgs, 8000, 6144, min_answer=4000, level=1) is None                           # never the newest page at level 1
     deep = cf.fit(msgs, 8000, 6144, min_answer=4000, level=2)
     assert deep and deep[0][-1] == msgs[-1] and cf.estimate(deep[0]) + deep[1] <= 8000 * cf.MARGIN
@@ -68,7 +70,9 @@ def test_fitting_keeps_the_newest_artifact_and_the_last_turns_first():
     fitted = cf.fit([msgs[0]] + turn + [{"role": "user", "content": "thanks"}, {"role": "assistant", "content": "You're welcome."},
                                        {"role": "user", "content": "and the microphone?"}], 8000, 1024)
     roles = [m["role"] for m in fitted[0]]
-    assert "tool" not in roles and roles == ["system", "user", "assistant", "user"]
+    assert "tool" not in roles and roles == ["system", "system", "user", "assistant", "user"]
+    fold = fitted[0][1]["content"]                                   # the turn is folded whole: the call and its result
+    assert "#2 Gink: [used: device_check({})]" in fold and "[what the tool said: ok ok" in fold and "#3 Gink: Done." in fold
 
 
 def test_groq_refusals_are_read_scrubbed_and_said_plainly():

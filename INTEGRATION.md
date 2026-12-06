@@ -3232,3 +3232,373 @@ New services/live_info.py (all free, no API keys):
 - CLI/SDK 0.3.23: gink projects (list, kinds, new, show, add, rmfile, instructions, rename, rm), --project for
   questions and agents, gink agent --effort/--no-review, gink run; Python client.projects.* and client.code.*,
   chat(project=), interactions.create(project=, effort=, review=); JavaScript the same (projects.addFile...).
+
+## 0.1.170: long chats read whole (folded, never dropped), files kept with their chat, files of every kind changed in their own format everywhere
+
+- The problem: the apps and the web app sent only a chat's last 24 messages, and context_fit dropped the oldest turns
+  when even those didn't fit (Groq's free gpt-oss-120b: about 8,000 tokens a minute) -- a budget or a requirement
+  from the start of a chat was lost, or the person saw "This chat has grown too long for Gink's AI to read in one
+  go". Now every client sends the whole chat (chat_reader.WHOLE_CHAT = 2000 messages: apps' GroqBrain.get_history
+  and main_screen.load_session, bridge.js WHOLE_CHAT, the CLI's CHAT_WINDOW) and context_fit FOLDS what doesn't fit.
+- services/chat_reader.py (pure Python, copied into the server image): fold(items, question, chars, total) -> one
+  system message headed FOLD_HEAD ("Earlier in this chat"): an index of every earlier message in order (#N Person: /
+  #N Gink:, a message's start, or "#a-#b: k messages ... -- about: words" ranges in a very long chat; at most
+  INDEX_SHARE 0.4 of the room), then upgrades to word for word by score: the question's words (rarer ones count more),
+  numbers x2, a phrase in quotes +6, the person's messages +2 (+3 the first one), "#N" / "message N" +12, "at the
+  start" / "first" +5 for the first 6, recency up to +1. A long message gives its parts that matter (passages, "[...]"
+  between them). The AI is told it sees a fold and never to guess a detail that isn't shown. newest_parts(text,
+  chars) shortens the newest message only as a last step (what was typed after an attached file stays whole).
+- context_fit.fit: the old "older turns left out" steps became "older turns folded" (_fold_old_turns: protect the
+  last 2 turns, then 1; budget = what's left after the answer's fair share, then after its floor), interleaved with
+  the earlier steps (old code, project files, tool results, long older messages); then the newest message shortened.
+  Private keys (_n message numbers, _folded) are removed by _clean before anything is sent. CONTEXT_WINDOW caps paid
+  plans by each model's window (Claude: CLAUDE_WINDOW 200,000 through _fit_claude). TOO_LONG now only means one
+  message alone is too long for the model.
+- Chat memory (chat_memory.py): MAX_FACTS 24 (was 12), READ_MAX 3,000 (was 1,500), the transcript numbers each line
+  (#N) from the chat's real message number (transcript(..., first=)), and the AI is told to copy names, numbers,
+  amounts, dates and choices exactly and to end each fact with its message number.
+- Files kept with a chat (on the device only, never synced): history.py chat_files (session_id, name, text, raw <= 15
+  MB, size, added; 20 a chat; deleted with the chat; none for a temporary chat); the web app's IndexedDB "gink" /
+  "chatfiles" (keyed by chat id; Gink's made files under "made:<id>"). Later messages get them through
+  projects.files_note(head=FILES_HEAD "Files in this chat", where="this chat") -- whole when they fit 16,000
+  characters, else the parts that matter -- and context_fit shortens that message like a project's files.
+- services/file_editor.py: one engine for every surface. view_parts/view/windows number a file's parts (Word ¶12 with
+  [Heading]/[list]/[table cell] and header/footer text; slides S2¶3 and speaker notes; Excel Sheet!B4 = value
+  (=formula); LibreOffice ¶N; CSV R4: A | B; text L40|; PDF pages; a picture's size). apply(raw, name, edits) makes
+  edits exactly, in a safe order (_order: replace first, numbered edits from the end of the file back, then what goes
+  at the end), and reports what it did (changes) and what it couldn't (problems, with the nearest text when a find
+  misses). Office files are ZIPs of XML edited as text, part by part -- never re-serialised by an XML library (which
+  renames the namespaces Office relies on); a replace across runs changes only the words that differ (_diff_spans),
+  so a bold word stays bold; every changed part must parse before the file is rebuilt; parts are size-checked
+  before they're read. Excel: cells keep their style, formulas stay formulas, a table's header and range follow
+  (Excel insists), fullCalcOnLoad and no calcChain so formulas are worked out again when it opens. PDF (pypdf):
+  pages deleted/kept/turned, forms filled, title/author/subject. Pictures (Pillow): EXIF orientation first; resize,
+  crop, rotate, flip, grayscale, compress, format. JSON stays valid or nothing changes.
+- edit_with_ai(raw, name, instruction, complete): the AI never writes a file. It gets the numbered view (a long file
+  in windows: the ones the request's words point at, or all of them up to MAX_WINDOWS 6 for "translate the whole
+  ...") and answers JSON edits, applied here; the edits that didn't work go back once to be fixed; {"edits": [],
+  "answer": ...} means it was a question about the file (the normal chat answer follows). convert() goes through
+  Markdown for documents (headings, lists and tables kept), keeps cells between Excel and CSV, and pictures stay
+  pictures (or become a PDF). file_maker makes PowerPoint (make_pptx, OOXML by hand: no python-pptx) and JSON too.
+- wants_edit / wants_convert / named_in / refers_to decide when a message asks to change a file (an edit verb in
+  English, French, Spanish, Portuguese or German; a question that doesn't ask "can you" isn't one; "add it up", "how
+  much", "how do I" aren't). A file kept with the chat is used when the message points at it ("the report",
+  "budget.xlsx" -- not "a report", a new one), names it, or says what kind of file and only one is kept. A picture
+  is changed only when the message says how (PICTURE_EDIT_RE: crop, resize, rotate, black and white...): a photo of
+  homework with "fix this" gets an answer, not edits. bridge.js has the same rules word for word (\b made
+  Unicode-aware); a browser test compares them.
+- Apps: GroqBrain.file_target / _file_reply (edit and/or convert, the newest version kept with the chat, the new
+  file saved in Gink's files with a card; a question about the file falls through to the normal answer); the desktop
+  agent's read_file (any file; pictures described by the vision model through see_picture), edit_file (backup first,
+  only in the home folder, never hidden or system folders), convert_file (next to it). Web app: POST /files/edit,
+  /files/convert (signed-in session), file cards that download, "Download as Word/PDF/Excel/PowerPoint" on an
+  artifact (/files/make).
+  The web app keeps a chat's files one save after another (CF.chain: the newest version wins), a save still on its way
+  never brings back the files of a chat deleted meanwhile (CF.gen), the edited version is kept before the answer
+  shows, and window.ginkStarted marks the page started (browser tests wait for it before opening a chat).
+- Server: /files/edit|convert|make and /v1/files/edit|convert|make (multipart or JSON; an instruction counts as a
+  message; exact edits use no AI); /v1/files/read adds view. Genie and agents: edit_document, make_document,
+  convert_file, edit_picture (run beside the event loop: GENIE_HEAVY), look_at_picture (vision; allowed in plan
+  mode); read_file gives a document's numbered parts. An agent's step names the file it made (a PDF of a report),
+  so files_changed lists it. The server image gets fonts-dejavu-core (PDFs in any alphabet), Pillow, fpdf2 and
+  openpyxl.
+- CLI/SDK 0.3.24: gink edit FILE "change" (-o, --edits EDITS.json; "NAME (edited).ext", never over a file), gink
+  convert FILE FORMAT, gink make FORMAT "title" [FILE|-]; Python client.files.edit/convert/make -> FileResult (.bytes,
+  .save()); JavaScript gink.files.edit/convert/make (+ editFile) -> a file with bytes() and blob().
+
+## 0.1.171: the whole web app -- every menu item works in the browser, the morning briefing from the server
+
+- The problem: the web app (webapp/bridge.js) answered most of the + menu, the sidebar's Media Studio, the "Make an
+  image" suggestion, the Workspace's Tasks button and gink:// links with "That's available in the Gink app on your
+  computer or phone" (DESKTOP_ONLY) -- + > Add photos or files did nothing at all -- and eight Settings rows were
+  marked apps: true. An audit in a real browser against a real local server (fake AI) listed every gap.
+- + menu (HANDLERS.menu): attach -> pickFiles() (a hidden <input type=file multiple>, each file through the chat
+  page's own readAndEmit, like a paste or a drop); briefing -> briefNow(); tasks -> openTasks(); song ->
+  identifySong(); news -> send("What's the news today?") (Live News); media -> openMedia(); newchat -> new_chat.
+  HANDLERS.open: media, tasks. open_url: gink://chat/<id> opens that chat (the briefing's Continue), gink://file/<name>
+  a file card's file, gink://open/... says the file is on the computer it came from. note() shows a notification
+  card (the status line is invisible at the start screen: body.home #cstatus is now :empty only).
+- Pages of their own (openSub): the apps' Media Studio (ui/media_studio_screen.PAGE) and Tasks page
+  (ui/workspace_page.PAGE) are built into the web app by tools/build_web_app.py as window.GINK_PAGES (their
+  __STYLES__/__ASPECTS__/__IDEAS__ filled, "</" escaped; __THEME__ left for the chat's computed colours, light or
+  dark, put in when a page opens) and shown in a same-origin srcdoc iframe over the chat (z-index 300; notification
+  cards stay above). On load the bridge takes the page's queued events (ginkEvents) and replaces its ginkEmit, then
+  calls its functions (setGallery, setUsage, setBusy, setMsg, setData, setStatus) directly -- the pages are unchanged
+  for the apps. Escape closes a picture, then the page. WEB_TASKS in the build makes the web's copy "Tasks &
+  reminders": no alarm/timer filters or cards (an Events card instead, 3 columns), web examples, and without its own
+  prefers-color-scheme block (the chat's theme decides). The apps' page is titled "Tasks & alarms" again.
+- Media Studio on the web: POST /media/image {prompt, aspect_ratio, style (the key: the server turns it into words),
+  photo_b64 (canvas JPEG, 1536 px)}; images kept in IndexedDB "gink"/"chatfiles" (media:index, media:img:<name>,
+  media:thumb:<name> -- a 480 px JPEG), at most MEDIA_KEEP 120, gone when another account signs in here (chatFilesForget
+  clears the store); Open = a picture over the page, Save = download, Delete; the day's images from /ai/usage.
+- Tasks & reminders on the web: the account's synced "items" (tasks, reminders, events -- the apps' TaskStore sync;
+  alarms and timers stay on their device) kept in localStorage gink_items / gink_idirty, pushed and taken in /sync
+  like chats (newest wins; deleting a task tombstones its steps too), fetched whole once (ITEMS_FIRST). The page's
+  snapshot is tasks_screen.snapshot() in JS (Overdue / Today / Upcoming / Anytime / Finished, steps with progress;
+  _when word for word). "Tell Gink": quickItem() = quick_parse's reminder and "add ... to my list" rules (a test
+  compares them), words kept as typed; outside "remind me" a time needs am/pm, a colon or to end the text; anything
+  else is a task; alarms/timers and repeats get a sentence saying where they go. remindersTick (every 30 s): a
+  reminder due in the last 10 minutes -> a notification card (and the browser's own when the tab is hidden) with
+  Done (item_done); it's marked fired, so it isn't shown again.
+- The morning briefing, made by the server: POST /briefing (signed in; 30 a day per account) runs services/briefing.py
+  build_briefing (now copied into the server image) with _SyncedItems (the account's synced items, read as a
+  TaskStore: list/children), the person's own clock (`now`, ISO; a clock more than 15 h from UTC is ignored), their
+  city, their briefing toggles and temperature unit, recent chats sent by the browser (id [\w-]{1,80}, title <= 70,
+  never a briefing), the server's news (_news_stories) and the opening line from the small model (_briefing_ask).
+  Lockdown: no weather, no news, no AI line; parental controls with web off: no news. The web app: + > Morning
+  briefing and Settings > Try it now make its own chat ("☀️ Morning briefing", read aloud when briefing_speak);
+  briefingTick (8 s after start, every minute, when the tab comes back) = briefing.is_due with localStorage
+  gink_briefing_last -- a browser's first day only records the day (no surprise chat), and only a briefing that came
+  back makes a chat. POST /v1/briefing (city, now, name, weather, plans, news, units "f") for developers; `gink
+  briefing [--city] [--no-weather] [--no-news] [--no-plans] [--fahrenheit]`; client.briefing(); gink.briefing()
+  (CLI/SDK 0.3.25).
+- Identify a song: getUserMedia without echo cancellation/noise suppression, a ScriptProcessor (AudioWorklet would
+  need a blob: script, which the web app's CSP doesn't allow) collecting 8 s, averaged down to 16 kHz 16-bit mono
+  (songWav, ~256 KB) -> POST /media/song; the answer is a question and answer in the chat ("🎵 Identify a song"), like
+  the apps' on_song_detected, spoken; progress and problems in a notification card. "Hey Gink" lets go of the
+  microphone first and listens again after.
+- Settings on the web: test_notify (window.ginkSystemNotify({force: true}) -- still the one place that makes a
+  Notification), test_voice (/voice/speak), set_photo / remove_photo (a centred 256x256 JPEG in the synced profile,
+  like profile.set_photo), save_city (/geo/search -> "Name, Country" in briefing_city, the one city the web has) and
+  detect_location (GET /geo/approx: the server asks ipwho.is -- GINK_IPGEO_URL -- for the connection's city, a day's
+  cache in memory; local and private addresses are never asked; lockdown refuses), save_briefing_time, brief_now; Use
+  memories in answers was already honoured (memoryNote). The web's AI prompt gets "The user's location: <city>." like
+  the apps' live_context, and says reminders are scheduled tasks and Tasks & reminders is in the + menu.
+- Fixes: renderSettings left out null rows only on the web -- the apps' Account panel could fail before its account
+  info came (now always filtered); another account signing in to the same browser kept the last one's gink_memories
+  and gink_profile (now cleared, with the items and the briefing day); a sync asked for while one was running waited
+  a minute (W.syncAgain); the web seeds an empty profile from the sign-in name (seed_from_signin's rule: stamped 1 when
+  never edited, so another device's profile wins).
+
+## 0.1.172: research beyond the open web, whole videos, audio and voice notes, Live keeps watching, the console rebuilt, licensed sources for Gink's model
+- Code tools on by default: services/code_sandbox.py `switched_on()` reads GINK_CODE_SANDBOX as on unless it says
+  off/0/false/no; `self_check()` runs a known program in each installed runtime (Python must print 42 with its
+  network and files closed, JavaScript 42 with no require/fetch) and `languages()` offers only the languages that
+  passed -- nothing runs for anyone until then. The server runs the check once in the background at start
+  (`_sandbox_check_quietly`, in `_lifespan`); /v1/code/runtimes and /dev/code/runtimes report `self_check`.
+  render.yaml sets it "on"; agents get "code" in their default tools only when `_sandbox().enabled()`.
+- What Gink did, shown: a ContextVar `_work_steps` filled by `_add_reading` (each link: "Opened <site>: <title>",
+  "Watched the whole <what>", "Couldn't open <site>"; GitHub code: "Read the code on GitHub") and `_add_research`
+  ("Looked in OpenAlex: 5 papers"); the chat stream sends `{"gink_steps": [...]}` after the link cards (never to
+  developers' streams). The web app (bridge.js) and the apps (groq_worker on_status) put them in the answer's steps;
+  chat_extras' renderSteps gives each step its mark (search, page, video, listen, sources, code, check, file, picture).
+- Research beyond the open web: services/knowledge_sources.py (copied into the server image) -- `kinds_for(text)`
+  decides from the question's words (papers: studies, research on, peer-reviewed, meta-analysis...; preprints;
+  medicine: clinical trials, PubMed...; books: books by/about, novels, ISBN, "who wrote" -- never "book a table";
+  code: a github.com link with history words; media: free/licensed/CC + pictures/sounds; people: "who is" +
+  a capitalised name; data: an indicator + a country), `find()` asks the sources at the same time (9 s each),
+  `note()` gives them to the AI as numbered DATA between markers with links and licences, `steps()` says where it
+  looked, `register()` is the written register (each source's terms and what they allow -- reading, quoting,
+  training). Sources: OpenAlex (abstracts rebuilt from the inverted index; CC0 metadata, each work's OA licence),
+  arXiv (Atom), PubMed (esearch + esummary), Open Library + Gutendex, GitHub (repository + newest commits with their
+  parents and its licence; GITHUB_TOKEN when set), Openverse (images/audio with each item's licence and credit),
+  Wikidata + Wikipedia (only humans -- P31 Q5 -- with an English Wikipedia article; occupations, employers, schools,
+  positions, awards, works, citizenship, memberships; never residence; a website only when https), World Bank (up to
+  three countries and three indicators, in the order the question names them). Chat: `_add_research` after the links
+  (not with pictures in the message, not in lockdown, not when parental controls turn the web off, Settings
+  "research" off; 20/60 per 10 minutes on Free/Pro -- LINK_BUDGET "research"); developers ask with
+  `"gink_research": true` or a list of kinds. Agents: research_sources (with the web tools; AGENT_SYSTEM tells them
+  to research by themselves). POST /v1/research {query, kinds?, limit?} and GET /v1/sources (OpenAPI: research,
+  listSources, ResearchRecord, Source); the console's /dev/research and /dev/sources.
+- People: vision_rules.PHOTO_RULES -- never who someone is from their face, body or voice; a name only when the photo
+  itself says (caption, badge, credit, jersey, title card), saying where it came from; otherwise offer to look up a
+  public figure they name. Research is skipped for messages with pictures (no face-to-name by proxy).
+- Whole videos from links: web_reader.fetch_link/read_links take `watch_url(address, what, seconds)`; a YouTube link
+  (no direct media) is handed to it as https://www.youtube.com/watch?v=<id>, its "SEEN:" / "SAID:" notes split by
+  `split_watched`, kept as info["watched"]/["heard"] with info["whole"] (cached as "|whole"); link_kinds.context_note
+  says "Gink watched the whole video, with times". The server's `_watch_whole_video` posts the address to Gemini's
+  Interactions API ({"type": "video", "uri": ...}; GINK_VIDEO_MODEL, default gemini-3.8-flash; VIDEO_WATCH_PROMPT:
+  never who someone is from their face, on-screen text quoted, numbers kept, at most 1,200 words), reads the
+  model_output text (`_interaction_text`). Only with GEMINI_API_KEY, Settings "watch_videos" on, LINK_BUDGET "videos"
+  and a daily allowance (`_video_allowed`: GINK_VIDEO_DAILY_FREE 3, GINK_VIDEO_DAILY_PRO 20). Only the link's address
+  is sent.
+- Audio: services/audio_editor.py (ffmpeg via video_watch; copied into the server image) -- `edit()` runs the edits
+  in order in one ffmpeg run (trim = atrim, cut = aselect not between, speed = chained atempo 0.25-4x, volume dB or
+  factor, fade in/out from the running length, normalize = loudnorm, denoise = highpass + afftdn, mono, format MP3/
+  WAV/OGG Opus/M4A/FLAC) and says what it did and what it couldn't; `convert()` (a video's sound too); `from_wav()`
+  for Gink's voice; `info()`; `seconds("1:23")`. file_editor: kind "audio" (AUDIO_EXT), EDIT_OPS/OP_HELP for it, view
+  with its length, `edit_with_ai(..., transcript=)` puts what's said with times in front of the AI, `convert` handles
+  audio and video names first, AUDIO_EDIT_RE (an audio is changed only when the message says how), `convert_for`
+  (audio becomes only audio; "into text" stays a question for the chat), SPOKEN_MAKE_RE + `spoken_request` ("make an
+  MP3 saying ...": the words in quotes or after "saying"; otherwise SCRIPT_PROMPT writes them). The web app mirrors
+  every rule (FE.audio, convertFor, spokenRequest; the parity tests compare them).
+  Server: POST /attachments/read hears audio (`_audio_transcript`: lockdown refuses; shrunk with
+  video_watch.audio_for_listening; Whisper verbose_json -> "[m:ss] words" lines; "media" budget), /files/edit gives
+  audio edits their transcript, /files/make and /v1/files/make speak `content` for mp3/wav/ogg/m4a/flac
+  (`_spoken_file`: `_speak` + `from_wav`), /v1/audio/speech takes response_format wav/mp3/opus/aac/flac. The apps:
+  attachments.py keeps audio as kind "audio" (its length when ffmpeg is there) and build_prompt_text wraps what's said
+  in <attached_audio>; groq_worker `_hear_audio` asks the server, `_spoken_reply` makes spoken audio and keeps it as a
+  file card.
+- Voice notes on the chat page (live_media.py): makeVoiceNote(src, opts) -- play/pause, 36 waveform bars from the
+  sound itself (WebAudio decode; an even shape until then), tap or arrow keys to move, 1x/1.5x/2x, download, one
+  playing at a time; addVoiceNote(id, src, opts), voiceNoteBusy, voiceNotePlaying. Voice messages you send use it too.
+  chat_extras' actions have Voice note (ginkEmit voice_note {id, text}): the web app's voiceNoteFor (/voice/speak, the
+  first 1,500 characters to a sentence end; falls back to the browser's voice), the apps' voice_bridge.voice_note
+  + WebChatFeed.add_voice_note. On the web a voice message's reply is a voice note that plays.
+- Live: a Keep watching button (aria-pressed; PAGE.live_keep_watching, synced) -- every 4 s a 32x18 grey signature;
+  when 12% of it changed clearly and then held still, and Gink isn't busy or speaking, it asks by itself (at most
+  every 20 s, 30 times, for 10 minutes after the last question you asked). live_ask carries spoken/auto; a spoken
+  question gets a spoken answer (web: a voice note; apps: _voice_msg reply); listening starts again only once
+  ginkIsSpeaking() is false; the answer has Copy (copyText).
+- The developer console (web_app/console.html), rebuilt: tokens for light and dark, a dark rail with icons, Research
+  and Audio pages; answers formatted (quickMd while streaming, then POST /render; the formatter's code blocks get
+  window.copyCodeBlock/downloadCodeBlock), copy buttons on every answer and code block, a toast; the playground shows
+  gink_status/gink_steps/gink_links as chips, Ask again, Export (JSON); agents: a timeline with each step's mark and
+  result, Run code from /dev/code/runtimes, the answer formatted with Copy.
+- Licensed sources for Gink's model: tools/gink_model/sources/REGISTRY.json (gutenberg-classics on; flask-history,
+  owner-documents, owner-workflows and media-archive off until you turn them on), licenses/ (plain-words rights for
+  Public-Domain-US, CC0, CC BY, CC BY-SA, MIT, BSD-3, Apache-2.0 and OWNER-DATA-LICENSE.md, a template to sign),
+  README.md; sources/owner/ is in .gitignore. tools/gink_model/build_sources.py: `rights()` (a trainable licence, its
+  licence file, custom licences signed, opt-in consent for records, never NC/ND/unlicensed or Claude's output),
+  builders for gutenberg (header/footer stripped, passages), git (the repository's LICENSE must agree with the
+  register; each non-merge commit with its message, parents and diff; files at HEAD), folder (Gink's own readers for
+  PDF/Word/...), jsonl-chat (consent: true per record), media-manifest (each item's own licence); documents.jsonl,
+  rows.jsonl, DATASHEET.md, ATTRIBUTION.md. build_mix.py --sources/--sources-share writes provenance.jsonl; an empty
+  "tools" stays empty in build_mix, train_unsloth and prepare_hosted.
+- CLI and SDKs 0.3.26: gink research [--kind] [--limit] [--json], gink sources, gink say -o x.mp3|.ogg|.m4a|.flac
+  [--voice]; client.research() / research_sources(), audio.speech(format=); gink.research() / researchSources(),
+  audio.speech({format}).
+- Policies: privacy.html lists the new flows (a shared YouTube video's address to Gemini, research search words to
+  the open sources, attached audio to Groq), so POLICIES_UPDATED is 2026-12-05 and the apps, web app, Genie and
+  console show their one-time notice. The briefing reads the server's clock through `_utc_clock()` (a person's own
+  clock is trusted within 15 hours of it); the briefing tests set it to 4 December 2026 so they pass on any day.
+
+## 0.1.173: low internet -- answers, agents and long jobs that carry on; requests done once; any file dropped
+
+- services/resumable.py (server; Dockerfile copies it): `LiveAnswers` -- an answer with an id ("gink_resume", or the
+  X-Gink-Resume header) is written into a `LiveAnswer` by a task of its own (`attach`), and every reader -- the
+  first POST and any GET /ai/resume/{id}?from=N (or /v1/chat/completions/resume/{id}) -- follows its events (one
+  "data:" line each, ended with [DONE]; ": keep-alive" every 15 s of quiet). Kept in memory only, RESUME_TTL (15 min)
+  after it ends, 8 per account, 64 MB in all; DELETE stops it. ai_chat registers the answer BEFORE _ai_chat runs, so a
+  device that comes back during the link reading or the search waits on it, and the same id POSTed again returns the
+  same answer from 0 (never a second one); a refusal becomes an error event a returning device reads. A device whose
+  answer the server no longer has sends "gink_resume_from" (what it has): _ai_chat adds it as the assistant's turn
+  plus RESUME_NOTE (no search, no links, no hand-off) and `_joined_on` / `_joined_stream` join the rest on with
+  `_join_continuation` (which now also drops an inline "Sure! " greeting).
+- `IdempotencyMiddleware`: POST/PUT/PATCH/DELETE with an Idempotency-Key run once per (caller's Authorization hash,
+  method, path, key); a retry waits for the first try and gets its answer (header Idempotent-Replayed: true); a
+  different body with the same key is 422 idempotency_key_reused; 5xx, 408, 425 and 429 aren't kept; streams pass
+  straight through (their own resume does the work); memory only, 10 minutes, 48 MB, 12 MB per answer. The first try
+  runs in its own task (asyncio.shield): a caller that goes away never stops it. GZipMiddleware (Starlette's: never
+  event streams, images, audio, video, fonts) is the outermost layer.
+- `Uploads`: POST /uploads {name, size, mime} -> PUT /uploads/{id}?offset=N (raw bytes, up to 4 MB a part; a part sent
+  again is ignored, one from the wrong place is 409 {received}) -> {upload_id} in /attachments/read, /files/edit,
+  /files/convert and /v1/files/read|edit|convert. Every part is AES-GCM encrypted with a per-upload key held in
+  memory only; temp folder gink-uploads-* (an earlier run's are removed); deleted when asked, after an hour unused,
+  or by a restart. 100 MB at most per file, 8 uploads and 300 MB per account. The same at /v1/uploads (API keys).
+- Pages: `_web_page` serves /app, /login, /genie and /developers with an ETag (304 when unchanged); /app/sw.js
+  (SW_SCRIPT, Service-Worker-Allowed: /app) keeps only the /app page in Cache Storage, network first (4 s, then the
+  kept page), an offline page when there's none.
+- Agents: `_agent_stream(email, iid, after)` sends status (with the id) first, then steps from `after`, keep-alives;
+  GET /v1/interactions/{id}/events and /dev/interactions/{id}/events pick a timeline up; `_agent_keys` gives the same
+  run for the same Idempotency-Key; a blocking run is its own task (shielded). The conversation is saved after every
+  step with the run's config (columns config, resumed): `_agents_after_restart` returns the runs started in the last
+  30 minutes that weren't carried on yet, and the lifespan's `_agents_carry_on` re-runs `_agent_loop` from the saved
+  messages (an unfinished tool call dropped) with AGENT_RESUME_NOTE and a "resume" step; the others fail as before.
+- attachments.describe_any: files Gink can't fully read are attached as text -- `sniff` (first bytes), KINDS_BY_EXT,
+  an archive's listing (zip, tar, gzip), SQLite tables and first rows, RTF, `words_in` (runs of letters, UTF-16 too:
+  old Office files); MORE_IMAGE_EXT (TIFF, BMP, PSD, ICO...) become JPEG pictures; /attachments/read returns
+  {kind: "image", data_url} for those (BROWSER_PICTURES still go straight from the page). file_editor: audio edits up
+  to 100 MB.
+- The web app (bridge.js): `api()` retries network errors, 502/504 and a non-JSON 503 with an Idempotency-Key per
+  call (opts.patient: 15 minutes for what a person waits for, else 45 s; per-try timeouts), `NET` tracks the line
+  (offline/online events, /health probes) and drives the page's `setConnection`; `streamAnswer` (chatAsk) keeps
+  st.events (data lines received), resumes on a cut, a stall (60 s quiet, 240 s before the first byte) or an end
+  without [DONE], waits with `netWait`, falls back to gink_resume_from after a 404, and stops the server's copy on
+  Stop; `gink_inflight` (rid, text) lets `pickUpInflight` POST the same id again when the chat opens after a reload;
+  sync retries in 5, 10, 20... seconds; Data saver (`dataSaver()`, pref data_saver, synced) halves checks and
+  sends smaller pictures; `attach_file` (the page hands the File itself: window.ginkTakesFiles) reads small files
+  whole and sends big ones with `uploadParts` (512 KB parts, progress on the chip), two reads at a time; the service
+  worker registers from start(). auth.html's `post()` and Genie's and the console's `api()` do the same; the console's
+  playground and agent timelines resume (readEvents); Genie takes dropped folders.
+- The chat page (web_chat_view.py): `readAndEmit(file, path)` (Data saver: 1,024 px, JPEG 0.75), `filesFromDrop`
+  (folders, 60 files, hidden and build folders left out; window.ginkFilesFromDrop), the drop zone and the connection
+  line (#dropzone, #netline; four sides, not `inset`; a plain background before color-mix). WebChatFeed.set_connection.
+- The apps: services/net.py (`send` with keys and patience, `wait_for_server`, `resumed` -> Chunk, `network_error`);
+  ApiClient's calls go through it; groq_worker sends gink_resume on Gink Cloud, `first_stream` waits for the line,
+  `_pick_up` resumes from the pieces received (or asks for the rest) and reports "reconnecting"/"online" through
+  brain.on_connection (main_screen -> the connection line); the agent mode's `_chat` waits with the same key;
+  SyncService retries in 5-60 s and waits 60 s for a slow round.
+- CLI and SDKs 0.3.27: `_retry`/request() with Idempotency-Keys, chat_stream()/chatStream() and stream_answer resume,
+  interactions streams resume (and events()), uploads in parts (client.uploads, gink.uploads; files.read/edit/convert
+  of files over 4 MB go through them; `gink read` too).
+
+## 0.1.174: the full map -- places with their details, real places in answers, the full map's own page
+
+- services/places.py (pure where it can be; network calls take an httpx client): `parse_hours` reads OpenStreetMap's
+  opening_hours exactly -- days, ranges, lists, several spans, past midnight, "24/7", "off", `;` rules replacing and
+  `,` rules adding, PH rules left out -- and returns None for anything else (months, sunrise, open ends: never
+  guessed); `open_state(week, local)`; `kind_of(tags)` -> (Gink's kind, a label people use); `similar`/`match` (the
+  place with that name within 250 m); `details_query` (ONE Overpass query for a whole map: ids for places with a
+  "ref", named POIs around the others); `nearby_query`/`nearby` (nearest first, or the best-known first in a town);
+  Foursquare (`GINK_FOURSQUARE_KEY`, places-api.foursquare.com, X-Places-Api-Version 2025-06-17: rating out of 10,
+  hours, photos -- "Powered by Foursquare" wherever they show); photos from the place's own Commons file, its
+  Wikidata P18, Wikipedia's article picture (now with its file, for the author and licence) or a Commons photo taken
+  there with its name -- credits from Commons' extmetadata; `utc_offset` (Open-Meteo, per 0.1 degree); `asked_for`
+  ("bars near Pikine", French too) and `facts_note`. Results are kept in memory: a week, ratings a day, misses 15 min.
+- backend_server: `GET /places/details?p=[...]` (public, per address, CORS *, one request per map), `POST
+  /v1/places/details`, `GET /places/nearby` / `/v1/places/nearby` (`_nearby_core`: q, or kind + near / lat+lon;
+  radius from Nominatim's addresstype), `GET /map` (web_app/map.html; CSP frame-ancestors *, X-Robots-Tag noindex).
+  `/place/img/` also serves Foursquare's photos ("f." keys, fastly.4sqi.net/img/general/... only). `_geo_lookup`
+  returns each place's `osm` id and `level`. In the chat (`_ai_chat`): `_add_places` before the web-search decision --
+  the apps and the web app unless "Search the web" or Maps is off (never in lockdown or with parental controls' web
+  off); developers with gink_maps or gink_places; "near me" = the system message's "The user's location: ..." or the
+  saved home_place; Location metadata off -> the AI asks where. A found list skips the automatic web search.
+  MAP_PROMPT (server, groq_worker, bridge.js -- a test keeps them equal) asks for "tip" and copying each "ref".
+- ui/live_media.py: pills (`gm-pill`, rating or kind icon) with the name under them, cards over the map (`.gm-foot`
+  with the credits and `.gm-cards`), the sheet (`.gm-sheet`), the grid (`.gm-grid`, 2+ photos, not with Data saver),
+  `gmDetails` (one GET, kept in localStorage `gink_place_info`), `gmOpenNow` from `week` + `utc_offset` on the
+  device's clock, `gmFullUrl`/`window.ginkMapUrl`, `ctrl.refresh` (OpenStreetMap's exact spot), `ctrl.reveal`.
+  MAP_CSS/MAP_JS feed ui/full_map.py, built into web_app/map.html by tools/build_web_app.py (a test checks it's
+  current). Older servers (no /places/details): the cards fall back to /place/photo.
+- map_style.py: the dark palette is night blue (land #0F1A2B, water #091221); GM_INK's dark halo matches.
+- Console: "Maps of real places" (gink_maps) and `mapFrames` (```map -> /map?embed=1 in an iframe); Genie's answers
+  too, and Genie's prompt gets `_genie_map_note()` (an iframe of the server's /map for pages that need a map).
+- CLI `gink places "..." [--open] [--json] [--limit N]`, `gink map PLACE --open`; Python SDK `client.places.nearby /
+  details / map_url`, `gink.map_url`; JS SDK `gink.places.*`, `mapUrl`; maps() keeps tip and ref. SDKs 0.3.28.
+
+## 0.1.175: big files -- any file up to 2 GB, sent in parts, read in pieces
+
+- services/resumable.py (Uploads): limits from the environment -- `GINK_UPLOAD_MAX_MB` (one file, 2048 by default),
+  `GINK_UPLOADS_PER_ACCOUNT_MB` (4096, at least one biggest file), `GINK_UPLOAD_FREE_MB` (what every upload leaves free
+  on the disk, 512; an upload that wouldn't fit is refused before a byte is sent: 507 `no_room`), `GINK_UPLOAD_DIR`
+  (a bigger disk, a Render disk). Parts up to 8 MB (`MAX_CHUNK`). Each part's record (plain offset, plain length,
+  where it is on disk) is kept, so `open(owner, id)` gives an `UploadFile` that reads and seeks (zipfile, tarfile,
+  pypdf, PIL take it), decrypting only the parts it reads and keeping the last 4. `read()` gives a file whole only up
+  to `READ_WHOLE` (100 MB: edit and convert); `copy_to()` decrypts into a file for tools that need one. `start(...,
+  fingerprint)`: the same owner, fingerprint and size carry on the upload already started.
+- services/big_files.py: `describe(f, name, size, path, key)` -> an Attachment, files up to `WHOLE` (25 MB) whole
+  through attachments.load_bytes as always, bigger ones in pieces -- ZIP family (`_zip`: `_Tally` counts as the list
+  goes; `_rank` picks READMEs, manifests, then code and documents near the top, never node_modules/.git/build;
+  `PARTS_BUDGET` characters), Office/EPUB made big by media (`_office`: a copy of their text parts only, each checked
+  for its unpacked size), TAR (`r:` with seeks, compressed ones as a stream, `TIME_LIMIT`), gzip/bzip2/XZ, PDF (pypdf,
+  page by page), text/CSV/logs (start, end, line count), SQLite (where it is, else a copy on disk:
+  `attachments.sqlite_summary_path`, read-only, counting stops after a few seconds), pictures (JPEG drafted small),
+  anything else (`_clean_words`: words, not noise). `_Guard` refuses any one read over 256 MB. Zip bombs (over 200x
+  and over 50 MB unpacked) are listed, never read. `entries()` (remembered per upload id), `iter_entry()` /
+  `copy_entry()` / `read_entry()` / `describe_entry()` (a big entry: through a temporary file), `mentioned(paths,
+  text)` (by path, path end or file name -- the one nearest the top).
+- services/attachments.py: Attachment has `entries`, `path`, `size`; `load_bytes` lists an archive's files;
+  `load_path` reads a big file where it is (big_files); `archive_parts(att, message)` and `build_prompt_text` add the
+  files a message names.
+- backend_server: `/attachments/read` and `/v1/files/read` read a big upload in pieces (`_read_big_upload`: audio via
+  `_upload_temp` + `_audio_transcript(path=)`), answering `entries` (the first 2,000 paths), `entries_total`,
+  `upload_id`. New: `GET|POST /uploads/{id}/entries` (prefix, mentioned, limit, offset), `POST /uploads/{id}/entry`,
+  `POST /uploads/{id}/download` (streamed; checked before the answer starts), all with /v1 twins; `POST
+  /v1/environments/{id}/import {upload_id}`; Genie's import takes `upload_id` (`_genie_import_zip`, in a worker
+  thread); `_github_zip` spools to disk past 16 MB (`GINK_GITHUB_ZIP_MB`, 200). Paths and messages travel in bodies;
+  `_NoQueryInLog` cuts query strings from uvicorn's access log. Dockerfile copies big_files.py.
+- Web app (bridge.js): `UP` (max from the server), `uploadParts(file, name, progress, slot)` -- parts from 512 KB,
+  doubling under 1.5 s up to 8 MB (2 MB with Data saver), halving over 8 s, a 413 halves them; `fingerprint`
+  name|size|lastModified; `upNote` ("312 of 812 MB · 3 min left"); `remove_attachment` cancels and DELETEs;
+  `archiveParts(s, text, atts)` -> POST entries {mentioned} + entry for this message's archives and the chat's kept
+  ones (`archive` in chatFilesKeep). The page (web_chat_view.py): a photo over 20 MB goes as a file on the web.
+- Apps: `handOver(file, name)` sends a big dropped file to the app in 1 MB pieces (`attach_part`, at most 3 waiting);
+  main_screen `take_part` writes them to the app's cache (`dropped/`, cleared after a day) and reads the file with
+  load_path; the + menu takes any file (`file_types=None`). groq_worker: `_send_in_parts` for recordings over 15 MB,
+  `_archives` (a chat's archives, while the app runs) for files named later.
+- Genie (genie.html): `uploadZip(file, progress)` for ZIPs over 8 MB, then import {upload_id}.
+- CLI: `upload_file(key, base, path_or_bytes, name)` from the disk with ETA; `gink read FILE --files | --entry PATH`.
+  Python SDK: `uploads.create(path|bytes|file, on_progress=)`, `uploads.entries/entry/download`, `files.read(...,
+  on_progress=)`, `Environment.import_zip`; JS SDK: `uploads.create(File|Blob|path, { onProgress })`,
+  `uploads.entries/entry/download`, `files.read(path)`, `env.importZip`, `UPLOAD_PART_MAX`. SDKs 0.3.29.

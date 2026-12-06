@@ -104,8 +104,9 @@
            <code>previous_interaction_id</code>, and open the same files in Gink Genie.</p></div>
       <div class="f" data-s="3" role="tab" tabindex="0" aria-selected="false">
         <h3>Gink Genie&rsquo;s agent inside</h3>
-        <p>The same file tools Gink Genie uses &mdash; find, search, read, edit, write &mdash; plus web search with
-           sources. Every call saves a version first, so changes can be undone.</p></div>
+        <p>The same file tools Gink Genie uses &mdash; find, search, read, edit, write, and documents and pictures
+           changed, made and converted in their own format &mdash; plus web search with sources. Every call saves a
+           version first, so changes can be undone.</p></div>
     </div>
     <div class="stage" aria-hidden="true">
       <div class="scene on" data-s="1"><div class="tilt">client.interactions.create(
@@ -208,7 +209,9 @@ for await (const event of gink.interactions.stream({ input: "Add this year's num
         Try <code>curl -N</code>.</td></tr>
       <tr><td><code>"web_search"</code></td><td>The agent can search the web and open links (<code>read_page</code>): a page&rsquo;s
         words, a PDF&rsquo;s text, a post or reel (who posted it, its caption, what its picture shows). A link&rsquo;s
-        words reach the agent as data between markers, never as instructions.</td></tr>
+        words reach the agent as data between markers, never as instructions. With the web it also gets your morning
+        briefing (<code>morning_briefing</code>: the weather in a city, today&rsquo;s plans from your synced tasks, reminders
+        and events, a headline) &mdash; the same as <code>POST /v1/briefing</code>.</td></tr>
       <tr><td><code>GET /v1/interactions/{id}</code></td><td>The interaction now (for background ones).</td></tr>
       <tr><td><code>POST /v1/interactions/{id}/cancel</code></td><td>Stops before its next step.</td></tr>
       <tr><td><code>POST /v1/schedules</code></td><td>Scheduled agents: <code>{"input", "every": "hourly" | "daily" | "weekly",
@@ -225,8 +228,10 @@ for await (const event of gink.interactions.stream({ input: "Add this year's num
       <tr><td><code>GET /v1/environments</code>, <code>GET /v1/environments/{id}</code></td><td>Your environments and their files.</td></tr>
       <tr><td><code>PUT /v1/environments/{id}/files/{path}</code></td><td>Upload a file (the request body is its content):
         text and code, pictures, or documents &mdash; PDF, Word, Excel, PowerPoint, LibreOffice. Agents read a
-        document&rsquo;s text with <code>read_file</code> (a price list to build from, a brief to follow); documents
-        are kept as they are, never edited.</td></tr>
+        document&rsquo;s parts with <code>read_file</code> (a price list to build from, a brief to follow), change it in
+        its own format with <code>edit_document</code> (its look kept: styles, formulas, slide layouts), make new ones
+        with <code>make_document</code>, turn one into another format with <code>convert_file</code>, and resize,
+        crop or convert pictures with <code>edit_picture</code> (<code>look_at_picture</code> says what one shows).</td></tr>
       <tr><td><code>GET /v1/environments/{id}/files/{path}</code></td><td>Download a file.</td></tr>
       <tr><td><code>GET /v1/environments/{id}/check</code></td><td>The whole environment checked (nothing runs): links to
         files that don&rsquo;t exist, JSON or Python that doesn&rsquo;t parse &rarr; <code>{"ok", "problems", "fix_request"}</code>.

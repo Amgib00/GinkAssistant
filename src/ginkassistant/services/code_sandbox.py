@@ -11,8 +11,10 @@ in a worker process of its own (this file, run with --worker), so whatever it do
 - its output is collected in memory and capped (nothing is written to disk);
 - every run is a fresh instance: nothing carries over between runs.
 
-Switched off until the server's owner turns it on: GINK_CODE_SANDBOX=on, with the runtimes in GINK_SANDBOX_DIR
-(tools/fetch_sandbox.py downloads them, pinned by SHA-256, and compiles them once ahead of time). Off, enabled() is
+On by default (0.1.172; it was off until the server's owner turned it on): it runs once the runtimes are in
+GINK_SANDBOX_DIR (tools/fetch_sandbox.py downloads them, pinned by SHA-256, and compiles them once ahead of time) AND
+its self-check has passed on this server -- real Python and JavaScript give the right answer, a server file can't be
+opened and the network can't be reached. GINK_CODE_SANDBOX=off switches it off. Off (or not passed), enabled() is
 False and callers say "Running code isn't switched on here yet."
 """
 from __future__ import annotations
@@ -61,7 +63,8 @@ def sandbox_dir() -> str:
 
 
 def switched_on() -> bool:
-    return str(os.environ.get("GINK_CODE_SANDBOX") or "").strip().lower() in ("on", "1", "true", "yes")
+    """On unless the server's owner says off (GINK_CODE_SANDBOX=off|0|false|no) -- 0.1.172: on by default."""
+    return str(os.environ.get("GINK_CODE_SANDBOX") or "on").strip().lower() not in ("off", "0", "false", "no")
 
 
 def _has_wasmtime() -> bool:
@@ -77,11 +80,59 @@ def runtime_path(language: str) -> str:
     return os.path.join(sandbox_dir(), rt["dir"], rt["wasm"])
 
 
-def languages() -> list:
-    """The languages that can run here now ([] when it's off)."""
+def _installed() -> list:
+    """The languages whose runtime is here (switched on, wasmtime installed)."""
     if not switched_on() or not _has_wasmtime():
         return []
     return [lang for lang in RUNTIMES if os.path.isfile(runtime_path(lang))]
+
+
+# The self-check (0.1.172): before anything runs for anyone, each runtime runs this here -- the answer must be right,
+# a file of the server must stay out of reach and the network must not answer. It runs once per server start (the
+# server starts it in the background; the first caller otherwise), and anything unexpected keeps running code off.
+SELF_CHECK = {
+    "python": ("import socket\nprint(6 * 7)\ntry:\n    open('/etc/hostname').read()\n    print('LEAK')\nexcept Exception:\n"
+               "    print('closed')\ntry:\n    socket.create_connection(('1.1.1.1', 53), timeout=2)\n    print('NET')\n"
+               "except Exception:\n    print('offline')\n", ["42", "closed", "offline"]),
+    "javascript": ("console.log(6 * 7); console.log(typeof require === 'undefined' && typeof fetch === 'undefined' ? 'closed' : 'LEAK');",
+                   ["42", "closed"]),
+}
+_CHECK: dict = {"state": "", "why": "", "langs": []}
+_CHECK_LOCK = None
+
+
+def self_check(force: bool = False) -> dict:
+    """{"state": "passed" | "failed", "why", "langs"} -- runs the check (once, unless force)."""
+    global _CHECK_LOCK
+    import threading
+    if _CHECK_LOCK is None:
+        _CHECK_LOCK = threading.Lock()
+    with _CHECK_LOCK:
+        if _CHECK["state"] and not force:
+            return dict(_CHECK)
+        langs, why = [], ""
+        for lang in _installed():
+            code, want = SELF_CHECK[lang]
+            try:
+                got = run(code, lang, timeout=20, _gate=False)
+            except Exception as exc:                       # noqa: BLE001 -- a broken runtime: off, with why
+                why = f"{RUNTIMES[lang]['name']}: {type(exc).__name__}"
+                continue
+            lines = [x.strip() for x in str(got.get("stdout") or "").splitlines() if x.strip()]
+            if lines == want and got.get("exit_code") in (0, None) and not got.get("timed_out"):
+                langs.append(lang)
+            else:
+                why = f"{RUNTIMES[lang]['name']} didn't pass its self-check ({' / '.join(lines)[:80] or 'no output'})"
+        _CHECK.update(state="passed" if langs else "failed", why=why if not langs or why else "", langs=langs)
+        return dict(_CHECK)
+
+
+def languages() -> list:
+    """The languages that can run here now ([] when it's off, or before / without a passed self-check)."""
+    found = _installed()
+    if not found:
+        return []
+    return [lang for lang in found if lang in self_check()["langs"]]
 
 
 def enabled() -> bool:
@@ -97,6 +148,7 @@ def status() -> dict:
     """For /v1/code/runtimes and the health page: what's switched on, without any path."""
     langs = languages()
     return {"enabled": bool(langs), "languages": [{"id": lang, "name": RUNTIMES[lang]["name"]} for lang in langs],
+            "self_check": _CHECK["state"] or ("not run" if _installed() else "no runtimes"),
             "limits": {"timeout_seconds": MAX_TIMEOUT, "memory_mb": MEMORY_MB, "output_bytes": OUTPUT_MAX,
                        "network": False, "files": "read-only, at /work"}}
 
@@ -143,7 +195,7 @@ def plan(language: str, code: str, entry_dir: str) -> dict:
 
 
 def run(code: str, language: str = "python", stdin: str = "", files: Optional[Dict[str, object]] = None,
-        timeout: float = DEFAULT_TIMEOUT, _plan: Optional[dict] = None) -> dict:
+        timeout: float = DEFAULT_TIMEOUT, _plan: Optional[dict] = None, _gate: bool = True) -> dict:
     """Runs the code in the sandbox -> {"language", "exit_code", "stdout", "stderr", "timed_out", "out_of_memory",
     "truncated", "duration_ms"}. Raises SandboxOff when it's switched off, ValueError for a bad request.
     (_plan: tests give their own WebAssembly module and folders.)"""
@@ -151,7 +203,7 @@ def run(code: str, language: str = "python", stdin: str = "", files: Optional[Di
     if _plan is None:
         if lang not in RUNTIMES:
             raise ValueError(f"Gink can run Python and JavaScript, not {language}.")
-        if lang not in languages():
+        if (lang not in languages()) if _gate else (lang not in _installed()):
             raise SandboxOff("Running code isn't switched on on this Gink server yet.")
     code = str(code or "")
     if not code.strip():

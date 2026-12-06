@@ -4,9 +4,11 @@ budget in an Excel sheet".
 
     make_file(kind, title, content="", rows=None) -> MadeFile
 
-kind: pdf | docx | xlsx | csv | md | html | txt
+kind: pdf | docx | pptx | xlsx | csv | md | html | txt | json
   * documents (pdf/docx/html/md/txt) take `content` written in Markdown
     (headings, **bold**, lists, tables)
+  * slides (pptx, 0.1.170) take Markdown too: "# Title" is the first slide, each "## Heading" (or a line with ---)
+    starts a slide, and its lines are its points
   * spreadsheets (xlsx/csv) take `rows` -- a list of lists, first row = headers
     (or a Markdown table in `content`)
 
@@ -29,8 +31,9 @@ import zipfile
 from dataclasses import dataclass
 from typing import List, Optional
 
-KINDS = {"pdf", "docx", "xlsx", "csv", "md", "html", "txt", "png", "jpg"}
+KINDS = {"pdf", "docx", "xlsx", "csv", "md", "html", "txt", "png", "jpg", "pptx", "json"}
 MIME = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation", "json": "application/json",
         "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "csv": "text/csv",
         "md": "text/markdown", "html": "text/html", "txt": "text/plain", "png": "image/png", "jpg": "image/jpeg"}
 FONT_CANDIDATES = [
@@ -58,7 +61,7 @@ class MadeFile:
     def card_markdown(self) -> str:
         """Markdown the chat page turns into a file card."""
         icon = {"pdf": "\U0001F4D5", "docx": "\U0001F4C4", "xlsx": "\U0001F4CA", "csv": "\U0001F4CA",
-                "png": "\U0001F5BC\ufe0f", "jpg": "\U0001F5BC\ufe0f"}.get(self.kind, "\U0001F4C3")
+                "pptx": "\U0001F4FD\ufe0f", "png": "\U0001F5BC\ufe0f", "jpg": "\U0001F5BC\ufe0f"}.get(self.kind, "\U0001F4C3")
         from urllib.parse import quote
         return f"[{icon} {self.name} \u00b7 {human_size(self.size)}](gink://file/{quote(self.name)})"
 
@@ -366,6 +369,147 @@ def make_docx(path: str, title: str, md: str) -> None:
         z.writestr("docProps/core.xml", core)
 
 
+# ---------------------------------------------------------------- slides (0.1.170)
+_P_NS = ('xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+         'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"')
+_EMPTY_TREE = ('<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>'
+               '<a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>')
+_THEME = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/'
+          'drawingml/2006/main" name="Gink"><a:themeElements><a:clrScheme name="Gink"><a:dk1><a:srgbClr val="1C211D"/>'
+          '</a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="1F2A44"/></a:dk2><a:lt2><a:srgbClr '
+          'val="F1F3EE"/></a:lt2><a:accent1><a:srgbClr val="3F8212"/></a:accent1><a:accent2><a:srgbClr val="A8F03C"/>'
+          '</a:accent2><a:accent3><a:srgbClr val="2E6FD8"/></a:accent3><a:accent4><a:srgbClr val="E8A33D"/></a:accent4>'
+          '<a:accent5><a:srgbClr val="C2410C"/></a:accent5><a:accent6><a:srgbClr val="6B7280"/></a:accent6><a:hlink>'
+          '<a:srgbClr val="2E6FD8"/></a:hlink><a:folHlink><a:srgbClr val="7C3AED"/></a:folHlink></a:clrScheme>'
+          '<a:fontScheme name="Gink"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/>'
+          '</a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>'
+          '</a:fontScheme><a:fmtScheme name="Gink"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+          '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+          '</a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'
+          '<a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill>'
+          '<a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/>'
+          '</a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle>'
+          '</a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill>'
+          '<a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+          '</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>')
+
+
+def md_slides(title: str, md: str) -> List[dict]:
+    """Markdown -> [{"title", "points"}]: "# Title" (and what follows it) is the first slide, each "## Heading" or
+    a line with --- starts the next; its lines (bullets or not) are its points."""
+    slides, cur = [], None
+    for raw in (md or "").splitlines():
+        line = raw.strip()
+        if re.fullmatch(r"-{3,}|\*{3,}", line):
+            cur = None
+            continue
+        m = re.match(r"^(#{1,6})\s+(.*)", line)
+        if m:
+            cur = {"title": m.group(2).strip(), "points": []}
+            slides.append(cur)
+            continue
+        if not line or line.startswith("```") or re.fullmatch(r"\|?[\s:|-]+\|?", line):
+            continue
+        text = re.sub(r"^\s*(?:[-*\u2022]|\d+[.)])\s+", "", line)
+        text = re.sub(r"\*\*(.+?)\*\*", r"\1", text).strip("| ")
+        if cur is None:
+            cur = {"title": "" if slides else (title or ""), "points": []}
+            slides.append(cur)
+        if text:
+            cur["points"].append(text.replace(" | ", " \u2013 "))
+    if not slides:
+        slides = [{"title": title or "Slides", "points": []}]
+    if title and slides and not slides[0]["title"]:
+        slides[0]["title"] = title
+    return slides[:200]
+
+
+def _slide_xml(s: dict, first: bool) -> str:
+    def txt(t: str) -> str:
+        return _html.escape(t, quote=False)
+    title_y, title_h = (2286000, 1371600) if first and not s["points"] else (457200, 1143000)
+    shapes = [f'<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>'
+              f'<a:xfrm><a:off x="609600" y="{title_y}"/><a:ext cx="10972800" cy="{title_h}"/></a:xfrm>'
+              f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="b">'
+              f'<a:normAutofit/></a:bodyPr><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="{4400 if first else 3600}" b="1" '
+              f'dirty="0"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill></a:rPr><a:t>{txt(s["title"])}</a:t></a:r>'
+              f'</a:p></p:txBody></p:sp>']
+    if s["points"]:
+        paras = "".join(f'<a:p><a:pPr marL="342900" indent="-342900"><a:buClr><a:schemeClr val="accent1"/></a:buClr>'
+                        f'<a:buFont typeface="Arial"/><a:buChar char="\u2022"/></a:pPr><a:r><a:rPr lang="en-US" sz="2400" '
+                        f'dirty="0"/><a:t>{txt(p)}</a:t></a:r></a:p>' for p in s["points"][:20])
+        shapes.append(f'<p:sp><p:nvSpPr><p:cNvPr id="3" name="Points"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>'
+                      f'<a:xfrm><a:off x="609600" y="1828800"/><a:ext cx="10972800" cy="4572000"/></a:xfrm>'
+                      f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square">'
+                      f'<a:normAutofit/></a:bodyPr><a:lstStyle/>{paras}</p:txBody></p:sp>')
+    return (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld {_P_NS}><p:cSld><p:spTree>{_EMPTY_TREE}'
+            + "".join(shapes) + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>')
+
+
+def make_pptx(path: str, title: str, md: str) -> None:
+    """A PowerPoint deck from Markdown (md_slides), written as Office Open XML -- no python-pptx (it needs lxml)."""
+    slides = md_slides(title, md)
+    rel_t = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+    ct_p = "application/vnd.openxmlformats-officedocument.presentationml."
+    rels_head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    master = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldMaster {_P_NS}><p:cSld><p:bg><p:bgPr>'
+              '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>'
+              f'{_EMPTY_TREE}</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" '
+              'accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" '
+              'folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>'
+              '</p:sldMaster>')
+    layout = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldLayout {_P_NS} type="blank" preserve="1">'
+              f'<p:cSld name="Blank"><p:spTree>{_EMPTY_TREE}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/>'
+              '</p:clrMapOvr></p:sldLayout>')
+    pres = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation {_P_NS} saveSubsetFonts="1">'
+            '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>'
+            + "".join(f'<p:sldId id="{256 + i}" r:id="rId{i + 3}"/>' for i in range(len(slides))) +
+            '</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>')
+    pres_rels = (rels_head + f'<Relationship Id="rId1" Type="{rel_t}slideMaster" Target="slideMasters/slideMaster1.xml"/>'
+                 f'<Relationship Id="rId2" Type="{rel_t}theme" Target="theme/theme1.xml"/>'
+                 + "".join(f'<Relationship Id="rId{i + 3}" Type="{rel_t}slide" Target="slides/slide{i + 1}.xml"/>'
+                           for i in range(len(slides))) + "</Relationships>")
+    types = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/'
+             'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'
+             'relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+             f'<Override PartName="/ppt/presentation.xml" ContentType="{ct_p}presentation.main+xml"/>'
+             f'<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="{ct_p}slideMaster+xml"/>'
+             f'<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="{ct_p}slideLayout+xml"/>'
+             '<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>'
+             + "".join(f'<Override PartName="/ppt/slides/slide{i + 1}.xml" ContentType="{ct_p}slide+xml"/>'
+                       for i in range(len(slides))) +
+             '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+             "</Types>")
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    core = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
+            'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+            f'<dc:title>{_html.escape(title or "")}</dc:title><dc:creator>Gink Assistant</dc:creator>'
+            f'<dcterms:created xsi:type="dcterms:W3CDTF">{now}</dcterms:created></cp:coreProperties>')
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", types)
+        z.writestr("_rels/.rels", rels_head + f'<Relationship Id="rId1" Type="{rel_t}officeDocument" Target="ppt/'
+                   'presentation.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/'
+                   'relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>')
+        z.writestr("docProps/core.xml", core)
+        z.writestr("ppt/presentation.xml", pres)
+        z.writestr("ppt/_rels/presentation.xml.rels", pres_rels)
+        z.writestr("ppt/slideMasters/slideMaster1.xml", master)
+        z.writestr("ppt/slideMasters/_rels/slideMaster1.xml.rels", rels_head +
+                   f'<Relationship Id="rId1" Type="{rel_t}slideLayout" Target="../slideLayouts/slideLayout1.xml"/>'
+                   f'<Relationship Id="rId2" Type="{rel_t}theme" Target="../theme/theme1.xml"/></Relationships>')
+        z.writestr("ppt/slideLayouts/slideLayout1.xml", layout)
+        z.writestr("ppt/slideLayouts/_rels/slideLayout1.xml.rels", rels_head +
+                   f'<Relationship Id="rId1" Type="{rel_t}slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>')
+        z.writestr("ppt/theme/theme1.xml", _THEME)
+        for i, s in enumerate(slides):
+            z.writestr(f"ppt/slides/slide{i + 1}.xml", _slide_xml(s, i == 0))
+            z.writestr(f"ppt/slides/_rels/slide{i + 1}.xml.rels", rels_head +
+                       f'<Relationship Id="rId1" Type="{rel_t}slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>')
+
+
 # ---------------------------------------------------------------- spreadsheets
 def make_xlsx(path: str, title: str, rows: List[List]) -> None:
     from openpyxl import Workbook
@@ -412,8 +556,10 @@ def make_file(folder: str, kind: str, title: str, content: str = "", rows: Optio
     kind = (kind or "").lower().lstrip(".")
     kind = {"word": "docx", "doc": "docx", "excel": "xlsx", "xls": "xlsx", "markdown": "md", "text": "txt",
             "spreadsheet": "xlsx", "sheet": "xlsx"}.get(kind, kind)
+    kind = {"powerpoint": "pptx", "ppt": "pptx", "slides": "pptx", "deck": "pptx", "presentation": "pptx"}.get(kind, kind)
     if kind not in KINDS - {"png", "jpg"}:
-        raise FileMakerError(f"I can't make .{kind} files yet. I can make PDF, Word, Excel, CSV, Markdown, HTML or text.")
+        raise FileMakerError(f"I can't make .{kind} files yet. I can make PDF, Word, PowerPoint, Excel, CSV, Markdown, "
+                             "HTML, JSON or text.")
     if kind in ("xlsx", "csv"):
         rows = rows or md_table_rows(content)
         if not rows:
@@ -426,6 +572,8 @@ def make_file(folder: str, kind: str, title: str, content: str = "", rows: Optio
             make_pdf(path, title, content)
         elif kind == "docx":
             make_docx(path, title, content)
+        elif kind == "pptx":
+            make_pptx(path, title, content)
         elif kind == "xlsx":
             make_xlsx(path, title, rows)
         elif kind == "csv":

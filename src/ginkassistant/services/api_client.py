@@ -102,16 +102,24 @@ class ApiClient:
         from .server_config import wait_for
         self.timeout = timeout or wait_for(base_url)   # online servers may need ~60 s to wake
 
+    async def _send(self, method: str, path: str, patience: float = 120, timeout: float = None, **kw) -> httpx.Response:
+        """One request, again by itself after a dropped connection or while the server wakes up (0.1.173), with the
+        same Idempotency-Key -- a code is sent once per tap, and a code the server accepted isn't refused on a retry."""
+        from . import net
+        async with httpx.AsyncClient(headers=device_headers(), timeout=timeout or self.timeout) as client:
+            return await net.send(method, f"{self.base_url}{path}", client=client, patience=patience, **kw)
+
     async def send_otp(self, email: str) -> None:
-        async with httpx.AsyncClient(headers=device_headers(), timeout=self.timeout) as client:
-            resp = await client.post(f"{self.base_url}/send-otp", params={"email": email})
+        try:
+            resp = await self._send("POST", "/send-otp", params={"email": email})
+        except httpx.HTTPError as e:
+            raise unreachable(e)
         if resp.status_code != 200:
             raise ApiError(self._detail(resp, "Failed to send the code. Check your connection."))
 
     async def verify_otp(self, email: str, otp: str) -> Session:
         try:
-            async with httpx.AsyncClient(headers=device_headers(), timeout=self.timeout) as client:
-                resp = await client.post(f"{self.base_url}/verify-otp", params={"email": email, "otp": otp})
+            resp = await self._send("POST", "/verify-otp", params={"email": email, "otp": otp})
         except httpx.HTTPError as e:
             raise unreachable(e)
         data = self._json(resp)
@@ -123,8 +131,7 @@ class ApiClient:
 
     async def _post(self, path: str, payload: dict, default_error: str) -> dict:
         try:
-            async with httpx.AsyncClient(headers=device_headers(), timeout=self.timeout) as client:
-                resp = await client.post(f"{self.base_url}{path}", json=payload)
+            resp = await self._send("POST", path, json=payload)
         except httpx.HTTPError as e:
             raise unreachable(e)
         data = self._json(resp)
@@ -383,9 +390,8 @@ class ApiClient:
 
     async def _authed(self, method: str, path: str, token: str, timeout: float = 25, **kw) -> dict:
         try:
-            async with httpx.AsyncClient(headers=device_headers(), timeout=timeout) as client:
-                resp = await client.request(method, f"{self.base_url}{path}",
-                                            headers={"Authorization": f"Bearer {token}"}, **kw)
+            resp = await self._send(method, path, patience=45, timeout=timeout,
+                                    headers={"Authorization": f"Bearer {token}"}, **kw)
         except httpx.HTTPError as e:
             raise unreachable(e)
         data = self._json(resp)

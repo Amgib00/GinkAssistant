@@ -18,12 +18,24 @@ Now, before a request goes (backend_server._fit_request, and the apps when they 
 The limits are learned from Groq's own answers: every reply's x-ratelimit-limit-tokens header, and a refusal's
 "Limit 8000, Requested 17295" -- which also shows whether the room asked for the answer (max_tokens) counts.
 Refusals are told in plain words (friendly_refusal); a developer sees Groq's message without Gink's account details
-(scrub). Pure Python, no other module: the server image copies it as it is (deploy/Dockerfile)."""
+(scrub).
+
+0.1.170 -- long chats are read whole: the clients send the whole chat, and its oldest turns are FOLDED into one
+message instead of being left out (services/chat_reader.py): the person's words and what matters for the newest
+message word for word, every other message by its start. When even the person's newest message is too long (a big
+document), the parts of it that matter most for their question go. A request is also kept within the model's context
+window (CONTEXT_WINDOW), not only its tokens a minute. Pure Python, no other module but chat_reader.py: the server
+image copies both as they are (deploy/Dockerfile)."""
 from __future__ import annotations
 
 import json
 import re
 from typing import List, Optional
+
+try:
+    from . import chat_reader as _reader
+except ImportError:                                  # the server image: modules side by side
+    import chat_reader as _reader
 
 CHARS_PER_TOKEN = 3.3        # GPT-OSS's tokenizer: about 4 characters a token in English prose, about 3 in code and HTML
 MESSAGE_TOKENS = 8           # each message's role and framing
@@ -41,13 +53,29 @@ FREE_TPM = {
     "moonshotai/kimi-k2-instruct": 10000, "moonshotai/kimi-k2-instruct-0905": 10000,
 }
 DEFAULT_TPM = 6000
+# What one request can hold at all (its words and the answer), whatever the plan: a paid plan's tokens a minute can be
+# more than this (0.1.170).
+CONTEXT_WINDOW = {
+    "openai/gpt-oss-120b": 131072, "openai/gpt-oss-20b": 131072, "qwen/qwen3.8-27b": 131072, "qwen/qwen3-32b": 131072,
+    "llama-3.3-70b-versatile": 131072, "meta-llama/llama-4-scout-17b-16e-instruct": 131072,
+    "meta-llama/llama-4-maverick-17b-128e-instruct": 131072, "llama-3.1-8b-instant": 131072,
+    "moonshotai/kimi-k2-instruct": 131072, "moonshotai/kimi-k2-instruct-0905": 262144,
+}
+DEFAULT_WINDOW = 131072
+CLAUDE_WINDOW = 200000
 
-# A project's files (services/projects.py FILES_HEAD, 0.1.169): the system message that starts with this may be shortened
-# (its most relevant parts come first, so its start is what stays) -- other system messages never are.
+# A project's files (services/projects.py FILES_HEAD, 0.1.169) and the files kept with a chat (chat_reader.FILES_HEAD,
+# 0.1.170): the system messages that start with these may be shortened (their most relevant parts come first, so their
+# start is what stays) -- other system messages never are.
 PROJECT_FILES_HEAD = "Files in the project"
+CHAT_FILES_HEAD = _reader.FILES_HEAD
+FOLD_HEAD = _reader.FOLD_HEAD
+FOLD_SHARE = 0.35            # when older turns are folded: the fold gets at least about this much of the room
+MIN_FOLD = 160               # tokens: the least room a fold aims for (less: a short note of what's left out)
+TINY_FOLD = 30               # tokens: below this, there's no room even for the note -- they're left out
 
-TOO_LONG = ("This chat has grown too long for Gink's AI to read in one go. Start a new chat for the next step "
-            "(paste the part you're working on), or ask for a smaller change.")
+TOO_LONG = ("This message is too long for Gink's AI to read at once, even with the chat's earlier messages folded. "
+            "Send a shorter part of it (or the part you're asking about), or pick a model that reads more.")
 BUSY = "Gink's AI is busy right now. Please try again in {wait}."
 DAILY = "Gink's AI has reached its limit for today. Please try again later."
 PROBLEM = "The AI service had a problem. Please try again in a moment."
@@ -182,31 +210,6 @@ def _protected_from(messages, protect: int) -> int:
     return starts[-min(max(protect, 1), len(starts))]
 
 
-def _drop_old_turns(messages, protect: int, fits, keep_latest: bool = True) -> tuple:
-    """The oldest turns left out, whole (system messages stay), until `fits(messages)`; turns holding the newest
-    version of an artifact stay while keep_latest. -> (messages, how many turns were left out)."""
-    msgs, n = list(messages), 0
-    while not fits(msgs):
-        keep_from = _protected_from(msgs, protect)
-        latest = {v[0] for v in _latest_versions(msgs).values()} if keep_latest else set()
-        starts = [i for i, m in enumerate(msgs) if isinstance(m, dict) and m.get("role") == "user" and i < keep_from]
-        groups = []
-        for k, s in enumerate(starts):
-            e = starts[k + 1] if k + 1 < len(starts) else keep_from
-            groups.append((s, e))
-        lead = [i for i, m in enumerate(msgs[:starts[0] if starts else keep_from])
-                if isinstance(m, dict) and m.get("role") != "system"]          # assistant words before any question
-        if lead:
-            groups.insert(0, (lead[0], lead[-1] + 1))
-        drop = next(((s, e) for s, e in groups if not any(s <= i < e for i in latest)), None)
-        if drop is None:
-            break
-        s, e = drop
-        msgs = [m for i, m in enumerate(msgs) if not (s <= i < e) or (isinstance(m, dict) and m.get("role") == "system")]
-        n += 1
-    return msgs, n
-
-
 def _shorten_tool_results(messages, keep_last: int = 2, chars: int = TOOL_RESULT_CHARS) -> tuple:
     idx = [i for i, m in enumerate(messages) if isinstance(m, dict) and m.get("role") == "tool"]
     old, out, n = set(idx[:-keep_last] if keep_last else idx), [], 0
@@ -238,22 +241,172 @@ def _shorten_long_texts(messages, protect: int, chars: int = 2400, keep_latest: 
 
 
 def _shorten_project_files(messages, chars: int) -> tuple:
-    """A project's files message (PROJECT_FILES_HEAD) cut to about `chars` characters, at a line end."""
+    """A project's files message (PROJECT_FILES_HEAD), or a chat's (CHAT_FILES_HEAD), cut to about `chars`
+    characters, at a line end."""
     out, n = [], 0
     for m in messages:
         c = m.get("content") if isinstance(m, dict) else None
-        if (isinstance(m, dict) and m.get("role") == "system" and isinstance(c, str) and c.startswith(PROJECT_FILES_HEAD)
-                and len(c) > chars + 200):
+        if (isinstance(m, dict) and m.get("role") == "system" and isinstance(c, str)
+                and c.startswith((PROJECT_FILES_HEAD, CHAT_FILES_HEAD)) and len(c) > chars + 200):
             cut = c[:chars]
             end = cut.rfind("\n")
             if end > chars // 2:
                 cut = cut[:end]
-            out.append(dict(m, content=cut + "\n[... more of the project's files are left out to keep within the AI's "
+            whose = "the project's" if c.startswith(PROJECT_FILES_HEAD) else "this chat's"
+            out.append(dict(m, content=cut + f"\n[... more of {whose} files are left out to keep within the AI's "
                                              "limits; name a file to see it]"))
             n += 1
         else:
             out.append(m)
     return out, n
+
+
+def window(model: str) -> int:
+    """The most one request to this model can hold (its words and the answer)."""
+    m = str(model or "")
+    return CONTEXT_WINDOW.get(m) or (CLAUDE_WINDOW if m.startswith("claude-") else DEFAULT_WINDOW)
+
+
+# ---------------------------------------------------------------- folding older turns (0.1.170)
+def _number(messages) -> list:
+    """Each message from the person or Gink gets its number in the chat ("_n"; a tool's result: its call's)."""
+    out, n = [], 0
+    for m in messages:
+        if isinstance(m, dict) and m.get("role") in ("user", "assistant") and m.get("_folded") is None:
+            n += 1
+            out.append(dict(m, _n=n))
+        elif isinstance(m, dict) and m.get("role") == "tool":
+            out.append(dict(m, _n=max(n, 1)))
+        else:
+            out.append(m)
+    return out
+
+
+def _clean(messages) -> list:
+    """The messages as they go to the AI: without the numbers and folded copies kept while fitting."""
+    out = []
+    for m in messages:
+        if isinstance(m, dict) and any(str(k).startswith("_") for k in m):
+            m = {k: v for k, v in m.items() if not str(k).startswith("_")}
+        out.append(m)
+    return out
+
+
+def _question(messages) -> str:
+    for m in reversed(messages or []):
+        if isinstance(m, dict) and m.get("role") == "user":
+            return text_of(m.get("content"))
+    return ""
+
+
+def _turns_holding(messages, indices) -> set:
+    """The whole turns (from a person's message to the next) that hold these messages."""
+    starts = [i for i, m in enumerate(messages) if isinstance(m, dict) and m.get("role") == "user"]
+    keep = set()
+    for i in indices:
+        s = max((x for x in starts if x <= i), default=0)
+        e = min((x for x in starts if x > i), default=len(messages))
+        keep.update(range(s, e))
+    return keep
+
+
+def _fold_old_turns(messages, protect: int, left: int, factor: float = 1.0, keep_latest: bool = True,
+                    total: int = 0) -> tuple:
+    """The oldest turns folded into one message (chat_reader.fold) instead of being left out. `left`: the tokens the
+    conversation may take (the model's budget less the answer's room, the tools and nothing else). The fold takes the
+    turns up to the first cut that leaves it at least FOLD_SHARE of the room -- or all it may take. A fold made before
+    (an earlier step) is made again with what's newly folded. -> (messages, how many messages were folded)."""
+    msgs = list(messages)
+    old = next((m for m in msgs if isinstance(m, dict) and m.get("_folded") is not None), None)
+    keep_from = _protected_from(msgs, protect)
+    latest = {v[0] for v in _latest_versions(msgs).values()} if keep_latest else set()
+    kept_turns = _turns_holding(msgs, latest) if latest else set()
+    est = [estimate([m], None, factor) if isinstance(m, dict) and m is not old else 0 for m in msgs]
+    system = [i for i, m in enumerate(msgs) if isinstance(m, dict) and m.get("role") == "system" and m is not old]
+    foldable = [i for i in range(keep_from) if i not in kept_turns and i not in system and msgs[i] is not old
+                and isinstance(msgs[i], dict)]
+    if not foldable and old is None:
+        return msgs, 0
+    starts = [i for i, m in enumerate(msgs) if isinstance(m, dict) and m.get("role") == "user" and i <= keep_from]
+    cuts = sorted({c for c in starts if c > (foldable[0] if foldable else 0)} | {keep_from})
+    whole = sum(est)
+    everything = left - (whole - sum(est[i] for i in foldable)) - MESSAGE_TOKENS      # the most a fold could have
+    if everything < 0:
+        return msgs, 0                               # even with all of them folded, it wouldn't fit
+    target = max(MIN_FOLD, int(FOLD_SHARE * max(0, left - sum(est[i] for i in system))))
+    chosen, folded_tokens, k = None, 0, 0
+    for c in cuts:
+        while k < len(foldable) and foldable[k] < c:
+            folded_tokens += est[foldable[k]]
+            k += 1
+        if not k and old is None:
+            continue
+        room = left - (whole - folded_tokens) - MESSAGE_TOKENS
+        if room >= target:
+            chosen = (k, room)
+            break
+    if chosen is None:
+        chosen = (len(foldable), everything)        # all it may take, with whatever room that leaves
+    k, room = chosen
+    gone = set(foldable[:k])
+    items = list(old["_folded"]) if old is not None else []
+    items += [(msgs[i].get("_n", 0), msgs[i]) for i in sorted(gone)]
+    items.sort(key=lambda x: x[0])
+    question = _question(msgs)
+    chars = int(max(0, room - 4) * CHARS_PER_TOKEN / (factor or 1.0) * 0.97)
+    text = _reader.fold(items, question, chars, total=total or None, more_after=True) if room >= TINY_FOLD else ""
+    if not text or estimate([{"role": "system", "content": text}], None, factor) > room + MESSAGE_TOKENS:
+        text = ""                                    # no room for even a short note: they're left out, as before
+    fold_msg = {"role": "system", "content": text, "_folded": items} if text else None
+    if fold_msg is None:
+        out = [m for i, m in enumerate(msgs) if i not in gone and m is not old]
+        return out, len(gone)
+    out, placed = [], False
+    first_talk = next((i for i, m in enumerate(msgs) if isinstance(m, dict) and m.get("role") != "system"), len(msgs))
+    for i, m in enumerate(msgs):
+        if m is old:
+            out.append(fold_msg)
+            placed = True
+            continue
+        if i in gone:
+            continue
+        if not placed and old is None and i >= first_talk:
+            out.append(fold_msg)
+            placed = True
+        out.append(m)
+    if not placed:
+        out.append(fold_msg)
+    return out, len(gone)
+
+
+def _shorten_newest(messages, left: int, factor: float = 1.0) -> tuple:
+    """The person's newest message, when even it is too long (a big document attached or pasted): what they typed,
+    and the parts of the rest that matter most for it (chat_reader.newest_parts)."""
+    msgs = list(messages)
+    idx = next((i for i in range(len(msgs) - 1, -1, -1) if isinstance(msgs[i], dict) and msgs[i].get("role") == "user"), None)
+    if idx is None:
+        return msgs, 0
+    m = msgs[idx]
+    others = estimate([x for j, x in enumerate(msgs) if j != idx], None, factor)
+    room = left - others - MESSAGE_TOKENS - IMAGE_TOKENS * _images(m.get("content"))
+    if room < 300:
+        return msgs, 0
+    chars = int(room * CHARS_PER_TOKEN / (factor or 1.0) * 0.95)
+    content = m.get("content")
+    if isinstance(content, str):
+        if len(content) <= chars:
+            return msgs, 0
+        msgs[idx] = dict(m, content=_reader.newest_parts(content, chars))
+        return msgs, 1
+    if isinstance(content, list):
+        texts = [p for p in content if isinstance(p, dict) and p.get("type") == "text"]
+        long_one = max(texts, key=lambda p: len(str(p.get("text") or "")), default=None)
+        if long_one is None or len(str(long_one.get("text") or "")) <= chars:
+            return msgs, 0
+        new = [dict(p, text=_reader.newest_parts(str(p.get("text") or ""), chars)) if p is long_one else p for p in content]
+        msgs[idx] = dict(m, content=new)
+        return msgs, 1
+    return msgs, 0
 
 
 # ---------------------------------------------------------------- fitting
@@ -292,18 +445,29 @@ def fit(messages, limit: int, max_tokens: int, min_answer: int = MIN_ANSWER, fac
     if not compact:
         return None
     floor = min_answer if answer_counts else 0
+    msgs = _number(msgs)                            # each message's number in the chat, for the fold (0.1.170)
+    total = max([m.get("_n", 0) for m in msgs if isinstance(m, dict)] + [0])
+    tools_tokens = estimate([], tools, factor)
+    # older turns are folded, not left out (0.1.170): first leaving the answer a fair share of the room, then only the
+    # least it needs
+    fair = max(floor, min(want, budget // 4)) if answer_counts else 0
+    left_fair, left_least = budget - fair - tools_tokens, budget - floor - tools_tokens
     steps = (                                       # (what it says, the step, the level it needs)
         ("long code in older messages left out", lambda ms: _strip_old_code(ms, 2), 1),
         ("some of the project's files left out", lambda ms: _shorten_project_files(ms, 9000), 1),
-        ("older turns left out", lambda ms: _drop_old_turns(ms, 2, lambda x: size(x) + floor <= budget), 1),
+        ("older turns folded", lambda ms: _fold_old_turns(ms, 2, left_fair, factor, True, total), 1),
         ("older tool results shortened", lambda ms: _shorten_tool_results(ms), 1),
         ("long older messages shortened", lambda ms: _shorten_long_texts(ms, 2), 1),
         ("more of the project's files left out", lambda ms: _shorten_project_files(ms, 3000), 1),
+        ("older turns folded", lambda ms: _fold_old_turns(ms, 2, left_least, factor, True, total), 1),
         ("earlier artifacts left out", lambda ms: _strip_old_code(ms, 1, keep_latest=False), 2),
-        ("older turns left out", lambda ms: _drop_old_turns(ms, 1, lambda x: size(x) + floor <= budget, keep_latest=False), 2),
+        ("older turns folded", lambda ms: _fold_old_turns(ms, 1, left_fair, factor, False, total), 2),
         ("tool results shortened", lambda ms: _shorten_tool_results(ms, keep_last=0, chars=800), 2),
         ("long older messages shortened", lambda ms: _shorten_long_texts(ms, 1, keep_latest=False), 2),
         ("most of the project's files left out", lambda ms: _shorten_project_files(ms, 800), 2),
+        ("older turns folded", lambda ms: _fold_old_turns(ms, 1, left_least, factor, False, total), 2),
+        ("the newest message shortened", lambda ms: _shorten_newest(ms, left_least, factor), 2),
+        ("older turns folded", lambda ms: _fold_old_turns(ms, 1, left_least, factor, False, total), 2),
     )
     for note, step, needs in steps:
         if needs > level:
@@ -312,9 +476,9 @@ def fit(messages, limit: int, max_tokens: int, min_answer: int = MIN_ANSWER, fac
         if n and note not in notes:
             notes.append(note)
         if ok(msgs, want):
-            return msgs, want, notes
+            return _clean(msgs), want, notes
         if size(msgs) <= budget and room(msgs) >= min_answer:
-            return msgs, room(msgs), notes + ["less room for the answer"]
+            return _clean(msgs), room(msgs), notes + ["less room for the answer"]
     return None
 
 

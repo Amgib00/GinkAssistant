@@ -29,7 +29,9 @@ BOOL_KEYS = {"read_aloud", "notify_reminders", "notify_system", "briefing_enable
              # 0.1.167
              "spellcheck", "notify_sound", "follow_answer", "code_wrap", "notify_answers", "notify_tasks", "quiet_on",
              "voice_sounds", "voice_captions", "read_links", "watch_videos", "maps", "artifacts", "run_code", "chat_memory",
-             "briefing_weather", "briefing_plans", "briefing_news"}
+             "briefing_weather", "briefing_plans", "briefing_news",
+             # 0.1.172
+             "research", "live_keep_watching"}
 CHOICES = {"app_lock_after": {"1", "5", "15", "60", "launch"},
            "effort": {"low", "medium", "high", "extra", "max"}, "theme": {"system", "light", "dark"}, "chat_font": {"sans", "serif", "mono"},
            "motion": {"system", "reduced"}, "voice_speed": {"slow", "normal", "fast"},
@@ -40,12 +42,14 @@ CHOICES = {"app_lock_after": {"1", "5", "15", "60", "launch"},
            # 0.1.167
            "text_size": {"small", "default", "large", "larger"}, "chat_width": {"default", "wide"}, "open_with": {"new", "last"},
            "auto_delete": {"never", "30", "90", "365"}, "units": {"auto", "metric", "imperial"}, "temp_unit": {"auto", "c", "f"},
-           "time_format": {"auto", "24", "12"}, "briefing_days": {"every", "weekdays", "weekends"}}
+           "time_format": {"auto", "24", "12"}, "briefing_days": {"every", "weekdays", "weekends"},
+           # 0.1.173
+           "data_saver": {"auto", "on", "off"}}
 TIME_KEYS = {"quiet_from", "quiet_to"}                    # HH:MM
 TEXT_PREFS = {"home_place": 200, "work_place": 200}       # Settings > Location > Saved places
 # how the page looks and behaves (settings_page.js PAGE): sent with set_page_prefs()
 PAGE_KEYS = ("text_size", "chat_width", "follow_answer", "code_wrap", "spellcheck", "run_code", "notify_sound",
-             "quiet_on", "quiet_from", "quiet_to", "voice_sounds", "voice_captions")
+             "quiet_on", "quiet_from", "quiet_to", "voice_sounds", "voice_captions", "live_keep_watching", "data_saver")
 
 
 def _platform_text() -> str:
@@ -155,7 +159,7 @@ class SettingsController:
                                    "effort", "auto_delete", "open_with", "notify_answers", "notify_tasks", "read_links",
                                    "watch_videos", "maps", "artifacts", "chat_memory", "units", "temp_unit", "time_format",
                                    "home_place", "work_place", "briefing_days", "briefing_weather", "briefing_plans",
-                                   "briefing_news") + PAGE_KEYS}
+                                   "briefing_news", "research") + PAGE_KEYS}
         v.update(voice=self.selected_voice["value"], model=self.brain.preferred_model,
                  city=prefs.city(self.app), server_url=server_config.saved_url(self.app) or "",
                  launch_at_login=bool(launch_at_login.is_supported() and launch_at_login.is_enabled()))

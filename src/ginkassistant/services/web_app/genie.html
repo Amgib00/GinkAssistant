@@ -154,6 +154,16 @@
   @keyframes p { 50% { opacity:.25; transform:scale(.7); } }
   dialog { border:1px solid var(--line); border-radius:16px; padding:22px; background:var(--panel); color:var(--text); width:min(440px, 92vw); }
   dialog::backdrop { background:rgba(0,0,0,.35); }
+  #netline { position:fixed; z-index:1200; top:14px; left:50%; transform:translate(-50%,-8px); display:flex; align-items:center; gap:9px;
+             max-width:min(92vw,440px); padding:7px 15px 7px 12px; border-radius:999px; background:var(--panel); color:var(--text);
+             border:1px solid var(--line); box-shadow:0 8px 24px rgba(0,0,0,.14); font-size:13px; opacity:0; pointer-events:none;
+             transition:opacity .2s ease, transform .2s ease; }
+  #netline.on { opacity:1; transform:translate(-50%,0); }
+  #netline i { width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; }
+  #netline.reconnecting i { background:#E3A23B; animation:netpulse 1.4s ease-in-out infinite; }
+  #netline.online i { background:var(--accent); }
+  @keyframes netpulse { 50% { opacity:.3; } }
+  @media (prefers-reduced-motion: reduce) { #netline { transition:none; } #netline i { animation:none !important; } }
   dialog h2 { margin:0 0 6px; font-size:19px; } dialog label { display:block; font-weight:600; font-size:13px; margin:12px 0 4px; }
   dialog input[type=text] { width:100%; border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:var(--bg); }
   dialog .row { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap; }
@@ -263,6 +273,9 @@
     .editor { border-right:0; } .chat { min-height:380px; } }
   /* phones: 16px text in boxes, or iPhone zooms the page in when you tap one (and stays zoomed) */
   @media (hover: none) and (pointer: coarse) { input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, select { font-size: 16px !important; } }
+  .map-frame { margin: 10px 0; }
+  .map-frame iframe { display: block; width: 100%; height: 360px; border: 0; border-radius: 14px; background: var(--panel); }
+  .map-frame a { display: inline-block; margin-top: 6px; font-size: 13px; }
 </style>
 <script src="/app/lock.js"></script><!-- Lock Gink: Touch ID / Face ID / Windows Hello in the app, a passkey in a browser -->
 </head>
@@ -463,16 +476,61 @@
     try { var lang = (navigator.languages && navigator.languages[0]) || navigator.language; if (lang) h["X-Gink-Locale"] = lang; } catch (e) {}
     return h;
   }
+  // 0.1.173: a request is tried again by itself after a dropped connection or while the server restarts, with the
+  // same Idempotency-Key -- so a long fix whose connection dropped gives its own result when it's back, never twice.
+  // The connection line says "Offline" or "Reconnecting" meanwhile; Genie's live steps keep coming.
+  function netLine(state) {
+    var el = document.getElementById("netline");
+    if (!el) { el = el0("div"); el.id = "netline"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+               el.innerHTML = "<i></i><span></span>"; document.body.appendChild(el); }
+    clearTimeout(netLine.t);
+    var words = { offline: "Offline \u2014 Genie carries on when you\u2019re back", reconnecting: "Reconnecting\u2026 Genie keeps working",
+                  online: "Back online" }[state];
+    if (!words) { el.className = ""; return; }
+    el.className = "on " + state; el.querySelector("span").textContent = words;
+    if (state === "online") netLine.t = setTimeout(function () { el.className = ""; }, 2600);
+  }
+  function el0(tag) { return document.createElement(tag); }
+  var NET = { trouble: false };
+  function netOk() { if (NET.trouble) { NET.trouble = false; netLine("online"); } }
+  function netDown() { NET.trouble = true; netLine(navigator.onLine === false ? "offline" : "reconnecting"); }
+  window.addEventListener("offline", netDown);
+  function netWait(tries) {
+    return new Promise(function (resolve) {
+      if (navigator.onLine === false) {
+        window.addEventListener("online", function back() { window.removeEventListener("online", back); resolve(); });
+      } else setTimeout(resolve, Math.min(20000, 800 * Math.pow(2, Math.min(tries, 5))) * (0.75 + Math.random() * 0.5));
+    });
+  }
   function api(path, opts) {
     opts = opts || {};
-    var h = placeHeaders({ Authorization: "Bearer " + token });
-    if (opts.body !== undefined) h["Content-Type"] = "application/json";
-    return fetch(path, { method: opts.method || (opts.body !== undefined ? "POST" : "GET"), headers: h,
-                         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined }).then(function (r) {
-      if (r.status === 401) { location.replace("/login?next=/genie"); throw new Error("signed out"); }
-      if (opts.raw) return r;
-      return r.json().then(function (j) { if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "Something went wrong."); return j; });
-    });
+    var method = opts.method || (opts.body !== undefined ? "POST" : "GET");
+    var key = method !== "GET" ? uid() : "", started = Date.now(), tries = 0;
+    var budget = opts.quick ? 0 : 15 * 60000;                // most of Genie is something a person waits for (polls: never again)
+    function attempt() {
+      var h = placeHeaders({ Authorization: "Bearer " + token });
+      if (opts.body !== undefined) h["Content-Type"] = "application/json";
+      if (key) h["Idempotency-Key"] = key;
+      var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, method === "GET" ? 30000 : 300000);
+      return fetch(path, { method: method, headers: h, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+                           signal: ctrl.signal }).then(function (r) {
+        clearTimeout(timer);
+        var json = (r.headers.get("content-type") || "").indexOf("json") >= 0;
+        if ((r.status === 502 || r.status === 504 || (r.status === 503 && !json)) && Date.now() - started < budget) {
+          netDown(); return netWait(tries++).then(attempt);
+        }
+        netOk();
+        if (r.status === 401) { location.replace("/login?next=/genie"); throw new Error("signed out"); }
+        if (opts.raw) return r;
+        return r.json().then(function (j) { if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "Something went wrong."); return j; });
+      }, function () {
+        clearTimeout(timer);
+        netDown();
+        if (Date.now() - started >= budget) throw new Error("Can't reach the Gink server. Check your connection.");
+        return netWait(tries++).then(attempt);
+      });
+    }
+    return attempt();
   }
   function dirty() { return S.path && $("code").value !== S.saved; }
   function setDirty() { $("dirty").hidden = !dirty(); $("save").disabled = !dirty(); }
@@ -763,7 +821,7 @@
   var FMT = { q: [], timer: 0 };                              // answers drawn together are formatted in one request
   function formatAnswer(box, entry) {
     if (!/[`*_#|>\[]|^\s*(?:[-+]|\d+[.)])\s/m.test(entry.text || "")) return;   // nothing to format
-    if (entry._html) { box.className = "md"; box.innerHTML = entry._html; return; }
+    if (entry._html) { box.className = "md"; box.innerHTML = entry._html; mapFrames(box); return; }
     FMT.q.push([box, entry]);
     if (!FMT.timer) FMT.timer = setTimeout(function send() {
       var batch = FMT.q.splice(0, 200);
@@ -772,10 +830,24 @@
         ((j && j.html) || []).forEach(function (html, i) {
           if (typeof html !== "string" || !batch[i]) return;
           Object.defineProperty(batch[i][1], "_html", { value: html, writable: true, enumerable: false });   // not saved
-          batch[i][0].className = "md"; batch[i][0].innerHTML = html;
+          batch[i][0].className = "md"; batch[i][0].innerHTML = html; mapFrames(batch[i][0]);
         });
       }).catch(function () {});
     }, 0);
+  }
+  // ```map blocks (0.1.174): Gink's full map in a frame (/map, the places after # -- never sent to the server)
+  function mapFrames(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('.code-block[data-lang="map"]'), function (b) {
+      var code = b.querySelector("code") || b.querySelector(".code-block-body") || b, data;
+      try { data = JSON.parse(code.textContent); } catch (e) { return; }
+      if (!data || !data.places || !data.places.length) return;
+      var hash = btoa(unescape(encodeURIComponent(JSON.stringify({ title: data.title || "", places: data.places.slice(0, 10) }))))
+        .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      var wrap = document.createElement("div"), fr = document.createElement("iframe"), a = document.createElement("a");
+      wrap.className = "map-frame"; fr.src = "/map?embed=1#" + hash; fr.title = "Map: " + (data.title || "places"); fr.loading = "lazy";
+      a.href = "/map#" + hash; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Open the full map";
+      wrap.appendChild(fr); wrap.appendChild(a); b.parentNode.replaceChild(wrap, b);
+    });
   }
   document.addEventListener("click", function (e) {           // ```markdown blocks: Source / Copy (0.1.166)
     var b = e.target.closest && e.target.closest(".md-block-bar button[data-md-act]"); if (!b) return;
@@ -928,7 +1000,7 @@
   function startProgress(pid, id) {
     stopProgress(); PROGRESS.shown = 0;
     PROGRESS.timer = setInterval(function () {
-      api("/genie/projects/" + encodeURIComponent(pid) + "/progress?id=" + encodeURIComponent(id)).then(function (j) {
+      api("/genie/projects/" + encodeURIComponent(pid) + "/progress?id=" + encodeURIComponent(id), { quick: true }).then(function (j) {
         if (PROGRESS.timer && S.busy && j.steps.length > PROGRESS.shown) { PROGRESS.shown = j.steps.length; S.lastSteps = j.steps; working(true, j.steps); }
       }).catch(function () {});
     }, 1500);
@@ -1029,8 +1101,40 @@
       .then(function () { genieWorking(false); $("go").disabled = false; });
   }
 
+  // ---- a big ZIP (0.1.175): sent in parts (POST /uploads, PUT each part) that carry on after a dropped connection --
+  // and when the same file is added again after a reload -- then unpacked on Gink's server, never read whole here
+  var BIG_ZIP = 8 * 1024 * 1024;
+  function uploadZip(file, progress) {
+    var size = file.size, part = 1024 * 1024, fingerprint = file.name + "|" + size + "|" + (file.lastModified || 0);
+    function put(id, at, buf, tries) {
+      var h = placeHeaders({ Authorization: "Bearer " + token, "Idempotency-Key": id + "-" + at });
+      return fetch("/uploads/" + encodeURIComponent(id) + "?offset=" + at, { method: "PUT", headers: h, body: buf }).then(function (r) {
+        if (r.ok || r.status === 409) { netOk(); return r.json(); }
+        if (r.status >= 500 && r.status !== 507 && tries < 8) { netDown(); return netWait(tries).then(function () { return put(id, at, buf, tries + 1); }); }
+        return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(typeof j.detail === "string" ? j.detail : "The upload stopped."); });
+      }, function () {
+        netDown();
+        if (tries >= 40) throw new Error("Can't reach the Gink server. Check your connection.");
+        return netWait(tries).then(function () { return put(id, at, buf, tries + 1); });
+      });
+    }
+    return api("/uploads", { body: { name: file.name, size: size, mime: file.type || "application/zip", fingerprint: fingerprint } }).then(function (up) {
+      var top = Math.min(up.max_chunk || 4194304, 8388608);
+      function next(at) {
+        if (at >= size) return up.id;
+        progress(at / size);
+        var began = Date.now();
+        return file.slice(at, Math.min(size, at + part)).arrayBuffer().then(function (buf) { return put(up.id, at, buf, 0); }).then(function (j) {
+          var took = (Date.now() - began) / 1000;      // a fast line: bigger parts; a slow one: smaller
+          if (took < 1.5 && part < top) part = Math.min(top, part * 2); else if (took > 8 && part > 262144) part = Math.floor(part / 2);
+          return next(typeof j.received === "number" ? j.received : at);
+        });
+      }
+      return next(up.received || 0);
+    });
+  }
   // ---- adding files: any text or code file, pictures, documents (PDF, Word, Excel, PowerPoint, LibreOffice: Genie
-  // reads their text); ZIPs are unpacked automatically; drag and drop works too
+  // reads their text); ZIPs are unpacked automatically (a big one goes up in parts first); drag and drop works too
   function addFiles(list) {
     var files = Array.prototype.slice.call(list || []); if (!files.length) return;
     var target = S.project ? Promise.resolve(S.project.id)
@@ -1040,6 +1144,12 @@
       var base = "/genie/projects/" + encodeURIComponent(id);
       return files.reduce(function (chain, file) {
         return chain.then(function () {
+          if (/\.zip$/i.test(file.name) && file.size > BIG_ZIP) {          // a big ZIP: in parts, unpacked by the server
+            return uploadZip(file, function (p) { genieSay("Sending " + file.name + "\u2026 " + Math.floor(p * 100) + "%"); })
+              .then(function (upId) { genieSay("Unpacking " + file.name + "\u2026"); return api(base + "/import", { body: { upload_id: upId } }); })
+              .then(function (j) { unzipped.push(file.name + " (" + j.imported.length + " files)"); skipped = skipped.concat(j.skipped); },
+                    function (e) { skipped.push(file.name + " (" + e.message + ")"); });
+          }
           return file.arrayBuffer().then(function (buf) {
             if (/\.zip$/i.test(file.name)) {
               var bin = "", bytes = new Uint8Array(buf);
@@ -1055,10 +1165,10 @@
               if (!binary.test(file.name)) { skipped.push(file.name + " (not a text file, picture or document)"); return; }
               var b = "", by = new Uint8Array(buf);                 // pictures and documents go up as base64
               for (var k = 0; k < by.length; k += 32768) b += String.fromCharCode.apply(null, by.subarray(k, k + 32768));
-              return api(base + "/file", { method: "PUT", body: { path: file.webkitRelativePath || file.name, content_b64: btoa(b) } })
+              return api(base + "/file", { method: "PUT", body: { path: file.ginkPath || file.webkitRelativePath || file.name, content_b64: btoa(b) } })
                 .then(function (j) { added.push(j.path); }, function (e) { skipped.push(file.name + " (" + e.message + ")"); });
             }
-            return api(base + "/file", { method: "PUT", body: { path: file.webkitRelativePath || file.name, content: text } })
+            return api(base + "/file", { method: "PUT", body: { path: file.ginkPath || file.webkitRelativePath || file.name, content: text } })
               .then(function (j) { added.push(j.path); }, function (e) { skipped.push(file.name + " (" + e.message + ")"); });
           });
         });
@@ -1080,8 +1190,32 @@
   document.addEventListener("dragover", function (e) { e.preventDefault(); });
   document.addEventListener("drop", function (e) {
     e.preventDefault(); dragDepth = 0; if (dropNote) { dropNote.remove(); dropNote = null; }
-    if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+    if (!e.dataTransfer) return;
+    var entries = Array.prototype.map.call(e.dataTransfer.items || [], function (it) {
+      return it.kind === "file" && it.webkitGetAsEntry ? it.webkitGetAsEntry() : null; }).filter(Boolean);
+    if (!entries.some(function (en) { return en.isDirectory; })) { if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); return; }
+    folderFiles(entries).then(addFiles);                  // a whole folder (0.1.173): its files, with their paths
   });
+  function folderFiles(entries) {                         // hidden files and build folders left out; 300 files at most
+    var out = [];
+    function walk(en) {
+      if (/^\./.test(en.name) || /^(node_modules|__pycache__|__MACOSX|dist|build)$/.test(en.name) || out.length >= 300) return Promise.resolve();
+      if (en.isFile) return new Promise(function (resolve) {
+        en.file(function (f) {
+          var path = en.fullPath.replace(/^\//, "");
+          try { Object.defineProperty(f, "webkitRelativePath", { value: path }); } catch (x) { f.ginkPath = path; }
+          out.push(f); resolve();
+        }, function () { resolve(); });
+      });
+      return new Promise(function (resolve) {
+        var reader = en.createReader(), all = [];
+        (function more() {
+          reader.readEntries(function (list) { if (list.length) { all = all.concat(list); more(); } else resolve(all); }, function () { resolve(all); });
+        })();
+      }).then(function (list) { return list.reduce(function (p, x) { return p.then(function () { return walk(x); }); }, Promise.resolve()); });
+    }
+    return entries.reduce(function (p, en) { return p.then(function () { return walk(en); }); }, Promise.resolve()).then(function () { return out; });
+  }
   function renderOpenList() {
     var box = $("open-list"); box.innerHTML = "";
     if (!S.projects.length) box.appendChild(el("div", "note", "No projects yet.")).style.padding = "8px 13px";

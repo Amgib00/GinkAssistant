@@ -78,7 +78,9 @@ def test_agent_creates_files(tmp_path):
     assert open(out["path"], "rb").read(5) == b"%PDF-"
     out = r._t_create_file("excel", "Budget", rows=[["Item", "Cost"], ["Rent", "150000"]])
     assert out["file"] == "Budget.xlsx"
-    assert r._t_create_file("pptx", "x", "y")["ok"] is False
+    deck = r._t_create_file("pptx", "Pitch", "# Pitch\n## Problem\n- Slow tailors")     # PowerPoint too (0.1.170)
+    assert deck["ok"] and deck["file"] == "Pitch.pptx" and open(deck["path"], "rb").read(2) == b"PK"
+    assert r._t_create_file("odg", "x", "y")["ok"] is False
     assert r._t_create_file("csv", "Empty", "no table here")["ok"] is False
     async def fake_maker(prompt, aspect):
         from ginkassistant.services.file_maker import save_image

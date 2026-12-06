@@ -45,6 +45,8 @@ class AIRefused(RuntimeError):
 
 DEFAULT_MODEL = "openai/gpt-oss-120b"     # llama-3.3-70b-versatile was retired by Groq on 16 Aug 2026
 MAX_ROUNDS = 30          # agent mode: long, real multi-step tasks (the server counts one message per 10 rounds)
+AGENT_HISTORY = 10       # the chat's newest messages, in full; the rest folded into AGENT_FOLD_CHARS (0.1.170)
+AGENT_FOLD_CHARS = 5000
 AUTO_CONTINUE = 2        # times the agent is told to finish its own plan before it may stop
 
 # ---- Agent mode: actions that need the user's OK before they run.
@@ -277,12 +279,18 @@ class TaskAgent:
         if getattr(self, "_turn", None):
             headers["X-Gink-Turn"] = self._turn
             headers["X-Gink-Agent"] = "1"            # Gink Cloud: a long agent turn counts one message per 10 rounds
+        from .. import net                           # (0.1.173) a dropped connection: the same step, once it's back
+        status = getattr(self, "_status", None)
+        say = (lambda text: status(text)) if status else None
+        cloud = self.base_url != GROQ_URL
         try:
-            r = await client.post(self.base_url, json=body, headers=headers)
+            r = await net.send("POST", self.base_url, client=client, json=body, headers=headers,
+                               patience=net.PATIENCE if cloud else net.QUICK, on_wait=say)
             if r.status_code == 400 and tool_slips.is_slip(r.text):     # the model slipped on a tool call: once more
                 again = (dict(body, messages=list(body["messages"]) + [{"role": "system", "content": tool_slips.TOOL_RETRY_NOTE}])
                          if use_tools else dict(body, messages=tool_slips.without_tools(body["messages"])))
-                r = await client.post(self.base_url, json=again, headers=headers)
+                r = await net.send("POST", self.base_url, client=client, json=again, headers=headers,
+                                   patience=net.PATIENCE if cloud else net.QUICK, on_wait=say)
         finally:
             if self._http is None:
                 await client.aclose()
@@ -310,6 +318,7 @@ class TaskAgent:
         import uuid as _uuid
         self._turn = _uuid.uuid4().hex          # all AI rounds for this request are one request
         self._on_step, self._confirm, self._ask_sensitive, self._on_plan = on_step, confirm, ask_sensitive, on_plan
+        self._status = on_status                 # (0.1.173) "Connection lost..." while a step waits for the line
         self.plan = []
         try:
             return await self._run(user_text, history, on_status)
@@ -347,10 +356,16 @@ class TaskAgent:
         lang = getattr(self.runner, "reply_language_note", lambda: "")()
         lang = getattr(self.runner, "profile_note", lambda: "")() + lang
         messages = [{"role": "system", "content": _system_prompt(city) + memory_note + lang}]
-        from .. import context_fit
-        for m in context_fit.drop_old_versions((history or [])[-10:])[0]:     # one copy of each artifact (0.1.163)
-            if m.get("role") in ("user", "assistant") and m.get("content"):
-                messages.append({"role": m["role"], "content": m["content"]})
+        from .. import chat_reader, context_fit
+        talk = [m for m in context_fit.drop_old_versions(history or [])[0]       # one copy of each artifact (0.1.163)
+                if m.get("role") in ("user", "assistant") and m.get("content")]
+        if len(talk) > AGENT_HISTORY:                 # the rest of the chat, folded (0.1.170: it was left out)
+            older = list(enumerate(talk[:-AGENT_HISTORY], start=1))
+            folded = chat_reader.fold(older, user_text, AGENT_FOLD_CHARS, total=len(talk))
+            if folded:
+                messages.append({"role": "system", "content": folded})
+        for m in talk[-AGENT_HISTORY:]:
+            messages.append({"role": m["role"], "content": m["content"]})
         messages.append({"role": "user", "content": user_text})
         actions = []
         on_step, confirm = getattr(self, "_on_step", None), getattr(self, "_confirm", None)

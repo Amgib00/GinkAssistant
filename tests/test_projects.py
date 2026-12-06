@@ -586,7 +586,7 @@ def test_projects_in_the_web_app_sync_and_reach_the_ai(tmp_path):
         pg.evaluate("([t]) => { localStorage.setItem('gink_token', t); localStorage.setItem('gink_email', 'ib@example.org'); }", [token])
         pg.goto("http://gink.test/app")
         pg.click("#side [data-nav=tasks]")
-        assert pg.is_visible("#prj-page.open") and not pg.is_visible("[data-pa=tasks]")      # tasks live in the apps
+        assert pg.is_visible("#prj-page.open") and pg.is_visible("[data-pa=tasks]")   # Tasks & reminders on the web too (0.1.171)
         pg.click(".prj-kind[data-kind=travel]")
         pg.fill("#prj-name", "Kyoto in April")
         pg.click("[data-pa=create]")

@@ -39,7 +39,8 @@ def srv(genie_srv):
 def test_the_rules_say_what_matters():
     from ginkassistant.services import vision_rules as v
     for must in ("read it out", "steps to fix it", "step by step", "never diagnose", "never give doses",
-                 "qualified health professional", "emergency help now", "identify a real person from their face"):
+                 "qualified health professional", "emergency help now",
+                 "Never say who a real person is from their face", "the photo itself says who they are"):
         assert must in v.PHOTO_RULES, must
     assert "wristband" in v.HEALTHCARE_PHOTO_RULES and "patient details must not be shared" in v.HEALTHCARE_PHOTO_RULES
     assert v.rules_for(False) == v.PHOTO_RULES and v.HEALTHCARE_PHOTO_RULES in v.rules_for(True)

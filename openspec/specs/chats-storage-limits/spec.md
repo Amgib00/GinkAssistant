@@ -66,11 +66,18 @@ A video attached or dragged into a chat SHALL be sent to the AI as a few frames 
 - **THEN** Gink says so and suggests an .mp4 video or a photo
 
 ### Requirement: Long chats keep working
-A chat SHALL never fail because it has grown long: earlier versions of an artifact SHALL not be sent again (the newest stays), and every request SHALL fit the AI model's limit -- less room for the answer, then older turns left out, keeping the newest version of every artifact and the last turns as long as possible -- or go to a model that takes more; the model's real limits SHALL be learned from the AI service's own answers.
+A chat SHALL never fail because it has grown long: earlier versions of an artifact SHALL not be sent again (the newest stays), and every request SHALL fit the AI model's limit -- less room for the answer, then older turns folded, never left out -- or go to a model that takes more; only one message too long for any model SHALL be refused, in plain words; the model's real limits SHALL be learned from the AI service's own answers.
 
 #### Scenario: A page made three times
 - **WHEN** a chat that made a page three times asks for one more section
 - **THEN** only the newest version of the page goes along and the answer comes, from a model that takes it if needed
+
+### Requirement: Long chats are read whole
+Every message SHALL carry the whole chat. When it doesn't all fit, the older turns SHALL be folded into one message: the person's own words and the details that matter for the newest message word for word, every other message by its number and how it starts; the newest version of every artifact and the last turns SHALL stay whole.
+
+#### Scenario: A budget from the start of a long chat
+- **WHEN** someone gave a budget of 1,850 euros in the first message of a 200-message chat and now asks what it was
+- **THEN** the answer is 1,850 euros, read from the folded chat, not a guess
 
 ### Requirement: Plain words when the AI refuses
 When the AI service still refuses a request, or is busy, the person SHALL see plain words -- the chat is too long, or Gink's AI is busy and when to try again -- never the service's own message or Gink's account details.
@@ -128,3 +135,128 @@ The web app SHALL open Settings at a section from a link (/app#settings/<section
 #### Scenario: Gink Genie's settings link
 - **WHEN** someone chooses Gink's settings in Gink Genie
 - **THEN** Gink on the web opens with Settings showing
+
+### Requirement: Files stay with their chat
+A document attached in a chat SHALL stay with that chat on the device (not synced; none for a temporary chat; deleted with the chat), and later messages in the chat SHALL get the parts of it that matter for them without attaching it again. A chat's memory SHALL copy names, numbers, amounts, dates and choices exactly, with the message each one came from.
+
+#### Scenario: A question three messages later
+- **WHEN** someone attached a menu earlier and now asks what time the restaurant opens
+- **THEN** Gink answers from the menu kept with the chat
+
+### Requirement: Files changed in their own format
+When a message asks to change a file attached with it, or one kept with the chat that it points at, Gink SHALL change that file in its own format -- Word, Excel, PowerPoint, LibreOffice, CSV, text and code, PDF (pages, forms, details) and pictures -- keeping everything else exactly as it was, and SHALL give the new file as a card.
+
+#### Scenario: A year changed everywhere
+- **WHEN** someone attaches report.docx and writes "replace 2025 with 2026 everywhere"
+- **THEN** every 2025 becomes 2026, in the body and the header, the bold words stay bold, and report.docx comes back as a card
+
+#### Scenario: A question about the file
+- **WHEN** the message asks what the file says rather than asking for a change
+- **THEN** Gink answers it and no file is changed
+
+### Requirement: Changes Gink can account for
+After changing a file Gink SHALL say what it changed and what it couldn't, and the chat SHALL keep the newest version so the next change builds on it. The AI SHALL only give a list of edits; the file SHALL be changed by Gink's own code, which checks every changed part before the file is rebuilt.
+
+#### Scenario: A change that can't be made
+- **WHEN** someone asks to change "Lagos" in a document that never mentions it
+- **THEN** Gink says it isn't in the document and still makes the other changes
+
+### Requirement: Files in another format
+A message such as "make it a PDF" or "turn it into Word" SHALL give the file in that format: documents as PDF, Word, PowerPoint, Markdown, text or a web page; tables as Excel or CSV; pictures as PNG, JPG, WebP or PDF. An artifact SHALL be downloadable as Word, PDF, Excel or PowerPoint.
+
+#### Scenario: A deck as a PDF
+- **WHEN** someone writes "make the slides a PDF" in a chat that has plan.pptx
+- **THEN** plan.pdf comes back as a card
+
+### Requirement: Answers continue after a dropped connection
+When the connection drops while an answer is being written, the server SHALL keep writing it, in memory only and for
+at most 15 minutes, and Gink's apps and web app SHALL pick it up from the last piece they received once the
+connection is back (GET /ai/resume/{id}?from=N). Stopping an answer SHALL stop it on the server too.
+
+#### Scenario: Wi-Fi drops halfway through a long answer
+- **WHEN** the connection is lost after half of an answer has arrived and comes back a minute later
+- **THEN** the answer goes on from where it stopped, with nothing repeated or missing, and is saved in the chat
+
+### Requirement: The rest of an answer the server no longer has
+When the server no longer has an unfinished answer (it restarted), the device SHALL ask for the rest of it with what
+it already has (gink_resume_from), and the rest SHALL be joined on without repeats. The web app SHALL pick up an
+unfinished answer after a reload.
+
+#### Scenario: The page is reloaded mid-answer
+- **WHEN** someone reloads the web app while an answer is still coming
+- **THEN** the chat shows the whole answer when the server has finished it
+
+### Requirement: Messages wait for the connection
+A message sent while offline SHALL stay in the chat and be sent when the connection is back, and the web app SHALL
+keep it across a reload. A line on the chat page SHALL say when Gink is offline, reconnecting or back online.
+
+#### Scenario: Sending in a tunnel
+- **WHEN** someone sends a message with no signal
+- **THEN** the chat says it will be sent when they're back online, and it is answered then, once
+
+### Requirement: Requests tried again, done once
+Requests SHALL be tried again by themselves after a dropped connection or a restarting server (502, 503, 504), each
+with an Idempotency-Key so that the server does it only once; tasks, reminders and other changes SHALL be saved on the
+device and synced as soon as the connection returns.
+
+#### Scenario: A reminder added offline
+- **WHEN** someone adds a reminder with no connection and the connection comes back
+- **THEN** the reminder syncs to their other devices within seconds, without waiting for the next minute
+
+### Requirement: Low data
+The server SHALL compress its responses (gzip) except live streams; the web app's page SHALL carry an ETag and open
+without internet once it has been opened; Data saver (Auto, On, Off; Auto follows the browser's data saver and slow
+connections) SHALL send smaller photos and video frames and check for changes less often.
+
+#### Scenario: 2G
+- **WHEN** the browser reports a 2G connection and Data saver is Auto
+- **THEN** a photo is sent at most 1,024 pixels on its long side
+
+### Requirement: Drag and drop any file
+Any file, several files or whole folders SHALL be accepted when dropped anywhere on the chat page, with a clear drop
+area while dragging. Files Gink can't fully read SHALL still be attached and described: their type and size, what an
+archive or database holds, the words inside an old Office file.
+
+#### Scenario: A folder of mixed files
+- **WHEN** someone drops a folder holding a PDF, a .psd and an .apk
+- **THEN** all three are attached: the PDF is read, the others are described by their type and size
+
+### Requirement: Large files go up in parts
+On the web, files over 4 MB SHALL go up in parts that continue after a dropped connection, up to 2 GB by default;
+parts SHALL grow on a fast connection and shrink on a slow one, the file's chip SHALL say how much is up and how long
+is left, removing it SHALL stop the upload and delete what's up, and the same file dropped again SHALL carry on where
+it stopped; videos SHALL still give their frames on the device.
+
+#### Scenario: A 60 MB recording on mobile data
+- **WHEN** the connection drops at 40% of a 60 MB upload and comes back
+- **THEN** the upload goes on from 40% and the recording is heard
+
+#### Scenario: An 800 MB project archive after a reload
+- **WHEN** the page reloads at 300 MB of an 800 MB ZIP and the same file is dropped again
+- **THEN** the upload carries on from 300 MB, and the chip shows "312 of 800 MB · 3 min left" as it goes
+
+### Requirement: Big files read in pieces
+Gink SHALL read a big file in pieces, never whole in memory: an archive's folders, kinds and files and the ones that
+explain it, big Office files' text without their media, a big PDF's first pages, a long text's start and end and how
+many lines, a database's tables, a long recording; a file that would unpack to far more than its packed size SHALL be
+listed and never read.
+
+#### Scenario: A 1.2 GB backup
+- **WHEN** someone attaches site-backup.tar.gz of 1.2 GB
+- **THEN** Gink says what's in it, reads its README, and lists its files, without unpacking it to disk
+
+### Requirement: Files inside an archive by name
+A message that names a file inside an attached archive, by path or file name, SHALL get that file read and given to
+the AI with the message, in the web app and the apps, for as long as the archive is kept.
+
+#### Scenario: One file in a ZIP
+- **WHEN** someone attaches harbour-app.zip and asks "what does routes.py do?"
+- **THEN** Gink reads harbour-app/src/routes.py from the archive and answers from it
+
+### Requirement: Any file in the apps
+The apps SHALL take any kind of file from the + menu and files of any size dropped on the window, reading big ones
+where they are on the device, and SHALL send long recordings to be heard in parts.
+
+#### Scenario: A 300 MB log dropped on the desktop app
+- **WHEN** someone drops a 300 MB server log on the desktop app
+- **THEN** Gink gives its start, its end and how many lines it has

@@ -9,7 +9,6 @@ from datetime import datetime, timedelta
 os.environ["TOGA_BACKEND"] = "toga_dummy"
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import httpx
-import pytest
 
 
 # ------------------------------------------------------------------ sync
@@ -147,8 +146,8 @@ def test_attachment_types():
     assert docx.text.splitlines() == ["Shopping list", "Rice & fish"]
     code = a.load_bytes(b"print('hi')\n", "hello.py")
     assert code.text.startswith("print")
-    with pytest.raises(a.AttachmentError):
-        a.load_bytes(b"\x00\x01binary", "thing.exe")
+    odd = a.load_bytes(b"\x00\x01binary", "thing.exe")              # any file (0.1.173): attached, with what it is
+    assert odd.kind == "text" and "a Windows program" in odd.text
     pasted = a.load_data_url("data:image/png;base64," + base64.b64encode(_png_bytes((50, 50))).decode(), "pasted")
     assert pasted.kind == "image" and pasted.name == "pasted.png"
     prompt = a.build_prompt_text("When is maths?", [pdf, img])

@@ -193,3 +193,103 @@ The API SHALL let developers change a memory's words while keeping its id, and r
 #### Scenario: Usage over time
 - **WHEN** a developer asks GET /v1/usage?days=14
 - **THEN** they get today's used and limit, the plan, when it resets, and 14 days, oldest first and today last
+
+### Requirement: Files changed in the API
+POST /v1/files/edit SHALL change a file in its own format from an instruction (Gink's AI works out the edits; it counts as a message) or from exact edits (no AI), returning the file, what changed and what couldn't, with errors in the API's error shape. `gink edit` and both SDKs' files.edit SHALL use it.
+
+#### Scenario: An exact edit
+- **WHEN** a developer sends budget.xlsx with the edit {"op": "set", "at": "Budget!B4", "value": "=SUM(B2:B3)"}
+- **THEN** the workbook comes back with that formula in B4 and its other cells, styles and tables as they were
+
+### Requirement: Files converted and made in the API
+POST /v1/files/convert SHALL give a copy of a file in another format, POST /v1/files/make SHALL make a new Word, PowerPoint, PDF, Excel, CSV, Markdown, web page or JSON file, and /v1/files/read SHALL add a document's numbered parts (view). `gink convert`, `gink make` and both SDKs' files.convert and files.make SHALL use them.
+
+#### Scenario: A deck from Markdown
+- **WHEN** a developer calls client.files.make("pptx", "Harvest plan", "# Harvest plan\n## Week 1\n- Plant")
+- **THEN** they get Harvest plan.pptx with a slide for the title and one for Week 1
+
+### Requirement: The morning briefing in the API
+POST /v1/briefing SHALL give the key owner's morning briefing (the weather in a given city, today's plans from the tasks, reminders and events their devices sync, a headline), at the time they send, with each part able to be left out. `gink briefing`, both SDKs' briefing() and a morning_briefing tool for managed agents that use the web SHALL use it.
+
+#### Scenario: A briefing for Lagos
+- **WHEN** a developer calls client.briefing(city="Lagos, Nigeria", units="f")
+- **THEN** they get Markdown with Lagos' weather in Fahrenheit and their synced plans for today, and the words Gink reads aloud
+
+### Requirement: Research in the API
+POST /v1/research SHALL return records from the research sources -- each with source, kind, title, url, authors,
+date, summary, ids, license and relations -- choosing the sources from the query's words unless kinds are given; GET
+/v1/sources SHALL return the written register of the sources and their terms. Chat SHALL take "gink_research". The CLI
+(gink research, gink sources) and both SDKs (research(), researchSources()/research_sources()) SHALL use them.
+
+#### Scenario: Papers with their licences
+- **WHEN** a developer calls client.research("rain gardens", kinds="papers")
+- **THEN** each record has its DOI link and its licence, such as CC BY 4.0
+
+### Requirement: Audio in the API
+/v1/audio/speech SHALL give WAV, MP3, Opus, AAC or FLAC; /v1/files/edit SHALL change audio files; /v1/files/convert
+SHALL turn audio into another format and a video's sound into audio; /v1/files/make SHALL speak text as audio.
+
+#### Scenario: A voice note
+- **WHEN** a developer runs gink say "See you at 6" -o note.ogg
+- **THEN** note.ogg is an Ogg/Opus voice note in Gink's voice
+
+### Requirement: Licensed sources for Gink's model
+Gink's own model SHALL learn only from sources in a written register whose licence allows training, each with a
+written licence file; data the owner licenses or buys SHALL need a signed licence, records of conversations people's
+opt-in, and nothing non-commercial, no-derivatives, unlicensed or another AI's output. Every record SHALL keep its
+metadata and relations, and every training row SHALL be traceable to its source and licence.
+
+#### Scenario: An unsigned licence
+- **WHEN** the owner registers their company's manuals with the licence template but hasn't signed it
+- **THEN** build_sources.py --check says the source is out because its licence isn't signed yet
+
+### Requirement: Idempotency keys in the API
+The Developer API SHALL accept an Idempotency-Key on POST, PUT, PATCH and DELETE and give a retry the first answer; a
+key used again with a different request SHALL get 422.
+
+#### Scenario: A retried file edit
+- **WHEN** a developer's /v1/files/edit request is sent twice with the same key
+- **THEN** the file is changed once and both answers are the same
+
+### Requirement: Resumable chat streams in the API
+Chat streams SHALL be resumable: "gink_resume" names the answer, GET /v1/chat/completions/resume/{id}?from=N gives the
+rest and DELETE stops it; "gink_resume_from" asks for the rest of a partial answer, joined without repeats.
+
+#### Scenario: A stream cut by a train tunnel
+- **WHEN** a developer's chat_stream() loses its connection halfway
+- **THEN** the SDK resumes it from the last piece it received and the text has nothing repeated or missing
+
+### Requirement: Uploads in parts
+Large files SHALL go up in parts (POST /v1/uploads, PUT /v1/uploads/{id}?offset=N, GET /v1/uploads/{id}), up to
+2 GB by default in parts of up to 8 MB, and be used with "upload_id" by /v1/files/read (a big file read in pieces),
+/v1/files/edit and /v1/files/convert (up to 100 MB); the same "fingerprint" and size SHALL carry on an upload already
+started.
+
+#### Scenario: An upload that picks up again
+- **WHEN** an upload stops at 3 of 10 parts
+- **THEN** GET /v1/uploads/{id} says 3 parts arrived and the next PUT continues from there
+
+### Requirement: Resilient CLI and SDKs
+The CLI and both SDKs (0.3.27) SHALL retry by themselves with an Idempotency-Key, resume chat and agent streams, and
+upload large files in parts.
+
+#### Scenario: A server restarting during a call
+- **WHEN** the server answers 503 while it restarts
+- **THEN** the SDK waits and tries again, and the call succeeds once the server is back
+
+### Requirement: Places API
+The Developer API SHALL offer GET /v1/places/nearby (q, or kind with near or lat and lon) and POST /v1/places/details (up to 10 places), and chat with "gink_maps" SHALL find real places first; the CLI and both SDKs (0.3.28) SHALL offer them and a link to the full map.
+
+#### Scenario: Pharmacies near Pikine
+- **WHEN** a developer calls client.places.nearby("pharmacies", near="Pikine, Senegal")
+- **THEN** real pharmacies come back nearest first with whether each is open now, and map_url opens them on the full map
+
+### Requirement: Archives in the API
+The Developer API SHALL list an uploaded archive's files (GET/POST /v1/uploads/{id}/entries, with prefix or
+mentioned), read one (POST /v1/uploads/{id}/entry) and give one as it is (POST /v1/uploads/{id}/download), with paths
+in the request body; POST /v1/environments/{id}/import SHALL put a ZIP sent in parts into an agent's environment. The
+CLI and both SDKs (0.3.29) SHALL stream files from the disk with progress.
+
+#### Scenario: One file from a backup
+- **WHEN** a developer reads site-backup.tar.gz with client.files.read and calls client.uploads.entry(id, "backup/wp-config.php")
+- **THEN** the file's text comes back, read from the archive on the server

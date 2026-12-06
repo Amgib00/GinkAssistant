@@ -67,6 +67,9 @@ DEFAULTS = {
     "auto_delete": "never",       # delete chats untouched for: never | 30 | 90 | 365 (days); pinned ones stay
     "read_links": True,           # open the links in my messages
     "watch_videos": True,         # watch videos from links
+    "research": True,             # research beyond the open web: papers, books, code history, open data (0.1.172)
+    "live_keep_watching": False,  # Live: keep watching the shared screen and speak up when it changes (0.1.172)
+    "data_saver": "auto",         # auto | on | off: smaller photos and fewer checks on a slow connection (0.1.173)
     "maps": True,                 # maps in answers about places
     "artifacts": True,            # artifacts beside the chat
     "run_code": True,             # Run for Python and JavaScript
@@ -110,6 +113,10 @@ SYNCED = frozenset({
     "voice_sounds", "voice_captions", "auto_delete", "read_links", "watch_videos", "maps", "artifacts", "run_code",
     "chat_memory", "about_me", "units", "temp_unit", "time_format", "home_place", "work_place", "briefing_days",
     "briefing_weather", "briefing_plans", "briefing_news", "briefing_projects",
+    # 0.1.172: research beyond the open web; Live keeps watching the screen
+    "research", "live_keep_watching",
+    # 0.1.173: Data saver
+    "data_saver",
 })
 on_change = []                     # callbacks(changed_synced_settings) -- the app uploads them
 

@@ -434,6 +434,9 @@ SETTINGS_JS = r"""
           {type: 'toggle', key: 'follow_answer', label: 'Follow answers as they’re written', desc: 'Keep the newest words in view while Gink writes. Scroll up to read from the start; turn this off to stay where you are.'},
           {type: 'toggle', key: 'code_wrap', label: 'Wrap long lines of code', desc: 'Long lines continue on the next line instead of scrolling sideways.'},
           {type: 'toggle', key: 'spellcheck', label: 'Check spelling as I type', desc: 'Underline misspelled words in the message box.'}]},
+        {title: 'Connection', rows: [
+          {type: 'seg', key: 'data_saver', label: 'Data saver', desc: 'Sends smaller photos and video frames and checks for changes less often. Auto turns it on when your connection is slow or your device asks to save data. Whatever you send while offline waits, and goes when you\u2019re back.',
+           options: [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]}]},
         {title: 'Notifications', rows: [
           info.web
             ? {type: 'toggle', key: 'notify_system', label: 'Browser notifications',
@@ -442,7 +445,7 @@ SETTINGS_JS = r"""
                desc: 'Gink\u2019s notifications \u2014 scheduled task results, reminders, updates, notices \u2014 also go to ' +
                      (info.notify_where || 'your device\u2019s notifications') + ', with a banner when Gink isn\u2019t in front.' +
                      (info.notify_status ? ' ' + info.notify_status : '')},
-          {apps: true, type: 'button', label: 'Test notification', desc: 'Send one now to see it arrive.', action: 'test_notify', text: 'Send', icon: 'send'},
+          {type: 'button', label: 'Test notification', desc: 'Send one now to see it arrive.', action: 'test_notify', text: 'Send', icon: 'send'},
           {type: 'toggle', key: 'notify_answers', label: 'When an answer is ready', desc: 'If Gink isn’t in front when a longer answer finishes, it tells you.'},
           {type: 'toggle', key: 'notify_tasks', label: 'Scheduled task results', desc: 'Tell you when a scheduled task has a new result. It’s in the task’s own chat either way.'},
           {type: 'toggle', key: 'notify_reminders', label: 'Reminders and alarms', desc: 'Show a system notification when a reminder, alarm or timer is due.'},
@@ -457,10 +460,11 @@ SETTINGS_JS = r"""
            options: (info.speech_langs || [['en-US', 'English (United States)']])},
           {type: 'select', key: 'voice_speed', label: 'Speed', options: [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']]},
           {type: 'toggle', key: 'read_aloud', label: 'Read replies aloud', desc: 'Speak answers to typed messages too. Voice conversations are always spoken.'},
-          {apps: true, type: 'button', label: 'Natural voice', desc: 'Check that the human-sounding voice works. If it doesn\u2019t, Gink uses a standard voice and this tells you why.', action: 'test_voice', text: 'Test'}]},
+          {type: 'button', label: 'Natural voice', desc: 'Check that the human-sounding voice works. If it doesn\u2019t, Gink uses a standard voice and this tells you why.', action: 'test_voice', text: 'Test'}]},
         {title: 'Voice conversations', rows: [
           {type: 'toggle', key: 'voice_sounds', label: 'Sounds', desc: 'A soft tone when Gink starts listening, and another when it has heard you.'},
-          {type: 'toggle', key: 'voice_captions', label: 'Show the words', desc: 'What you said and what Gink says, on the screen while you talk.'}]},
+          {type: 'toggle', key: 'voice_captions', label: 'Show the words', desc: 'What you said and what Gink says, on the screen while you talk.'},
+          {type: 'toggle', key: 'live_keep_watching', label: 'Keep watching in Live', desc: 'When you share your screen or camera in Live, Gink looks again whenever it changes and speaks up when there\u2019s something worth saying. Off: it looks when you ask.'}]},
         {title: 'Hey Gink', rows: [
           {type: 'toggle', key: 'wake_enabled', label: 'Listen for \u201cHey Gink\u201d', disabled: info.wake_supported === false,
            desc: (info.wake_web
@@ -485,7 +489,7 @@ SETTINGS_JS = r"""
         {title: 'Shortcuts', rows: SHORTCUTS().map(function (sc) { return {type: 'html', label: sc[0], html: sc[1].map(function (key) { return '<kbd class="kbd">' + esc(key) + '</kbd>'; }).join('<span class="kplus">+</span>')}; })}]},
       {id: 'account', group: 'Settings', title: 'Account', sections: [
         {title: 'Profile', rows: [
-          {apps: true, type: 'photo', label: 'Profile photo', desc: 'PNG, JPEG or WebP, up to 10 MB.'},
+          {type: 'photo', label: 'Profile photo', desc: 'PNG, JPEG or WebP, up to 10 MB.'},
           {type: 'text', key: 'full_name', label: 'Full name', placeholder: 'Your full name'},
           {type: 'text', key: 'nickname', label: 'What should Gink call you?', placeholder: 'e.g. Ibrahim'},
           {type: 'select', key: 'work', label: 'What best describes your work?', desc: 'Gink uses this to pick examples that fit you.',
@@ -540,7 +544,7 @@ SETTINGS_JS = r"""
           {type: 'button', label: 'People', desc: 'See the people in your photos and name them.', action: 'people_open', text: 'Open People', icon: 'open'},
           {type: 'button', label: 'Delete People data', desc: 'Every face group, name and photo People kept on this device.', action: 'people_delete', text: 'Delete', style: 'danger-ghost'}]},
         {title: 'Your data', rows: [
-          {apps: true, type: 'toggle', key: 'use_memory', label: 'Use memories in answers', desc: 'When off, Gink ignores what you asked it to remember (they stay saved \u2014 manage them under Memory).'},
+          {type: 'toggle', key: 'use_memory', label: 'Use memories in answers', desc: 'When off, Gink ignores what you asked it to remember (they stay saved \u2014 manage them under Memory).'},
           {type: 'toggle', key: 'location_metadata', label: 'Location metadata', desc: 'Allow Gink to use coarse location metadata (city/region) to improve product experiences. When off, Gink only knows your clock\u2019s time difference from UTC, so times stay right.',
            learn: info.location_help_url || GINK_SITE + 'privacy.html#location-metadata'},
           {type: 'toggle', key: 'send_errors', label: 'Send error reports', desc: 'When something breaks, Gink tells its team what went wrong and where in Gink\u2019s code \u2014 never your chats, files or what you typed. It helps fix problems faster.'},
@@ -603,7 +607,8 @@ SETTINGS_JS = r"""
           {type: 'toggle', key: 'video_suggestions', label: 'Suggest videos', desc: 'Add YouTube guides to how-to answers.'}]},
         {title: 'In answers', rows: [
           {type: 'toggle', key: 'read_links', label: 'Open links in my messages', desc: 'Gink reads the pages, PDFs and posts you link to before answering.'},
-          {type: 'toggle', key: 'watch_videos', label: 'Watch videos from links', desc: 'When a link leads to a video, Gink looks at it from start to end and listens to the first 30 minutes.'},
+          {type: 'toggle', key: 'watch_videos', label: 'Watch videos from links', desc: 'When a link leads to a video, Gink watches it from start to end and listens to what\u2019s said \u2014 YouTube videos whole.'},
+          {type: 'toggle', key: 'research', label: 'Research beyond the web', desc: 'When a question needs them, Gink also looks in scholarly papers, books, code history, open data and public figures\u2019 profiles \u2014 each with its source and licence.'},
           {type: 'toggle', key: 'maps', label: 'Maps', desc: 'Show a real map with answers about places.'},
           {type: 'toggle', key: 'artifacts', label: 'Artifacts', desc: 'Pages, apps, charts, tables, slides and documents Gink makes open beside the chat, ready to use.'},
           {type: 'toggle', key: 'run_code', label: 'Run code', desc: 'Python and JavaScript in answers get a Run button; the code runs in a sealed space on this device.'}]}]},
@@ -687,9 +692,9 @@ SETTINGS_JS = r"""
       {id: 'location', group: 'Settings', title: 'Location', sections: [
         {title: 'Your location', rows: [
           {type: 'info', label: 'Your area', value: info.location_text || ''},
-          {apps: true, type: 'input', key: 'city', label: 'City', desc: 'Used for weather, air quality, sunrise and sunset, prayer times and your briefing. Leave empty to use an approximate location from your connection.',
+          {type: 'input', key: 'city', label: 'City', desc: 'Used for weather, air quality, sunrise and sunset, prayer times and your briefing. Leave empty to use an approximate location from your connection.',
            placeholder: LOCAL_CITY ? 'e.g. ' + LOCAL_CITY : 'Your city', action: 'save_city', text: 'Save'},
-          {apps: true, type: 'button', label: 'Use my approximate location', desc: 'Estimate your city from your internet connection.', action: 'detect_location', text: 'Detect'},
+          {type: 'button', label: 'Use my approximate location', desc: 'Estimate your city from your internet connection.', action: 'detect_location', text: 'Detect'},
           {type: 'toggle', key: 'use_location', label: 'Use location in answers', desc: 'When off, Gink doesn\u2019t use your city or estimate where you are \u2014 it asks when it needs a place.'}]},
         {title: 'Saved places', rows: [
           {type: 'note', text: 'Places you often mean. Gink uses them for directions and travel times, and when you say \u201cat home\u201d or \u201cnear work\u201d. They follow your account.'},
@@ -702,11 +707,11 @@ SETTINGS_JS = r"""
       {id: 'briefing', group: 'Settings', title: 'Morning briefing', sections: [
         {title: 'Daily briefing', rows: [
           {type: 'toggle', key: 'briefing_enabled', label: 'Brief me every morning', desc: 'In its own chat at your briefing time.'},
-          {apps: true, type: 'input', key: 'briefing_time', label: 'Time', desc: '24-hour time, e.g. 07:30.', placeholder: '07:30', action: 'save_briefing_time', text: 'Save', narrow: true},
+          {type: 'input', key: 'briefing_time', label: 'Time', desc: '24-hour time, e.g. 07:30.', placeholder: '07:30', action: 'save_briefing_time', text: 'Save', narrow: true},
           {type: 'seg', key: 'briefing_days', label: 'Days', options: [['every', 'Every day'], ['weekdays', 'Weekdays'], ['weekends', 'Weekends']]},
           {type: 'toggle', key: 'briefing_speak', label: 'Read it aloud'},
-          {apps: true, type: 'button', label: 'Try it now', action: 'brief_now', text: 'Brief me'},
-          info.web ? {type: 'note', text: 'Your briefing comes in the Gink apps on your computer or phone. These choices follow your account there.'} : null].filter(Boolean)},
+          {type: 'button', label: 'Try it now', action: 'brief_now', text: 'Brief me'},
+          info.web ? {type: 'note', text: 'On the web, your briefing comes while Gink is open in a tab \u2014 at your briefing time, or the first time you open Gink that morning (until noon). These choices follow your account to the Gink apps too.'} : null].filter(Boolean)},
         {title: 'What\u2019s in it', rows: [
           {type: 'toggle', key: 'briefing_weather', label: 'Weather', desc: 'Where you are (Settings > Location), with the chance of rain.'},
           {type: 'toggle', key: 'briefing_plans', label: 'Today\u2019s plans', desc: 'Alarms, reminders, events and tasks that are due or late.'},
@@ -826,7 +831,16 @@ SETTINGS_JS = r"""
   // ---- how the chat looks and behaves (0.1.167): Settings > General, Voice and Capabilities, applied to the page.
   // The apps send them with setPagePrefs() (settings_controller.push_page_prefs), the web app from its own settings.
   var PAGE = {text_size: 'default', chat_width: 'default', follow_answer: true, code_wrap: false, spellcheck: true, run_code: true,
-              notify_sound: false, quiet_on: false, quiet_from: '22:00', quiet_to: '07:00', voice_sounds: true, voice_captions: true};
+              notify_sound: false, quiet_on: false, quiet_from: '22:00', quiet_to: '07:00', voice_sounds: true, voice_captions: true,
+              live_keep_watching: false, data_saver: 'auto'};
+  // Data saver (0.1.173): the web app answers with its own (it also knows when the line is slow); the apps with this
+  if (!window.ginkDataSaver) window.ginkDataSaver = function () {
+    var p = PAGE.data_saver || 'auto';
+    if (p === 'on') return true;
+    if (p === 'off') return false;
+    var c = navigator.connection || {};
+    return !!c.saveData || /(^|-)2g$/.test(String(c.effectiveType || ''));
+  };
   function setPagePrefs(p) {
     for (var k in (p || {})) if (Object.prototype.hasOwnProperty.call(PAGE, k) && p[k] !== undefined && p[k] !== null) PAGE[k] = p[k];
     var b = document.body; if (!b) return;
@@ -1343,9 +1357,10 @@ SETTINGS_JS = r"""
       b.innerHTML = (SICON[p.id] || SICON.general) + esc(p.title); nav.appendChild(b);
     });
     var html = '';
-    if (S.info && S.info.web) panels.forEach(function (p) {   // rows marked apps: only in the Gink apps, never on the web
-      p.sections = p.sections.map(function (sec) {
-        return Object.assign({}, sec, {rows: (sec.rows || []).filter(function (r) { return r && !r.apps; })}); })
+    var onWeb = !!(S.info && S.info.web);
+    panels.forEach(function (p) {             // rows marked apps: only in the Gink apps, never on the web; and a row
+      p.sections = p.sections.map(function (sec) {   // that isn't there yet (null: its info hasn't come) is left out
+        return Object.assign({}, sec, {rows: (sec.rows || []).filter(function (r) { return r && !(r.apps && onWeb); })}); })
         .filter(function (sec) { return sec.rows.length; });
     });
     if (q) {                               // search across every panel

@@ -242,6 +242,7 @@ CSS = r"""
   }
   .fcard .ficon2.pdf { background: #D9483B; } .fcard .ficon2.docx { background: #2B65C9; }
   .fcard .ficon2.xlsx, .fcard .ficon2.csv { background: #1E7B45; } .fcard .ficon2.other { background: #6E756D; }
+  .fcard .ficon2.pptx { background: #C4502A; }
   .fcard .fmeta { flex: 1; min-width: 0; }
   .fcard .fname { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fcard .fsize { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
@@ -452,6 +453,33 @@ JS = r"""
     lastLogoMsgId = null;
   }
   function stepText(t) { return String(t || '').replace(/[\u2026.]+$/, ''); }
+  // each step's own mark (0.1.172): what Gink is doing at a glance -- searching, opening, watching, listening, looking
+  // in research sources, running code, making a file or a picture
+  function sIcon(d) { return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; }
+  var STEP_ICONS = {
+    search: sIcon('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'),
+    page: sIcon('<path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z"/><path d="M14 3.5V8h4M9.5 12h5M9.5 15.5h5"/>'),
+    video: sIcon('<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M10.5 9.5l4 2.5-4 2.5z"/>'),
+    listen: sIcon('<path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3.5" y="13" width="4" height="6" rx="1.5"/><rect x="16.5" y="13" width="4" height="6" rx="1.5"/>'),
+    sources: sIcon('<path d="M4.5 5.5A2 2 0 0 1 6.5 3.5h12v14h-12a2 2 0 0 0-2 2z"/><path d="M4.5 19.5a2 2 0 0 0 2 2h12v-4M9 8h6"/>'),
+    code: sIcon('<path d="M8.5 8L4.5 12l4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13"/>'),
+    file: sIcon('<path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z"/><path d="M14 3.5V8h4M12 11v6M9.5 14.5L12 17l2.5-2.5"/>'),
+    image: sIcon('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/>'),
+    check: sIcon('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/>')
+  };
+  function stepIcon(t) {
+    t = String(t || '');
+    if (/^search/i.test(t)) return STEP_ICONS.search;
+    if (/^watch/i.test(t)) return STEP_ICONS.video;
+    if (/^(listen|heard|transcrib)/i.test(t)) return STEP_ICONS.listen;
+    if (/^looked in|^research/i.test(t)) return STEP_ICONS.sources;
+    if (/^(ran|running|run|testing|tested) |\bcode\b/i.test(t)) return STEP_ICONS.code;
+    if (/^(check|verif|review)/i.test(t)) return STEP_ICONS.check;
+    if (/^(opened|opening|read|reading|couldn\u2019t open|couldn't open)/i.test(t)) return STEP_ICONS.page;
+    if (/image|picture|photo|drawing/i.test(t)) return STEP_ICONS.image;
+    if (/file|pdf|document|word|excel|powerpoint|slides|spreadsheet|audio|voice/i.test(t)) return STEP_ICONS.file;
+    return CLOCK;
+  }
   function renderSteps(el, st, done) {
     var box = el.querySelector('.gsteps');
     if (!st.steps.length) { if (box) box.parentNode.removeChild(box); return; }
@@ -460,7 +488,7 @@ JS = r"""
     box.className = 'gsteps' + (done ? ' done' : '');
     box.innerHTML = '<button class="ghead" type="button">' + (done ? 'Worked for ' + secs + 's<span class="chev">\u203a</span>' : 'Working\u2026') + '</button><ol>' +
       st.steps.map(function (t, i) { var now = !done && i === st.steps.length - 1;
-        return '<li class="' + (now ? 'now' : '') + '">' + CLOCK + '<span class="stxt"></span></li>'; }).join('') + '</ol>';
+        return '<li class="' + (now ? 'now' : '') + '">' + stepIcon(t) + '<span class="stxt"></span></li>'; }).join('') + '</ol>';
     Array.prototype.forEach.call(box.querySelectorAll('li'), function (li, i) {
       li.querySelector('.stxt').textContent = stepText(st.steps[i]);
       var items = (st.media || {})[stepText(st.steps[i])];
@@ -519,7 +547,7 @@ JS = r"""
       var what = String(l.what || l.kind || 'link');
       line('gl-what', what.charAt(0).toUpperCase() + what.slice(1));
       if (l.title) line('gl-title', String(l.title));
-      var meta = [l.author || '', l.length || '', l.views ? linkCount(l.views) + ' views' : '', l.likes ? linkCount(l.likes) + ' likes' : '',
+      var meta = [l.author || '', l.length || '', l.whole ? 'Watched start to end' : '', l.views ? linkCount(l.views) + ' views' : '', l.likes ? linkCount(l.likes) + ' likes' : '',
                   l.pages ? l.pages + (l.pages == 1 ? ' page' : ' pages') : '', l.slides ? l.slides + (l.slides == 1 ? ' slide' : ' slides') : '']
                  .filter(function (x) { return x; }).join(' \u00b7 ');
       if (meta) line('gl-meta', meta);
@@ -595,7 +623,7 @@ JS = r"""
   // ---- buttons under Gink's replies ----
   function replyText(el) {
     var c = el.cloneNode(true);
-    Array.prototype.forEach.call(c.querySelectorAll('.gactions, .msg-logo, .gink-spin, .vcards, .code-block-bar, .gsteps, .glinks'), function (n) { n.parentNode.removeChild(n); });
+    Array.prototype.forEach.call(c.querySelectorAll('.gactions, .msg-logo, .gink-spin, .vcards, .code-block-bar, .gsteps, .glinks, .gvn, .gvn-note'), function (n) { n.parentNode.removeChild(n); });
     return (c.innerText || c.textContent || '').trim();
   }
   function questionBefore(el) {
@@ -604,12 +632,14 @@ JS = r"""
     var b = p ? p.querySelector('.bubble') : null;
     return b ? b.innerText : '';
   }
+  var VOICE_NOTE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>';
   function addGinkActions(el, id) {
     var old = el.querySelector('.gactions'); if (old) old.parentNode.removeChild(old);
     var bar = document.createElement('div'); bar.className = 'gactions latest';
     bar.innerHTML =
       '<button class="ga" data-ga="copy" title="Copy">' + GI.copy + '</button>' +
       '<button class="ga" data-ga="speak" title="Read aloud">' + GI.speak + '</button>' +
+      '<button class="ga" data-ga="voice" title="Voice note">' + VOICE_NOTE_ICON + '</button>' +
       '<button class="ga" data-ga="retry" title="Retry">' + GI.retry + '</button>' +
       '<button class="ga" data-ga="up" title="Good answer">' + GI.up + '</button>' +
       '<button class="ga" data-ga="down" title="Bad answer">' + GI.down + '</button>';
@@ -627,6 +657,7 @@ JS = r"""
       copyText(text, function () { b.innerHTML = GI.check; b.classList.add('done');
         setTimeout(function () { b.innerHTML = GI.copy; b.classList.remove('done'); }, 1500); });
     } else if (what === 'speak') { ginkEmit('read_aloud', text);
+    } else if (what === 'voice') { ginkEmit('voice_note', {id: el.id, text: text});      // a voice note of it (0.1.172)
     } else if (what === 'retry') { var q = questionBefore(el); if (q) ginkEmit('send', q);
     } else if (what === 'up' || what === 'down') {
       if (bar.getAttribute('data-rated')) return;
@@ -784,7 +815,7 @@ JS = r"""
     Array.prototype.slice.call(root.querySelectorAll('a[href^="gink://file/"]')).forEach(function (a) {
       var name = decodeURIComponent(a.getAttribute('href').slice('gink://file/'.length));
       var label = (a.textContent || '').replace(/^\S+\s/, ''), size = (label.split(' \u00b7 ')[1] || '');
-      var ext = (name.split('.').pop() || '').toLowerCase(), isImg = ext === 'png' || ext === 'jpg' || ext === 'jpeg';
+      var ext = (name.split('.').pop() || '').toLowerCase(), isImg = /^(png|jpe?g|webp|gif)$/.test(ext);
       var card = document.createElement('div');
       if (isImg) {
         card.className = 'icard';
@@ -793,12 +824,13 @@ JS = r"""
         card.querySelector('.ipic').setAttribute('data-thumb-for', name);
         ginkEmit('file_thumb', name);
       } else {
-        var cls = ['pdf', 'docx', 'xlsx', 'csv'].indexOf(ext) >= 0 ? ext : 'other';
+        var cls = ['pdf', 'docx', 'xlsx', 'csv', 'pptx'].indexOf(ext) >= 0 ? ext : 'other';
         card.className = 'fcard';
         card.innerHTML = '<div class="ficon2 ' + cls + '"></div><div class="fmeta"><div class="fname"></div><div class="fsize"></div></div>' +
           '<button data-f="open" class="primary">Open</button><button data-f="save">Save as\u2026</button>';
         card.querySelector('.ficon2').textContent = ext.toUpperCase().slice(0, 4);
-        card.querySelector('.fsize').textContent = size + (size ? ' \u00b7 ' : '') + ({pdf: 'PDF document', docx: 'Word document', xlsx: 'Excel spreadsheet', csv: 'Spreadsheet (CSV)', md: 'Markdown', html: 'Web page', txt: 'Text'}[ext] || 'File');
+        card.querySelector('.fsize').textContent = size + (size ? ' \u00b7 ' : '') + ({pdf: 'PDF document', docx: 'Word document', xlsx: 'Excel spreadsheet', csv: 'Spreadsheet (CSV)', md: 'Markdown', html: 'Web page', txt: 'Text',
+          pptx: 'PowerPoint deck', odt: 'LibreOffice document', ods: 'LibreOffice spreadsheet', odp: 'LibreOffice presentation', json: 'JSON'}[ext] || 'File');
       }
       card.setAttribute('data-file', name);
       card.querySelector('.fname').textContent = name;
@@ -1279,9 +1311,11 @@ JS = r"""
       e.stopPropagation(); var old = v.querySelector('.cvmenu'); if (old) { old.remove(); return; }
       var m = document.createElement('div'); m.className = 'cvmenu';
       m.innerHTML = '<button data-cv="copy">Copy</button><button data-cv="download">Download</button>' +
+        cvAsFormats(CV.art).map(function (f) { return '<button data-as="' + f[0] + '">Download as ' + f[1] + '</button>'; }).join('') +
         (CV.art && ART_PAGES.test(CV.art.kind) && (GINK_WEBAPP || !(window.matchMedia && matchMedia('(hover: none)').matches)) ?   // computers: the app opens the browser
           '<button data-cv="tab">' + (GINK_WEBAPP ? 'Open in a new tab' : 'Open in your browser') + '</button>' : '');
-      m.onclick = function (ev) { var a = ev.target.getAttribute('data-cv'); m.remove();
+      m.onclick = function (ev) { var a = ev.target.getAttribute('data-cv'), as = ev.target.getAttribute('data-as'); m.remove();
+        if (as) { ginkEmit('make_file', cvMakeFile(CV.art, as)); return; }
         if (a === 'copy') v.querySelector('.cvcopy').click();
         else if (a === 'tab') cvNewTab(cvPage(CV.art));
         else ginkEmit('save_code', cvDownload(CV.art)); };
@@ -1546,6 +1580,27 @@ JS = r"""
     return cvFullPage(t, title);
   }
   window.cvPage = cvPage;
+  // Files in other formats (0.1.170): a document as Word or PDF, a table as Excel, slides as PowerPoint or PDF -- made by
+  // Gink (the apps make them on the device; the web app asks Gink's server, POST /files/make).
+  function cvAsFormats(o) {
+    var k = (o && o.kind) || '';
+    return k === 'document' ? [['docx', 'Word'], ['pdf', 'PDF']] : k === 'table' ? [['xlsx', 'Excel']] :
+           k === 'slides' ? [['pptx', 'PowerPoint'], ['pdf', 'PDF']] : k === 'code' && /^(md|markdown)$/i.test(o.badge || '') ?
+           [['docx', 'Word'], ['pdf', 'PDF']] : [];
+  }
+  function cvMakeFile(o, format) {
+    o = o || {};
+    var title = String(o.title || 'Gink file').slice(0, 100), text = String(o.text || CV.text || '');
+    if (o.kind === 'table') return { format: format, title: title, rows: csvRows(text) };
+    if (o.kind === 'slides') {                     // its slides as Markdown: a heading for each
+      text = slideParts(text).map(function (part, i) {
+        var t = String(part).trim();
+        return /^#{1,6}\s/.test(t) ? t.replace(/^#{1,6}\s/, i ? '## ' : '# ') : (i ? '## Slide ' + (i + 1) + '\n' : '# ' + title + '\n') + t;
+      }).join('\n\n');
+    }
+    return { format: format, title: title, content: text };
+  }
+  window.cvMakeFile = cvMakeFile;
   function cvDownload(o) {
     o = o || {};
     if (o.kind === 'chart' || o.kind === 'slides') {          // a chart, a presentation: a page that opens anywhere

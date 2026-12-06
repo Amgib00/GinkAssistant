@@ -84,9 +84,25 @@ replacing the old Llama 2 file. First try it on your own Mac: Qwen3.5 needs a re
 Retrain when the data has grown by about a third, and compare with `gate.py` every time. If you ever
 want to learn from real chats, that needs its own clear opt-in first.
 
+## Depth from licensed sources (0.1.172)
+Professional depth needs data beyond the open web -- books and edited long-form writing, code with its full
+commit history, conversation and workflow records, image, audio and video archives -- but only data you have
+the right to train on. `sources/REGISTRY.json` is the written register: each source with its licence and a
+written licence file (`sources/licenses/`); your own or bought data needs a **signed** licence (the template:
+`sources/licenses/OWNER-DATA-LICENSE.md`) before it can be used, and conversation records need people's opt-in.
+1. `python tools/gink_model/build_sources.py --check` -- the rights gate: which sources may be used, and why.
+2. `python tools/gink_model/build_sources.py` -- `out/sources/`: documents with their metadata (continued
+   pre-training), chat rows (passages to continue; each commit's message, parents and diff -- how real code is
+   changed over years), `DATASHEET.md` and `ATTRIBUTION.md` (ships with the model).
+3. `python tools/gink_model/build_mix.py --sources tools/gink_model/out/sources/rows.jsonl --sources-share 0.3` --
+   the mix gets them, and `provenance.jsonl` traces every row back to its source, licence and relations.
+Gink doesn't buy data itself: what goes in is public-domain and openly licensed material, and whatever you
+license, with its paperwork. Non-commercial (NC) and no-derivatives (ND) material never goes in a shipped model.
+
 ## Files
 | File | What it does |
 |---|---|
+| `build_sources.py`, `sources/` | Licensed sources: the register, the written licences, the rights gate, datasheet and credits |
 | `Gink_finetune_colab.ipynb` | The free pilot, step by step |
 | `train_unsloth.py` | LoRA training on any NVIDIA GPU; held-out score; adapter / merged / GGUF |
 | `prepare_hosted.py` | Upload files for a hosted service + token count and cost |

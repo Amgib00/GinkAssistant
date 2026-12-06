@@ -1,5 +1,196 @@
 # Changelog
 
+## 0.1.175 (December 2026)
+
+- Big files, anywhere in Gink:
+  - Any file up to 2 GB -- a ZIP or TAR of a whole project, a database, a long log or recording, a disk image -- goes
+    up in parts that carry on after a dropped connection. On a fast line the parts grow (fewer requests); on a slow one
+    they shrink. The chip says how much is up and how long is left ("312 of 812 MB · 3 min left"), and removing it
+    stops the upload and deletes what's up
+  - The same file dropped again -- after a reload, or a lost connection -- carries on where it stopped
+  - Gink reads a big file in pieces and never whole: an archive's folders, kinds and files and the ones that explain it
+    (a README, package.json, pyproject.toml...), the text of a big PDF's first pages, a Word, Excel or PowerPoint file
+    made big by its pictures (its text, without them), a long log's or CSV's start and end and how many lines, a
+    database's tables, a long recording heard
+  - Ask about a file inside an attached archive -- "what does src/routes.py do?" -- and Gink reads that file and
+    answers from it, in that message or later in the chat (the archive stays on the server for an hour)
+  - Nothing is unpacked to disk, and a file that would unpack to far more than it takes packed (a "zip bomb") is
+    listed, never read
+- The apps take files of any size: from the + menu (any kind of file now) or dropped on the window -- read where they
+  are on your device. A long recording is sent to be heard in parts
+- Gink Genie unpacks a big ZIP into a project (sent in parts first)
+- For developers: uploads up to 2 GB (parts of up to 8 MB; "fingerprint" carries on an upload already started); a big
+  file read with /v1/files/read is read in pieces (an archive answers with "entries"); GET/POST
+  /v1/uploads/{id}/entries (mentioned: the files a message names), POST /v1/uploads/{id}/entry and
+  /v1/uploads/{id}/download; POST /v1/environments/{id}/import puts a whole project into an agent's environment. The
+  CLI (gink read FILE --files, --entry PATH) and both SDKs 0.3.29 read files from the disk piece by piece, with
+  progress (client.uploads.entries / entry / download, env.import_zip; gink.uploads.*, env.importZip)
+- Privacy: an upload's parts are encrypted on the server's disk with a key only in its memory, read back in pieces and
+  deleted after an hour; a file is decrypted to the disk only while a tool that needs one reads it (ffmpeg for audio,
+  SQLite for a database), then deleted at once. The server's log no longer shows anything after "?" in an address,
+  and file paths and messages for an archive go in the request's body, never its address
+
+## 0.1.174 (December 2026)
+
+- The full map, in the apps and on the web:
+  - Each place is a pin with its rating -- or, when there's none, a picture of what kind of place it is -- and its
+    name under it. Ratings come only from a ratings source (Foursquare, when the server's owner sets it up): Gink
+    never makes one up
+  - A card for each place over the bottom of the map: its photo, rating and kind, and whether it's open now ("Open ·
+    Closes 10 PM", "Closed · Opens 8 AM Mon") -- worked out on the device from the place's own hours and time zone, so
+    it stays right later and offline
+  - Tap a card to find the place; tap it again for its details: hours for each day, address, phone, website,
+    directions in your own maps app, and where each thing comes from (OpenStreetMap, the photo's author and licence)
+  - Photos of the places under the map, each with what to do there ("Catch a train anywhere")
+  - A night-blue dark map
+  - "Open the full map": the map in a page of its own (/map), with a search bar ("pharmacies near Yaba, Lagos") and
+    chips for restaurants, cafés, bars, hotels, pharmacies, banks and ATMs, markets and things to see around the
+    middle of the map. Its places travel after the # in its address, which browsers never send to a server
+- Real places in answers: "cafés in Osu, Accra", "pharmacie à Cocody", "where can I eat near me?" -- Gink finds
+  real places on OpenStreetMap before answering and uses their exact names and places (for "near me": the city your
+  device sends, or your saved home place; with Location metadata off, Gink asks where)
+- Everything about a map's places comes in one request and is kept on the device, so a slow connection waits once;
+  Data saver leaves out the photos
+- Gink Genie and the developer console show maps (the full map in a frame), and pages Genie makes can show Gink's map
+- For developers: GET /v1/places/nearby (q="bars near Westlands", or kind with near or lat and lon) and POST
+  /v1/places/details; chat with "gink_maps": true finds real places first. The CLI (gink places "..." --open,
+  gink map PLACE --open) and both SDKs 0.3.28 (client.places.nearby / details / map_url, gink.places.*, mapUrl)
+- The privacy policy says what the map sends where: only place names and coordinates, to OpenStreetMap, Wikimedia,
+  Open-Meteo -- and Foursquare only when the server's owner set it up
+
+## 0.1.173 (December 2026)
+
+- Gink works on slow or patchy internet:
+  - An answer whose connection drops keeps being written on Gink's server, and picks up from where it stopped when
+    the connection is back -- nothing repeated, nothing missing. Reload the page mid-answer and it's there too
+  - A message sent with no signal stays in the chat and goes when you're back online ("Waiting for the connection")
+  - Sign-in, codes, file changes, Genie's long fixes, tasks and Media Studio try again by themselves after a dropped
+    connection or while the server wakes up -- and the server does each one once (a code isn't sent twice, a file
+    isn't changed twice, an accepted code isn't refused)
+  - Tasks, reminders and everything else you change offline sync within seconds of the connection coming back
+  - A line at the top says when Gink is offline, reconnecting or back online
+  - Settings > General > Data saver (Auto / On / Off): smaller photos and video frames, fewer background checks.
+    Auto turns it on when your device asks to save data or the connection is slow
+  - Gink on the web opens without internet (your chats are in your browser already) and loads faster: pages are
+    compressed and only downloaded again when they change
+- Agents keep going on the server when your connection drops, and their live steps pick up where they stopped (the
+  developer console, the API, the CLI and both SDKs); a run cut off by a server restart carries on by itself. The
+  apps' agent mode waits for the connection and goes on with the same step
+- Drag and drop any file -- or a whole folder -- anywhere on the chat. Files Gink can't fully read are still attached
+  and described: what they are and their size, what an archive or database holds, the words inside an old Office
+  file; TIFF, BMP, PSD and other pictures become pictures Gink can see. On the web, files over 4 MB go up in parts
+  that continue after a dropped connection (up to 100 MB), with their progress on the chip. Genie takes whole folders too
+- For developers: an Idempotency-Key on any POST, PUT, PATCH or DELETE gives a retry the first answer; chat streams
+  resume ("gink_resume", GET /v1/chat/completions/resume/{id}?from=N, "gink_resume_from"); agent events resume
+  (GET /v1/interactions/{id}/events?after=N); large files go up in parts (POST /v1/uploads, then upload_id in
+  /v1/files/read, /edit and /convert). The CLI and both SDKs (0.3.27) retry by themselves, resume chat_stream() /
+  chatStream() and agent streams, and upload large files in parts
+- The privacy policy says how long Gink's server keeps these: an answer being written, in memory only, 15 minutes at
+  most after it ends; a request's answer kept for a retry, in memory only, 10 minutes; a file sent in parts, encrypted
+  with a key only the server's memory holds, deleted after an hour unused
+
+## 0.1.172 (December 2026)
+
+- Gink shows its work: the steps it takes for an answer appear above it as it works, each with its own mark --
+  "Searching the web", "Opened youtube.com", "Watched the whole YouTube video", "Looked in OpenAlex: 5 papers" --
+  in the apps and on the web
+- Research beyond the open web: when a question needs it, Gink looks by itself in scholarly papers (OpenAlex, arXiv,
+  PubMed), books (Open Library, Project Gutenberg), a GitHub repository's commit history, openly licensed pictures
+  and sounds (Openverse), country data (World Bank) and public figures' profiles (Wikidata, Wikipedia). Every record
+  comes with its source, its relations (citations, subjects, a commit's parents, a person's occupations and awards)
+  and its licence, and the answer cites them. Settings > Capabilities > "Research beyond the web" turns it off
+- People: "who is Wangari Maathai?" gets what public sources say about a public figure, with sources. Gink still
+  never says who someone is from their face: it names a person in a photo only when the photo itself says who
+  (a caption, a name badge, a credit), and never looks up private people or where anyone lives
+- Whole videos from links: a YouTube link is watched from start to end, with what's said and when, so you can ask
+  about any moment of it (other video links: moments from across the video and the first 30 minutes of what's said)
+- Audio, like a messaging app and more:
+  - Voice notes and audio files you attach (MP3, WAV, M4A, OGG/Opus, FLAC, AMR...) are heard line by line with their
+    times -- ask what's said, summarise, translate
+  - Change them in their own format: "trim the first 5 seconds", "cut out the part where I cough", "speed it up",
+    "make it louder", "remove the background noise", "fade it out", "make it an MP3"
+  - "Make an MP3 saying welcome to the shop", "create a voice note for my team": spoken in Gink's natural voice,
+    as MP3, WAV, OGG, M4A or FLAC
+  - Any reply can be a voice note (the new Voice note button), and on the web a voice message gets a voice note back:
+    play, a waveform you can tap to jump, 1x / 1.5x / 2x, download
+- Live keeps watching (opt-in): with your screen or camera shared, Gink looks again when the picture changes and
+  speaks up; a question asked out loud is answered out loud, Gink waits until it has finished speaking before it
+  listens again, and the answer has a Copy button. Settings > Voice > "Keep watching in Live"
+- Agents: running code is on by default -- each Gink server checks its sandbox first and switches it on only when
+  that passes. Agents search, read pages and look in research sources by themselves when a task needs it
+- Developer console, rebuilt: answers are formatted (no more raw ** or ```), every answer and code block has a copy
+  button, the playground shows each step and can ask again or export the conversation, agents show a timeline of
+  what they did with their marks, a Run code option, and two new pages -- Research (records with their licences and
+  the register of sources) and Audio (speech in Gink's voices as MP3/OGG/WAV/M4A/FLAC; recordings heard with times)
+- Gink's own model: a written register of licensed sources (tools/gink_model/sources) -- books and long-form
+  writing, code with its full commit history, conversation and workflow records with people's opt-in, image, audio
+  and video archives -- each with a written licence; your own or bought data needs a signed licence (a template is
+  included). build_sources.py lets in only what the licences allow, keeps every record's metadata and relations,
+  and writes a datasheet and the credits; build_mix.py --sources adds them with a provenance file
+- For developers: POST /v1/research, GET /v1/sources, "gink_research" in chat; /v1/audio/speech in MP3, Opus, AAC,
+  FLAC or WAV; audio in /v1/files/edit, /convert (a video's sound too) and /make; the research_sources agent tool;
+  gink research, gink sources and gink say -o note.ogg in the CLI; client.research() / gink.research() in both
+  SDKs (0.3.26)
+- The privacy policy now lists what these send and to whom (a shared YouTube video's address to Google's Gemini,
+  the words of a research search to the open sources, voice notes and audio files to Groq to be heard); the apps,
+  the web app, Genie and the console tell you once
+
+## 0.1.171 (December 2026)
+
+- Gink on the web does everything its menus offer -- nothing says "That's available in the Gink app" any more:
+  - + > Add photos or files opens your browser's file picker (it did nothing), for photos, videos and documents
+  - + > Morning briefing: your briefing in its own chat -- the weather where you are, today's plans from the tasks,
+    reminders and events your devices sync, the overdue ones, a headline, and the chats you were in the middle of
+    (with Continue). It also comes by itself each morning while Gink is open in a tab, at your briefing time or the
+    first time you open Gink that morning (until noon), and it's read aloud when that's on
+  - + > Tasks & reminders: the same tasks, reminders and events as in the apps, on the web too. Add one in your own
+    words ("remind me to call Ama at 5pm", "add buy seeds to my list"), tick it off, see the steps of a task, filter,
+    delete -- it syncs both ways. A reminder that comes due while Gink is open in a tab tells you, with Done. (Alarms
+    and timers ring on the phone or computer that set them.)
+  - + > Identify a song listens through your microphone for 8 seconds and says what's playing, in the chat
+  - + > Today's news, + > New chat and Media Studio work too
+  - Media Studio on the web, from the sidebar, the + menu or "Make an image": the ideas, styles and shapes, starting
+    from a photo, the images left today, and a gallery kept in your browser -- open, save, reuse the prompt, delete
+  - The Workspace's "Tasks and reminders" button, and a briefing's Continue links, open in the browser
+- Settings on the web: Test notification, the natural voice test, your profile photo (it follows you to the apps),
+  your city (or "Use my approximate location"), Use memories in answers, and the briefing's time and Try it now. The
+  AI knows the city you set, as in the apps
+- Fixes: messages at the start screen ("budget.pdf is over 20 MB") were invisible; another account signing in to the
+  same browser could still see the last one's memories and profile; a change made while Gink was syncing waited a
+  minute; Settings > Account could fail to open before its details arrived; the name you sign in with fills an empty
+  profile on the web, as in the apps; the apps' Tasks page is called Tasks & alarms again (not Workspace)
+- For developers: POST /v1/briefing (your briefing, with the weather for a city, your synced plans and a headline),
+  gink briefing in the CLI, and client.briefing() / gink.briefing() in both SDKs (0.3.25)
+
+## 0.1.170 (December 2026)
+
+- Long chats are read whole: Gink reads your whole chat in one go, however long it gets -- "This chat has grown too
+  long" is gone. When a chat is longer than the AI can take at once, its older messages are folded, never dropped:
+  your own words, and the details that matter for what you're asking now (names, numbers, amounts, dates, a phrase
+  in quotes, "what I said at the start", "message 12"), stay word for word, and the rest is summed up with the
+  number of each message. A very long message of yours is read by the parts that matter most
+- Opening a chat shows all of it, in the apps and on the web, and the CLI and Gink's agent read the whole chat too
+- Files stay with their chat: a document you attach once stays with the chat on your device, so later messages can
+  ask about it -- or change it -- without attaching it again. A chat's memory keeps names, numbers, amounts, dates and
+  choices exactly as they were written, with the message each one came from
+- Gink changes files in their own format: Word, Excel, PowerPoint, LibreOffice, CSV, text and code, PDFs (remove,
+  keep or turn pages, fill in a form, change its title) and pictures (resize, crop, turn, flip, black and white,
+  smaller, another format). Attach a file and say what to change ("replace 2025 with 2026 everywhere", "add a row
+  for transport: 120 in March", "translate the slides into French"), or ask about a file already in the chat. Its
+  look stays: a bold word stays bold, formulas keep working, a slide keeps its layout. Gink says what it changed and
+  gives you the new file; the chat keeps the newest version, so the next change builds on it
+- Another format in one message: "make it a PDF", "turn it into Word", "save it as Excel", "as a web page" -- and
+  pictures to PNG, JPG, WebP or PDF. Gink makes PowerPoint decks now (a slide for each heading), and an artifact's
+  menu downloads it as Word, PDF, Excel or PowerPoint
+- More files are read: RTF, e-books (EPUB), notebooks (.ipynb), emails (.eml) and ZIP archives, besides PDF, Word,
+  Excel, PowerPoint, LibreOffice, text and code
+- On your computer: Gink's agent reads any file in your home folder (a document's parts numbered, what a picture
+  shows), changes it in its own format after keeping a backup, and makes a copy in another format next to it
+- Gink Genie and the managed agents change documents and pictures in a project, make Word, PowerPoint, Excel and PDF
+  files, turn files into other formats and look at pictures
+- For developers: /v1/files/edit, /v1/files/convert and /v1/files/make, a document's numbered parts in
+  /v1/files/read (view), gink edit / convert / make in the CLI, and files.edit / convert / make in both SDKs (0.3.24)
+
 ## 0.1.169 (November 2026)
 
 - Projects in the Workspace: open Workspace in the sidebar to keep your work in projects of any kind -- work, school

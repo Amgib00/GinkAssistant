@@ -84,11 +84,14 @@ LaunchAgent implementation in services/launch_at_login.py), and About.
 """
 
 import asyncio
+import base64
 import time
 import json
 import os
+import shutil
 import sys
 import re
+import tempfile
 import uuid
 import datetime
 import itertools
@@ -258,7 +261,8 @@ def build_main_screen(app: toga.App, email: str):
     async def load_session(session_id: str):
         await web_chat.clear()
         push_chat_project(session_id)                      # its Workspace project, beside the wordmark (0.1.169)
-        history = brain.history.get_history(session_id)
+        from ..services.chat_reader import WHOLE_CHAT
+        history = brain.history.get_history(session_id, limit=WHOLE_CHAT)   # the whole chat (0.1.170: was the last 24)
         if history:                                         # all at once, then a smooth glide to the end
             await web_chat.load_chat(history, _new_message_id)
         else:
@@ -587,6 +591,8 @@ def build_main_screen(app: toga.App, email: str):
         else:
             await view.add_user_message(message)
         brain.history.save_message(sid, "user", saved_message)
+        if attachments and hasattr(brain, "keep_chat_files"):
+            brain.keep_chat_files(sid, attachments)      # its files stay with the chat, for the next messages (0.1.170)
         refresh_sidebar()
 
         # One reply row per answer, with a centred spinner whose label says what
@@ -1590,6 +1596,10 @@ def build_main_screen(app: toga.App, email: str):
             set_voice_status(f"Now using {_model_entry(value)['name']}")
         elif kind == "attach_data" and isinstance(value, dict):
             await add_attachment(lambda: att_svc.load_data_url(value.get("data", ""), value.get("name", "file")))
+        elif kind == "attach_file":          # (0.1.173) the web app's: a file handed over as itself -- the apps get data
+            pass
+        elif kind == "attach_part" and isinstance(value, dict):       # (0.1.175) a big file dropped here, in pieces
+            await take_part(value)
         elif kind == "attach_video" and isinstance(value, dict):      # the page took a few frames from a video (0.1.162)
             if value.get("error"):
                 set_voice_status(att_svc.video_problem(str(value.get("name") or "That video"), str(value.get("error"))))
@@ -1651,6 +1661,8 @@ def build_main_screen(app: toga.App, email: str):
                 set_voice_status(f"Saved to {saved}")
         elif kind in ("file_open", "file_save", "file_thumb") and value:
             await file_action(kind.split("_")[1], str(value))
+        elif kind == "make_file" and isinstance(value, dict):
+            await make_file_from_page(value)             # an artifact as Word, PDF, Excel or PowerPoint (0.1.170)
         elif kind == "feedback" and isinstance(value, dict):
             token = getattr(app, "session_token", None)
             if token:
@@ -1703,6 +1715,15 @@ def build_main_screen(app: toga.App, email: str):
             branch_to_new_chat(int(value))
         elif kind == "read_aloud" and value:
             await voice_bridge.speak(value, voice_key=selected_voice["value"])
+        elif kind == "voice_note" and isinstance(value, dict) and value.get("id"):     # a reply as a voice note (0.1.172)
+            msg_id = str(value["id"])
+            await web_chat._js(f"window.voiceNoteBusy && voiceNoteBusy({json.dumps(msg_id)}, true)")
+            raw, mime, why = await voice_bridge.voice_note(str(value.get("text") or ""), selected_voice["value"])
+            if raw:
+                await web_chat._js(f"window.voiceNoteBusy && voiceNoteBusy({json.dumps(msg_id)}, false)")
+                await web_chat.add_voice_note(msg_id, f"data:{mime};base64," + base64.b64encode(raw).decode(), autoplay=True)
+            else:
+                await web_chat._js(f"window.voiceNoteBusy && voiceNoteBusy({json.dumps(msg_id)}, false, {json.dumps(why)})")
         elif kind == "wake_chip":                      # the "Hey Gink" chip: its settings
             open_settings(panel="voice")
         elif kind == "birth_year" and value:            # the one-time question (accounts without one)
@@ -1720,6 +1741,8 @@ def build_main_screen(app: toga.App, email: str):
             {"settings": open_settings, "tasks": open_tasks, "media": open_media_studio,
              "livetv": open_live_tv, "pro": open_pro, "genie": open_genie}.get(value, lambda: None)()
         elif kind == "live_ask" and isinstance(value, dict) and value.get("data"):   # Live camera: this frame + question
+            if value.get("spoken"):                     # asked out loud: answered out loud (0.1.172)
+                _voice_msg["reply"] = True
             await add_attachment(lambda: att_svc.load_data_url(value["data"], value.get("name") or "live.jpg"))
             await send_query(str(value.get("question") or "What is this?")[:2000])
         elif kind == "camera":                          # Live can't run here: one photo (the page wrote the request)
@@ -1831,6 +1854,73 @@ def build_main_screen(app: toga.App, email: str):
         except Exception as exc:
             set_voice_status(f"Couldn't attach that file ({exc.__class__.__name__}).")
         await web_chat.set_attachments([a.chip() for a in pending_attachments])
+
+    dropped = {}                                             # a big file arriving from the page in pieces (0.1.175)
+
+    def dropped_folder() -> str:
+        """Where big dropped files are kept on this device (the app's cache; a day later they're cleared)."""
+        try:
+            base = str(app.paths.cache)
+        except Exception:
+            base = tempfile.gettempdir()
+        folder = os.path.join(base, "dropped")
+        os.makedirs(folder, exist_ok=True)
+        for old in os.listdir(folder):
+            here = os.path.join(folder, old)
+            try:
+                if time.time() - os.path.getmtime(here) > 86400:
+                    shutil.rmtree(here) if os.path.isdir(here) else os.remove(here)
+            except OSError:
+                pass
+        return folder
+
+    async def take_part(v: dict):
+        """A piece of a big file dropped on the window (0.1.175): written to the device in order; when the last one is
+        here, it's read like a file picked with + (any size: services/big_files.py)."""
+        key = str(v.get("id") or "")[:40]
+        name = os.path.basename(str(v.get("name") or "file").replace("\\", "/"))[:120] or "file"
+        got = dropped.get(key)
+        try:
+            size, offset = int(v.get("size") or 0), int(v.get("offset") or 0)
+        except (TypeError, ValueError):
+            return
+        if v.get("error") or v.get("cancel"):
+            if got:
+                dropped.pop(key, None)
+                shutil.rmtree(os.path.dirname(got["path"]), ignore_errors=True)
+            if v.get("error"):
+                set_voice_status(f"Gink couldn't open {name} here.")
+            return
+        if got is None:
+            if offset:
+                return                                       # a piece of a file that was given up on
+            folder = dropped_folder()
+            if shutil.disk_usage(folder).free - size < 512 * 1024 * 1024:
+                set_voice_status(f"There isn't room on this device for {name}.")
+                await web_chat.set_attachments([a.chip() for a in pending_attachments])
+                return
+            safe = re.sub(r"[^\w.() -]", "_", name).rstrip(". ") or "file"
+            own = os.path.join(folder, re.sub(r"\W", "", key) or "drop")      # each dropped file in a folder of its own
+            os.makedirs(own, exist_ok=True)
+            got = dropped[key] = {"path": os.path.join(own, safe + ".part"), "size": size, "at": 0, "name": safe}
+            open(got["path"], "wb").close()
+        if offset != got["at"]:
+            return
+        import base64 as _b64
+        data = _b64.b64decode(str(v.get("data") or ""))
+        with open(got["path"], "ab") as f:
+            f.write(data)
+        got["at"] += len(data)
+        if got["at"] >= got["size"] or v.get("last"):
+            dropped.pop(key, None)
+            path = got["path"]
+            final = os.path.join(os.path.dirname(path), got["name"])
+            try:
+                os.replace(path, final)                       # its own name: what Gink and the chip show
+                path = final
+            except OSError:
+                pass
+            await add_attachment(lambda: att_svc.load_path(path))
 
     async def take_photo(mode: str = "ask"):
         """Camera where Live can't run in this window: the system camera takes one photo, attached like any picture
@@ -2041,7 +2131,7 @@ def build_main_screen(app: toga.App, email: str):
             start_project_chat(pid, str(v.get("text") or ""))
 
     async def pick_files():
-        exts = sorted(e.lstrip(".") for e in att_svc.IMAGE_EXT | att_svc.TEXT_EXT | att_svc.VIDEO_EXT | att_svc.DOC_EXT)
+        exts = None                       # (0.1.175) any file, any size: a big one is read in pieces where it is
         paths = None
         try:
             paths = await app.main_window.dialog(toga.OpenFileDialog(
@@ -2101,9 +2191,16 @@ def build_main_screen(app: toga.App, email: str):
         old_sync.stop()
 
     def on_sync_status(text: str):
+        offline = text.startswith("Offline")
+        if offline != getattr(app, "_offline", False):          # the connection line (0.1.173): offline / back online
+            app._offline = offline
+            asyncio.create_task(web_chat.set_connection("offline" if offline else "online"))
         if text == "Synced":
             text = "Synced \u2713"
         asyncio.create_task(web_chat.set_sync_status(text))
+
+    # an answer that waits for the connection says so on the connection line (0.1.173, groq_worker._pick_up)
+    brain.on_connection = lambda state: asyncio.ensure_future(web_chat.set_connection(state))
 
     def on_remote_change(counts: dict):
         refresh_sidebar()
@@ -2169,6 +2266,8 @@ def build_main_screen(app: toga.App, email: str):
     _songs.server["fn"] = lambda: (app.state.base_url, getattr(app, "session_token", None))
     app.image_service = images
     app.task_runner.files_dir = files_dir
+    brain.files_dir = files_dir                          # files Gink changes in a chat land here too (0.1.170)
+    app.task_runner.see_picture = brain.see_picture       # read_file on a picture: what it shows
 
     async def make_image(prompt, aspect):
         try:
@@ -2292,6 +2391,24 @@ def build_main_screen(app: toga.App, email: str):
                 set_voice_status(f"Saved to {saved}")
 
     app.gink_file_action = file_action          # Media Studio uses the same Open / Save as
+
+    async def make_file_from_page(value: dict):
+        """An artifact as a file in another format (the viewer's "Download as Word / PDF / Excel / PowerPoint"):
+        made here, kept in Gink's files, then saved where the person chooses."""
+        from ..services import file_maker
+        fmt = str(value.get("format") or "").lower()
+        title = str(value.get("title") or "Gink file")[:100]
+        rows = value.get("rows") if isinstance(value.get("rows"), list) else None
+        try:
+            made = await asyncio.get_running_loop().run_in_executor(
+                None, file_maker.make_file, files_dir, fmt, title, str(value.get("content") or ""), rows)
+        except file_maker.FileMakerError as exc:
+            set_voice_status(str(exc))
+            return
+        except Exception as exc:
+            set_voice_status(f"Couldn't make the file ({type(exc).__name__}).")
+            return
+        await file_action("save", made.name)
     brain.city_fn = lambda: prefs.city(app)
 
     screen_token = object()
@@ -2652,7 +2769,7 @@ def build_main_screen(app: toga.App, email: str):
         pause_wake() if on else resume_wake()
     voice_bridge.on_speaking = _on_speaking
 
-    VOICE_EVENTS = {"voice_toggle", "voice_start", "dictate", "read_aloud", "voice_preview", "voice_message"}
+    VOICE_EVENTS = {"voice_toggle", "voice_start", "dictate", "read_aloud", "voice_preview", "voice_message", "voice_note"}
 
     async def check_family():
         """Age and parental controls: the one-time birth-year question; and if a parent turned voice

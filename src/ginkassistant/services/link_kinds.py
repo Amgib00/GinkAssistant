@@ -562,10 +562,14 @@ def describe(info: Dict[str, object], n: int, code: str, limit: int = 12000) -> 
         lines.append("The pictures' descriptions (by the author): " + str(info["alt"]))
     if info.get("seen"):
         lines.append("What its picture shows (Gink looked at it): " + str(info["seen"]))
-    if info.get("watched"):
+    if info.get("watched") and info.get("whole"):      # watched whole by the video model, with times (0.1.172)
+        lines.append("What it shows from start to end (Gink watched the whole video, with times): " + str(info["watched"]))
+    elif info.get("watched"):
         lines.append(f"What it shows from start to end (Gink watched it -- {info.get('frames') or 'its'} frames from across "
                      "the whole video): " + str(info["watched"]))
-    if info.get("heard"):
+    if info.get("heard") and info.get("whole"):
+        lines.append("What's said in it, start to end (Gink listened to all of it, with times): " + str(info["heard"]))
+    elif info.get("heard"):
         lines.append("What's said in it (Gink listened" + (f", to the first {int(info['heard_upto']) // 60} minutes"
                                                             if info.get("heard_upto") else "") + "): " + str(info["heard"]))
     if info.get("transcript"):

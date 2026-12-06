@@ -107,3 +107,43 @@ Agents (managed agents, scheduled tasks and the apps' agent) SHALL open links wi
 #### Scenario: An agent opens a PDF
 - **WHEN** a managed agent is asked to summarise a linked PDF
 - **THEN** its read_page step returns the PDF's text
+
+### Requirement: Any file on this computer
+The apps' agent SHALL read any file in the person's home folder (a document's parts numbered, a picture described), change it in its own format only after keeping a backup, never in hidden or system folders, and make a copy in another format next to it.
+
+#### Scenario: A budget on the computer
+- **WHEN** someone asks the agent to add a taxi row to ~/Documents/budget.xlsx
+- **THEN** the row is added, its formulas keep working, and the old version is kept in file backups
+
+### Requirement: Code tools on, checked first
+Running code (Python and JavaScript in Gink's sealed sandbox) SHALL be on by default for agents, and SHALL run nothing
+for anyone until the server's own self-check of each runtime has passed; the server owner can still turn it off.
+
+#### Scenario: A fresh server
+- **WHEN** a Gink server starts with its runtimes installed
+- **THEN** it checks each runtime once, and agents get the code tool only for the languages that passed
+
+### Requirement: Agents research by themselves
+Agents that may use the web SHALL search, read pages and look in research sources (research_sources) by themselves
+when a task needs it, and each step SHALL be shown as it happens.
+
+#### Scenario: A report with sources
+- **WHEN** an agent is asked for a report on rain gardens with sources
+- **THEN** its steps show research_sources and web_search, and the report cites the records with their licences
+
+### Requirement: Agents keep going when the connection drops
+A managed agent run SHALL keep going on the server when the device that started it loses its connection, and its live
+steps SHALL be picked up again from where they stopped (GET /v1/interactions/{id}/events?after=N; the console's
+/dev/interactions/{id}/events). Starting a run again with the same Idempotency-Key SHALL give the same run.
+
+#### Scenario: The console loses its connection mid-run
+- **WHEN** the console's connection drops after 3 steps of a 7-step run and comes back
+- **THEN** the timeline goes on from step 4 and shows the answer when the run ends
+
+### Requirement: Agents carry on after a server restart
+A run that a server restart interrupted SHALL carry on by itself from its last saved step, once and within 30
+minutes; the apps' agent mode SHALL wait for the connection and go on with the same step.
+
+#### Scenario: A deploy during a run
+- **WHEN** the server restarts while a run is on its fifth step
+- **THEN** the run goes on from that step and finishes, and its steps say it carried on after a restart

@@ -66,8 +66,9 @@ def test_files_are_read_through_the_api_as_a_file_or_as_json(api):
     assert r.status_code == 200 and "School fees\t250000\t2027-01-15\tTRUE" in r.json()["text"]
     r = c.post("/v1/files/read", headers=h, json={"name": "notes.md", "base64": base64.b64encode("# Kumasi trip\nBring rain boots".encode()).decode()})
     assert r.json()["text"] == "# Kumasi trip\nBring rain boots" and r.json()["pages"] is None
+    exe = c.post("/v1/files/read", headers=h, json={"name": "x.exe", "base64": "aGk="}).json()   # any file (0.1.173): described
+    assert exe["kind"] == "text" and exe["text"].startswith("[x.exe: a Windows program, 2 B.")
     for body, status, code in (({"name": "x.md"}, 400, "invalid_file"), ({"name": "x.png", "base64": "aGk="}, 400, "unsupported_file"),
-                               ({"name": "x.exe", "base64": "aGk="}, 400, "unreadable_file"),
                                ({"name": "x.md", "base64": "%%%"}, 400, "invalid_file")):
         r = c.post("/v1/files/read", headers=h, json=body)
         assert (r.status_code, r.json()["error"]["code"]) == (status, code), body

@@ -613,3 +613,41 @@ async def speak(text: str, voice_key: str = "Female (Jenny)",                   
     if blocked[0]:
         return
     return await _speak_any(text, voice_key, on_amplitude)
+
+
+VOICE_NOTE_CHARS = 1500
+
+
+async def voice_note(text: str, voice_key: str = "Female (Jenny)") -> tuple:
+    """A reply as a voice note (0.1.172): (audio bytes, its type, "") in the natural voice from YOUR Gink server -- or
+    (b"", "", why) when it can't be made (parental controls, signed out, the day's voice time used)."""
+    if blocked[0]:
+        return b"", "", blocked[0]
+    plain = _speakable(text or "")
+    if not plain:
+        return b"", "", "There's nothing to say aloud in that reply."
+    if len(plain) > VOICE_NOTE_CHARS:                    # its first part, ending at a sentence
+        cut = plain[:VOICE_NOTE_CHARS]
+        end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+        plain = cut[:end + 1] if end > 200 else cut
+    base_fn, token_fn = cloud.get("base_url_fn"), cloud.get("token_fn")
+    base, token = (base_fn() if base_fn else ""), (token_fn() if token_fn else "")
+    if not base or not token:
+        return b"", "", "Sign in to Gink to make voice notes."
+    try:
+        import base64 as _b64
+        import httpx
+        async with httpx.AsyncClient(timeout=60) as c:
+            r = await c.post(f"{base.rstrip('/')}/voice/speak", headers={"Authorization": f"Bearer {token}"},
+                             json={"text": plain, "persona": voice_key})
+        if r.status_code != 200:
+            try:
+                err = r.json().get("error") or {}
+                why = err.get("message") or r.json().get("detail") or ""
+            except Exception:
+                why = ""
+            return b"", "", why or "The natural voice isn't available right now."
+        j = r.json()
+        return _b64.b64decode(j.get("audio_b64") or ""), j.get("mime_type") or "audio/wav", ""
+    except Exception as exc:
+        return b"", "", f"Couldn't reach the Gink server ({exc.__class__.__name__})."

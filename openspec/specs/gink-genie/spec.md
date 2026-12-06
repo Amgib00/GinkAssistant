@@ -271,3 +271,34 @@ Gink Genie SHALL keep PDF, Word, Excel, PowerPoint and LibreOffice files added t
 #### Scenario: Writing over a document
 - **WHEN** Genie tries to write text into menu.pdf
 - **THEN** it is refused and told to write a text file instead
+
+### Requirement: Documents and pictures in their own format
+Gink Genie and the managed agents SHALL read a document's numbered parts, change documents (edit_document) and pictures (edit_picture) in their own format, make Word, PowerPoint, Excel, PDF and other files (make_document), turn files into other formats (convert_file) and see what a picture shows (look_at_picture, allowed in plan mode); a file made from another SHALL be listed among the files changed.
+
+#### Scenario: A board pack
+- **WHEN** someone asks Genie to update docs/report.docx to 2026 and make a PDF of it
+- **THEN** report.docx is changed in place and docs/report.pdf is created
+
+### Requirement: Long fixes survive a dropped connection
+A Genie request whose connection drops while Genie works SHALL be picked up again by itself when the connection is
+back (the same Idempotency-Key gives the request's own result, without doing the work twice), with its live steps
+shown meanwhile. Files and whole folders SHALL be accepted by dropping them anywhere on Genie.
+
+#### Scenario: Fixing a big project on mobile data
+- **WHEN** the connection drops for two minutes while Genie fixes 12 files
+- **THEN** Genie shows the finished fix when the connection is back, and nothing is changed twice
+
+### Requirement: Maps in Genie
+Genie's answers SHALL show maps as Gink's full map in a frame, and pages Genie makes SHALL be able to show Gink's map in a frame with real places, never a map library from the internet.
+
+#### Scenario: A page with a map
+- **WHEN** someone asks Genie for a page for a shop in Accra with a map
+- **THEN** the page shows Gink's map of the shop in a frame
+
+### Requirement: Big ZIPs in Genie
+Gink Genie SHALL import a ZIP over 8 MB by sending it in parts first and unpacking it on the server, as big as an
+upload, within the project's own limits; GitHub imports SHALL be spooled to disk past 16 MB, up to 200 MB.
+
+#### Scenario: A 300 MB project
+- **WHEN** someone adds a 300 MB ZIP of a website to a Genie project
+- **THEN** it goes up in parts with its progress and its files are imported, node_modules and build folders left out

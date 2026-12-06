@@ -138,7 +138,7 @@ def main():
 
     from datasets import Dataset
     from trl import SFTConfig, SFTTrainer
-    texts = [render(tokenizer, r["messages"], r.get("tools") or tools) for r in train_rows]   # a line's own tools (build_mix.py)
+    texts = [render(tokenizer, r["messages"], r["tools"] if "tools" in r else tools) for r in train_rows]   # a line's own tools ([]: none)
     longest = max(len(tokenizer(t)["input_ids"]) for t in texts[:50])
     print(f"Example length: up to ~{longest} tokens (max {a.max_len}).")
     cfg = dict(dataset_text_field="text", per_device_train_batch_size=a.batch,

@@ -28,11 +28,21 @@ const { frames, duration } = await videoFrames(fileInput.files[0]);             
 console.log(await gink.watch(frames, { duration, question: "what happens here?" })); // about a video (Gink Pro)
 const news = await gink.news();                                                    // today's stories, with their videos
 for (const n of news) console.log(n.source, n.title, n.video);                    // { kind: "youtube", id } | { kind: "file", url }...
+const brief = await gink.briefing({ city: "Accra, Ghana" });                       // your morning briefing (0.1.171)
+const papers = await gink.research("microplastics in drinking water", { kinds: "papers" });   // with licences (0.1.172)
+for (const r of papers) console.log(r.title, r.url, r.license.name);
+const note = await gink.audio.speech("See you at 6!", { format: "opus" });           // a voice note (Ogg/Opus)
+console.log(brief.markdown);                                                       // weather, today's plans, a headline
 const mem = await gink.chatMemory(messages, { memory: mem0 });                     // a conversation's own memory
 // keep { role: "system", content: mem.system_message } at the top once older messages no longer fit
 const reel = await gink.readLink("https://www.facebook.com/reel/2322629778521786");  // a link, opened by Gink
 console.log(reel.kind, reel.author, reel.text, reel.seen);                           // "reel", who, caption, its picture
 const sheet = await gink.readFile(fileInput.files[0]);                              // PDF, Word, Excel, PowerPoint...
+const fixed = await gink.files.edit(docBytes, { name: "report.docx", instruction: "replace 2025 with 2026 everywhere" });
+console.log(fixed.changes, fixed.summary); const newDoc = fixed.bytes();             // the same format, its look kept
+const exact = await gink.files.edit(xlsxBytes, { name: "budget.xlsx", edits: [{ op: "set", at: "Budget!B4", value: "=SUM(B2:B3)" }] });
+const pdf = (await gink.files.convert(docBytes, "pdf", { name: "report.docx" })).bytes();   // pdf, docx, pptx, md, csv, png...
+const deck = await gink.files.make("pptx", "Harvest plan", { content: "## Week 1\n- Clear the field\n## Week 2\n- Plant" });
 const site = await gink.websites.create("A page for Kofi's tailoring shop in Kumasi"); // hosted by Gink: site.url
 const made = await gink.chat("Chart my sales by month", { gink_artifacts: true, gink_fit: true });
 for (const a of gink.artifacts(made)) console.log(a.kind, a.filename);   // page, react, chart, table, slides, ...
@@ -56,6 +66,28 @@ Scheduled agents: `await gink.schedules.create({ input: "Update report.md with t
 
 Webhooks: pass `webhook_url` to interactions or schedules; in your server,
 `const event = await verifyWebhook(rawBody, req.headers["gink-signature"], secret)` (`import { verifyWebhook } from "gink-ai"`).
+
+Places and the full map (0.1.174): `const found = await gink.places.nearby("pharmacies", { near: "Yaba, Lagos" })`
+(real places from OpenStreetMap, nearest first, with whether each is open now), `await gink.places.details(found.places)`
+(hours, address, phone, website, a photo with its credit -- a rating only when the server has a ratings source, never
+made up) and `gink.places.mapUrl(found)` -- the full map in a browser (`import { mapUrl } from "gink-ai"` works too).
+
+Slow or dropping connections: every call is tried again by itself after a dropped connection or while the server
+restarts, with an `Idempotency-Key`, so the server does it once (`new Gink({ maxRetries: 6, retryFor: 600000 })` for
+more patience). `for await (const piece of gink.chatStream("Explain how a mobile-money transfer works"))` picks up where
+the answer stopped; `gink.interactions.events(id, { after: 12 })` gives an agent's steps after the 12th; files over
+4 MB go up in parts that carry on (`await gink.uploads.create(file)`).
+
+Big files and archives (0.1.175): any file up to 2 GB -- a File from an `<input>`, or in Node a path -- goes up piece by
+piece (`onProgress(sent, total)`; the same file again carries on where it stopped) and is read in pieces on the server:
+
+```js
+const found = await gink.files.read("site-backup-2026.tar.gz", { onProgress: (sent, total) => console.log(sent, total) });
+console.log(found.text);                                    // what's in it, its README read, the list of files
+const named = await gink.uploads.entries(found.upload_id, { mentioned: "what does wp-config.php set?" });
+const one = await gink.uploads.entry(found.upload_id, named.data[0].path);         // read the way Gink reads any file
+const logo = await gink.uploads.download(found.upload_id, "backup/uploads/logo.png");   // a Blob, as it is
+```
 
 Keep your API key on your server: never in a web page anyone can open.
 Guide: https://gink-server.onrender.com/developers/agents

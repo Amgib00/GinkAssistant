@@ -5,60 +5,186 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Gink Developer Console</title>
 <style>
-  :root { --bg:#F6F7F4; --side:#EEF1EC; --card:#FFFFFF; --text:#151D23; --muted:#5D6B64; --line:#E1E5E0; --accent:#3F7D12;
-          --lime:#A8F03C; --ok:#2E7D32; --warn:#B26A00; --bad:#C42B1C; --code:#F1F3EF; --c1:#3F7D12; --c2:#C26A00; --c3:#2F6FB3; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0F1519; --side:#141C21; --card:#18222A; --text:#E9EFEA; --muted:#9AABA3;
-          --line:rgba(233,239,234,.12); --accent:#A8F03C; --ok:#7BD88F; --warn:#FFB547; --bad:#FF8A80; --code:#0F171C;
-          --c1:#A8F03C; --c2:#FFB547; --c3:#7DB7FF; } }
+  /* Gink Developer Console (0.1.172): a dark instrument rail, a clear working surface, Gink's lime for what you act on */
+  :root { color-scheme: light dark;
+    --bg:#F2F5F4; --surface:#FFFFFF; --surface-2:#F7F9F8; --text:#11181B; --muted:#5A6A66; --line:#DCE3E0; --line-2:#E8EDEB;
+    --side:#0D171A; --side-2:#16242A; --side-text:#CFDAD6; --side-muted:#7C908A;
+    --accent:#2C670C; --lime:#B5F04A; --lime-ink:#132308; --ice:#3B87AF; --ok:#22803A; --warn:#A86200; --bad:#C42B1C;
+    --code:#0E171B; --code-text:#DCE6E2; --code-line:rgba(255,255,255,.09); --chip:#EEF3F1;
+    --c1:#2C670C; --c2:#C26A00; --c3:#3B87AF;
+    --shadow:0 1px 2px rgba(13,23,26,.05), 0 10px 28px -20px rgba(13,23,26,.28);
+    --font:ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+    --mono:ui-monospace,"SF Mono","Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace; }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg:#0A1113; --surface:#111A1D; --surface-2:#0D1518; --text:#E6EEEB; --muted:#93A49F; --line:rgba(230,238,235,.11); --line-2:rgba(230,238,235,.06);
+    --side:#060E10; --side-2:#12202A; --accent:#B5F04A; --ok:#7BD88F; --warn:#FFB547; --bad:#FF8A80; --code:#060E11; --chip:rgba(230,238,235,.07);
+    --c1:#B5F04A; --c2:#FFB547; --c3:#7DB7FF; --shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 12px 30px -22px rgba(0,0,0,.8); } }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:14.5px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
-  a { color:var(--accent); }
-  .shell { display:grid; grid-template-columns:232px 1fr; min-height:100vh; }
-  aside { background:var(--side); border-right:1px solid var(--line); padding:18px 12px; position:sticky; top:0; height:100vh;
-          display:flex; flex-direction:column; gap:4px; overflow:auto; }
-  .brand { display:flex; align-items:center; gap:8px; font-weight:800; font-size:17px; padding:4px 10px 14px; }
-  .brand .dot { width:22px; height:22px; border-radius:7px; background:#151D23; display:grid; place-items:center; color:var(--lime); font-size:13px; }
-  .brand small { font-weight:600; color:var(--muted); font-size:12px; }
-  nav a { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:9px; color:var(--text); text-decoration:none; font-weight:550; }
-  nav a:hover { background:rgba(127,127,127,.10); }
-  nav a.on { background:var(--card); box-shadow:0 1px 2px rgba(0,0,0,.06); }
-  nav .grp { font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); padding:14px 10px 4px; font-weight:700; }
-  .who { margin-top:auto; padding:10px; font-size:12.5px; color:var(--muted); border-top:1px solid var(--line); }
-  main { padding:26px 32px 60px; max-width:1180px; width:100%; }
-  h1 { font-size:24px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 20px; }
-  h2 { font-size:16px; margin:26px 0 10px; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14.5px/1.55 var(--font); -webkit-font-smoothing:antialiased; }
+  a { color:var(--accent); text-underline-offset:2px; }
+  :focus-visible { outline:2px solid var(--ice); outline-offset:2px; }
+  .shell { display:grid; grid-template-columns:244px 1fr; min-height:100vh; }
+  aside { background:var(--side); color:var(--side-text); padding:18px 12px; position:sticky; top:0; height:100vh;
+          display:flex; flex-direction:column; gap:2px; overflow:auto; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:760; font-size:16.5px; padding:4px 10px 18px; color:#F2F7F5; letter-spacing:-.01em; }
+  .brand .dot { width:28px; height:28px; border-radius:9px; background:var(--lime); display:grid; place-items:center; color:var(--lime-ink); font-size:15px;
+                box-shadow:0 0 0 1px rgba(255,255,255,.08), 0 6px 18px -6px rgba(181,240,74,.55); }
+  .brand small { font-weight:600; color:var(--side-muted); font-size:12px; letter-spacing:0; }
+  nav { display:flex; flex-direction:column; gap:1px; }
+  nav a { position:relative; display:flex; align-items:center; gap:11px; padding:8px 10px; border-radius:10px; color:var(--side-text);
+          text-decoration:none; font-weight:560; font-size:14px; }
+  nav a svg { width:17px; height:17px; flex:none; opacity:.78; }
+  nav a:hover { background:rgba(255,255,255,.06); color:#fff; }
+  nav a.on { background:rgba(255,255,255,.09); color:#fff; }
+  nav a.on::before { content:""; position:absolute; left:-12px; top:8px; bottom:8px; width:3px; border-radius:0 3px 3px 0; background:var(--lime); }
+  nav a.on svg { opacity:1; color:var(--lime); }
+  nav .grp { font-size:11.5px; color:var(--side-muted); padding:16px 10px 5px; font-weight:650; }
+  nav .ext { margin-left:auto; opacity:.55; font-size:12px; }
+  .who { margin-top:auto; padding:12px 10px 4px; font-size:12.5px; color:var(--side-muted); border-top:1px solid rgba(255,255,255,.07); }
+  main { padding:30px 36px 72px; max-width:1200px; width:100%; }
+  h1 { font-size:26px; line-height:1.15; margin:0 0 6px; letter-spacing:-.02em; font-weight:740; }
+  .sub { color:var(--muted); margin:0 0 22px; max-width:72ch; }
+  h2 { font-size:15.5px; margin:28px 0 10px; letter-spacing:-.005em; font-weight:680; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
-  .k { color:var(--muted); font-size:12.5px; } .v { font-size:26px; font-weight:780; line-height:1.25; } .s { color:var(--muted); font-size:12.5px; }
-  button, .btn { font:inherit; font-weight:650; border:0; border-radius:999px; padding:8px 15px; cursor:pointer; background:var(--text); color:var(--bg); text-decoration:none; display:inline-block; }
-  button.ghost { background:transparent; color:var(--text); box-shadow:inset 0 0 0 1.5px var(--line); }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:18px; box-shadow:var(--shadow); }
+  .card + .card { margin-top:12px; }
+  .grid .card + .card, .two .card + .card, .pg .card + .card { margin-top:0; }
+  .k { color:var(--muted); font-size:12.5px; font-weight:560; } .v { font-size:27px; font-weight:740; line-height:1.25; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .s { color:var(--muted); font-size:12.5px; }
+  button, .btn { font:inherit; font-weight:650; font-size:14px; border:0; border-radius:999px; padding:8px 16px; cursor:pointer;
+                 background:var(--lime); color:var(--lime-ink); text-decoration:none; display:inline-flex; align-items:center; gap:7px;
+                 box-shadow:0 1px 0 rgba(255,255,255,.35) inset, 0 1px 2px rgba(19,35,8,.18); transition:transform .12s ease, filter .12s ease; }
+  button:hover, .btn:hover { filter:brightness(.97); }
+  button:active { transform:translateY(1px); }
+  button.ghost, .btn.ghost { background:transparent; color:var(--text); box-shadow:inset 0 0 0 1.5px var(--line); }
+  button.ghost:hover { box-shadow:inset 0 0 0 1.5px var(--muted); filter:none; }
   button.danger { background:transparent; color:var(--bad); box-shadow:inset 0 0 0 1.5px var(--line); }
-  button:disabled { opacity:.5; cursor:default; }
-  input, select, textarea { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:8px 11px; }
-  textarea { width:100%; font-family:ui-monospace,Menlo,monospace; font-size:13px; }
-  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:8px 8px; border-top:1px solid var(--line); font-size:13.5px; vertical-align:top; }
-  th { color:var(--muted); font-weight:600; font-size:12.5px; } td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  button:disabled { opacity:.5; cursor:default; transform:none; }
+  .icon-btn { width:30px; height:30px; padding:0; justify-content:center; border-radius:9px; background:transparent; color:var(--muted); box-shadow:none; }
+  .icon-btn:hover { background:var(--chip); color:var(--text); filter:none; }
+  .icon-btn svg { width:16px; height:16px; }
+  .icon-btn.done { color:var(--ok); }
+  input, select, textarea { font:inherit; color:var(--text); background:var(--surface-2); border:1px solid var(--line); border-radius:11px; padding:8px 11px; }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--ice); box-shadow:0 0 0 3px rgba(59,135,175,.16); }
+  input[type=checkbox] { accent-color:var(--accent); width:15px; height:15px; vertical-align:-2px; }
+  textarea { width:100%; font-family:var(--mono); font-size:13px; line-height:1.5; }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:9px 8px; border-top:1px solid var(--line-2); font-size:13.5px; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12.5px; border-top:0; } td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  tbody tr:hover td { background:var(--surface-2); }
   .scroll { overflow-x:auto; }
-  .pill { border-radius:999px; padding:2px 9px; font-size:12px; font-weight:700; display:inline-block; }
-  .p-ok { background:rgba(46,125,50,.14); color:var(--ok); } .p-bad { background:rgba(196,43,28,.12); color:var(--bad); }
-  .p-run { background:rgba(178,106,0,.14); color:var(--warn); } .p-mute { background:rgba(127,127,127,.14); color:var(--muted); }
-  pre { background:var(--code); border:1px solid var(--line); border-radius:12px; padding:12px 14px; overflow:auto; font-size:12.8px; margin:8px 0; }
-  code { font-family:ui-monospace,Menlo,monospace; font-size:12.8px; }
+  .pill { border-radius:999px; padding:2px 9px; font-size:12px; font-weight:680; display:inline-block; }
+  .p-ok { background:rgba(34,128,58,.13); color:var(--ok); } .p-bad { background:rgba(196,43,28,.12); color:var(--bad); }
+  .p-run { background:rgba(168,98,0,.14); color:var(--warn); } .p-mute { background:var(--chip); color:var(--muted); }
+  pre { position:relative; background:var(--code); color:var(--code-text); border:1px solid var(--code-line); border-radius:13px;
+        padding:14px 16px; overflow:auto; font-size:12.8px; line-height:1.55; margin:10px 0; }
+  pre .copy-code { position:absolute; top:8px; right:8px; width:28px; height:28px; padding:0; justify-content:center; border-radius:8px;
+                   background:rgba(255,255,255,.08); color:#C9D6D2; box-shadow:none; opacity:.0; transition:opacity .15s; }
+  pre:hover .copy-code, pre:focus-within .copy-code, pre .copy-code.done { opacity:1; }
+  @media (hover:none) { pre .copy-code { opacity:1; } }
+  pre .copy-code svg { width:15px; height:15px; } pre .copy-code.done { color:var(--lime); }
+  code { font-family:var(--mono); font-size:12.8px; }
+  :not(pre) > code { background:var(--chip); border-radius:6px; padding:1px 5px; font-size:12.5px; }
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  .bar { height:8px; border-radius:999px; background:rgba(127,127,127,.18); overflow:hidden; } .bar i { display:block; height:100%; background:var(--accent); }
+  .bar { height:8px; border-radius:999px; background:var(--chip); overflow:hidden; } .bar i { display:block; height:100%; background:var(--accent); }
   .note { color:var(--muted); font-size:13px; } .err { color:var(--bad); min-height:20px; } .okmsg { color:var(--ok); }
   svg text { fill:var(--muted); font-size:11px; }
-  .pg { display:grid; grid-template-columns:300px 1fr; gap:14px; } .pg label { display:block; font-weight:600; font-size:13px; margin:12px 0 4px; }
-  .thread { min-height:280px; max-height:56vh; overflow:auto; display:flex; flex-direction:column; gap:10px; }
-  .msg { border-radius:12px; padding:10px 12px; white-space:pre-wrap; } .msg.u { background:var(--code); align-self:flex-end; max-width:85%; }
-  .msg.a { border:1px solid var(--line); } .msg .meta { color:var(--muted); font-size:12px; margin-top:6px; }
-  .tabs button { border-radius:8px; padding:5px 11px; } .tabs button.ghost.on { box-shadow:inset 0 0 0 1.5px var(--accent); }
-  .newkey { background:rgba(168,240,60,.12); border:1px solid var(--accent); border-radius:12px; padding:12px; margin-top:12px; }
+  .pg { display:grid; grid-template-columns:300px 1fr; gap:14px; align-items:start; } .pg label { display:block; font-weight:620; font-size:13px; margin:12px 0 5px; }
+  .pg label:first-child { margin-top:0; }
+  .thread { min-height:300px; max-height:60vh; overflow:auto; display:flex; flex-direction:column; gap:14px; padding:2px; }
+  .msg { border-radius:14px; padding:12px 14px; } .msg.u { background:var(--chip); align-self:flex-end; max-width:85%; white-space:pre-wrap; }
+  .msg.a { border:1px solid var(--line); background:var(--surface); }
+  .msg .meta { color:var(--muted); font-size:12px; margin-top:8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .msg .meta .sp { flex:1; }
+  .msg .acts { display:inline-flex; gap:2px; }
+  .md { overflow-wrap:anywhere; } .md > :first-child { margin-top:0; } .md > :last-child { margin-bottom:0; }
+  .md p { margin:0 0 10px; } .md ul, .md ol { margin:0 0 10px; padding-left:22px; } .md li { margin:2px 0; }
+  .md h1, .md h2, .md h3, .md h4 { font-size:15.5px; margin:14px 0 6px; } .md h1 { font-size:18px; }
+  .md table { margin:8px 0 12px; } .md blockquote { margin:8px 0; padding:2px 12px; border-left:3px solid var(--lime); color:var(--muted); }
+  .md a { word-break:break-word; }
+  .steps { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; }
+  .steps:empty { display:none; }
+  .chip { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:3px 10px 3px 8px; font-size:12px; font-weight:600;
+          background:var(--chip); color:var(--muted); }
+  .chip svg { width:13px; height:13px; }
+  .chip.on { color:var(--text); }
+  .tabs button { border-radius:9px; padding:5px 12px; font-size:13px; } .tabs button.ghost.on { box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--accent); }
+  .newkey { background:rgba(181,240,74,.12); border:1px solid rgba(44,103,12,.35); border-radius:13px; padding:14px; margin-top:12px; }
+  /* agents: each step as it happens */
+  .timeline { list-style:none; margin:6px 0 0; padding:0; position:relative; }
+  .timeline li { position:relative; padding:0 0 12px 38px; min-height:28px; }
+  .timeline li::before { content:""; position:absolute; left:13px; top:28px; bottom:0; width:2px; background:var(--line); }
+  .timeline li:last-child::before { display:none; }
+  .timeline .ic { position:absolute; left:0; top:0; width:28px; height:28px; border-radius:50%; display:grid; place-items:center;
+                  background:var(--chip); color:var(--text); }
+  .timeline .ic svg { width:15px; height:15px; }
+  .timeline li.now .ic { background:var(--lime); color:var(--lime-ink); }
+  .timeline .t { font-weight:620; font-size:13.5px; padding-top:4px; }
+  .timeline .r { color:var(--muted); font-size:12.5px; margin-top:2px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; cursor:pointer; }
+  .timeline .r.open { -webkit-line-clamp:unset; display:block; white-space:pre-wrap; }
+  .answer-head { display:flex; align-items:center; gap:8px; }
+  .answer-head h2 { margin:18px 0 8px; flex:1; }
+  .toggles { display:inline-flex; gap:14px; flex-wrap:wrap; align-items:center; }
+  .toggles label { display:inline-flex; align-items:center; gap:6px; font-size:13.5px; font-weight:560; }
+  .toggles label.off { opacity:.55; }
+  /* research */
+  .kinds { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 0; }
+  .kinds button { padding:5px 12px; font-size:12.5px; background:transparent; color:var(--text); box-shadow:inset 0 0 0 1.5px var(--line); }
+  .kinds button[aria-pressed=true] { background:var(--text); color:var(--bg); box-shadow:none; }
+  .rec { border-top:1px solid var(--line-2); padding:14px 0; } .rec:first-child { border-top:0; padding-top:4px; }
+  .rec .src { font-size:12px; color:var(--muted); font-weight:600; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .rec .ti { font-weight:680; font-size:15px; margin:3px 0; display:block; text-decoration:none; color:var(--text); }
+  .rec .ti:hover { color:var(--accent); }
+  .rec .by { color:var(--muted); font-size:13px; } .rec .sum { margin:6px 0 0; font-size:13.5px; }
+  .rec .rel { margin-top:8px; display:flex; flex-wrap:wrap; gap:6px; }
+  .lic { border-radius:7px; padding:1px 7px; font-size:11.5px; font-weight:700; background:rgba(59,135,175,.13); color:var(--ice); }
+  .lic.open { background:rgba(34,128,58,.13); color:var(--ok); }
+  /* audio */
+  audio { width:100%; margin-top:10px; }
+  .transcript { white-space:pre-wrap; font-family:var(--mono); font-size:13px; background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:12px; max-height:380px; overflow:auto; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; }
+  /* code blocks in answers (the server's formatter: a bar with the language, Copy and Download, then coloured code) */
+  .code-block { margin:10px 0; border-radius:13px; overflow:hidden; background:var(--code); border:1px solid var(--code-line); }
+  .code-block-bar { display:flex; align-items:center; gap:4px; padding:5px 8px 5px 14px; border-bottom:1px solid var(--code-line);
+                    color:#9FB1AB; font:600 12px/1.4 var(--font); }
+  .code-block-label { flex:1; }
+  .code-block-bar button { background:transparent; color:#CFDAD6; box-shadow:none; padding:4px 10px; font-size:12px; border-radius:7px; }
+  .code-block-bar button:hover { background:rgba(255,255,255,.08); filter:none; }
+  .code-block-body pre, .code-block-body .highlight pre { margin:0; border:0; border-radius:0; background:transparent; }
+  .code-block-body .highlight { background:transparent; }
+  .code-block-body span { font-size:inherit !important; font-weight:inherit; color:inherit; }
+  .code-block-body .k, .code-block-body .kd, .code-block-body .kn, .code-block-body .kr, .code-block-body .kc, .code-block-body .ow { color:#FF8FB8 !important; }
+  .code-block-body .s, .code-block-body .s1, .code-block-body .s2, .code-block-body .sb, .code-block-body .sd, .code-block-body .sa, .code-block-body .se { color:#B5F04A !important; }
+  .code-block-body .c, .code-block-body .c1, .code-block-body .cm, .code-block-body .cs, .code-block-body .ch { color:#7C908A !important; font-style:italic; }
+  .code-block-body .m, .code-block-body .mi, .code-block-body .mf, .code-block-body .mh { color:#FFB547 !important; }
+  .code-block-body .nf, .code-block-body .fm, .code-block-body .nc { color:#7DB7FF !important; }
+  .code-block-body .nb, .code-block-body .bp, .code-block-body .nt { color:#7DD3C0 !important; }
+  .code-block-body .na, .code-block-body .nd { color:#E5C07B !important; }
+  input[type=range] { accent-color:var(--accent); padding:0; border:0; background:transparent; }
+  #netline { position:fixed; z-index:2100; top:14px; left:50%; transform:translate(-50%,-8px); display:flex; align-items:center; gap:9px;
+             max-width:min(92vw,440px); padding:7px 15px 7px 12px; border-radius:999px; background:var(--surface); color:var(--text);
+             border:1px solid var(--line); box-shadow:var(--shadow); font-size:13px; opacity:0; pointer-events:none;
+             transition:opacity .2s ease, transform .2s ease; }
+  #netline.on { opacity:1; transform:translate(-50%,0); }
+  #netline i { width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; }
+  #netline.reconnecting i { background:var(--warn); animation:netpulse 1.4s ease-in-out infinite; }
+  #netline.online i { background:var(--ok); }
+  @keyframes netpulse { 50% { opacity:.3; } }
+  @media (prefers-reduced-motion: reduce) { #netline { transition:none; } #netline i { animation:none !important; } }
+  #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(16px); opacity:0; pointer-events:none; z-index:2000;
+           background:var(--text); color:var(--bg); border-radius:999px; padding:8px 16px; font-weight:620; font-size:13.5px; transition:opacity .18s, transform .18s; }
+  #toast.on { opacity:1; transform:translateX(-50%) translateY(0); }
   [hidden] { display:none !important; }
-  @media (max-width: 860px) { .shell { grid-template-columns:1fr; } aside { position:static; height:auto; flex-direction:row; flex-wrap:wrap; }
-    .who { display:none; } main { padding:18px; } .pg { grid-template-columns:1fr; } nav { display:flex; flex-wrap:wrap; } nav .grp { display:none; } }
+  @media (max-width: 960px) { .two { grid-template-columns:1fr; } }
+  @media (max-width: 860px) { .shell { grid-template-columns:1fr; } aside { position:static; height:auto; padding:12px; }
+    .brand { padding-bottom:10px; } nav { flex-direction:row; flex-wrap:wrap; } nav a { padding:7px 10px; } nav a.on::before { display:none; }
+    .who { display:none; } main { padding:20px 16px 60px; } .pg { grid-template-columns:1fr; } nav .grp { display:none; } }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
   /* phones: 16px text in boxes, or iPhone zooms the page in when you tap one (and stays zoomed) */
   @media (hover: none) and (pointer: coarse) { input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, select { font-size: 16px !important; } }
+  .map-frame { margin: 10px 0; }
+  .map-frame iframe { display: block; width: 100%; height: 400px; border: 0; border-radius: 14px; background: var(--panel, #F4F5F2); }
+  .map-frame a { display: inline-block; margin-top: 6px; font-size: 13px; }
 </style>
 <script src="/app/lock.js"></script><!-- Lock Gink in this browser (a passkey): the same setting as the web app -->
 </head>
@@ -67,20 +193,22 @@
   <aside>
     <div class="brand"><span class="dot">&#10052;</span> Gink <small>Console</small></div>
     <nav id="nav">
-      <a href="#dashboard" data-v="dashboard">Dashboard</a>
-      <a href="#playground" data-v="playground">Playground</a>
+      <a href="#dashboard" data-v="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="8" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.6"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.6"/><rect x="3.5" y="14.5" width="7" height="6" rx="1.6"/></svg>Dashboard</a>
+      <a href="#playground" data-v="playground"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18.5V6.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9.5L5 18.5z"/><path d="M9 9.5h6M9 12.5h3.5"/></svg>Playground</a>
+      <a href="#research" data-v="research"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5a2 2 0 0 1 2-2h11v14h-11a2 2 0 0 0-2 2z"/><path d="M4.5 19.5a2 2 0 0 0 2 2h11v-4M9 8h5"/></svg>Research</a>
+      <a href="#audio" data-v="audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>Audio</a>
+      <a href="#agents" data-v="agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="7.5" width="15" height="11" rx="3"/><path d="M12 7.5V4.5M9 12.5h.01M15 12.5h.01M9.5 15.5h5"/></svg>Agents</a>
       <span class="grp">Manage</span>
-      <a href="#keys" data-v="keys">API keys</a>
-      <a href="#usage" data-v="usage">Usage</a>
-      <a href="#metrics" data-v="metrics">Metrics</a>
-      <a href="#logs" data-v="logs">Logs</a>
-      <a href="#batches" data-v="batches">Batches</a>
-      <a href="#agents" data-v="agents">Agents</a>
+      <a href="#keys" data-v="keys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="3.5"/><path d="M10.5 12.5 19 4M15.5 7.5l2 2M17.5 5.5l2 2"/></svg>API keys</a>
+      <a href="#usage" data-v="usage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5h16M7 16v-5M12 16V7M17 16v-8"/></svg>Usage</a>
+      <a href="#metrics" data-v="metrics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 16.5l5-5 4 3.5 8-8.5"/><path d="M15 6.5h5.5V12"/></svg>Metrics</a>
+      <a href="#logs" data-v="logs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6.5h12M8 12h12M8 17.5h12M4 6.5h.01M4 12h.01M4 17.5h.01"/></svg>Logs</a>
+      <a href="#batches" data-v="batches"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 3.5 8l8.5 4.5L20.5 8z"/><path d="M3.5 12.5 12 17l8.5-4.5M3.5 16.5 12 21l8.5-4.5"/></svg>Batches</a>
       <span class="grp">Learn</span>
-      <a href="#docs" data-v="docs">Docs</a>
-      <a href="/v1/openapi.json" target="_blank" rel="noopener">OpenAPI &#8599;</a>
-      <a href="/genie">Gink Genie &#8599;</a>
-      <a href="/app">Open Gink &#8599;</a>
+      <a href="#docs" data-v="docs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z"/><path d="M14 3.5V8h4M9.5 12h5M9.5 15.5h5"/></svg>Docs</a>
+      <a href="/v1/openapi.json" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4"/></svg>OpenAPI<span class="ext">&#8599;</span></a>
+      <a href="/genie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.7.8-1.7.8-.8 1.9-.8-1.9-1.7-.8 1.7-.8z"/></svg>Gink Genie<span class="ext">&#8599;</span></a>
+      <a href="/app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M7.5 12h9"/></svg>Open Gink<span class="ext">&#8599;</span></a>
     </nav>
     <div class="who" id="who"></div>
   </aside>
@@ -105,7 +233,8 @@
 
     <!-- PLAYGROUND -->
     <section data-view="playground" hidden>
-      <h1>Playground</h1><p class="sub">Try models live. Requests count toward your daily allowance.</p>
+      <h1>Playground</h1><p class="sub">Try models live, the way Gink&rsquo;s apps answer: it opens links, searches the web and looks in
+        research sources by itself when a question needs them &mdash; each step shows above the answer. Requests count toward your daily allowance.</p>
       <div class="pg">
         <div class="card">
           <label for="pg-model">Model</label><select id="pg-model" style="width:100%"></select>
@@ -113,7 +242,9 @@
           <label for="pg-temp">Temperature <span id="pg-temp-v">0.7</span></label><input id="pg-temp" type="range" min="0" max="2" step="0.1" value="0.7" style="width:100%">
           <label for="pg-max">Max tokens</label><input id="pg-max" type="number" min="16" max="8192" value="1024" style="width:100%">
           <label><input id="pg-stream" type="checkbox" checked> Stream the answer</label>
-          <div class="row" style="margin-top:12px"><button class="ghost" id="pg-clear">Clear</button><button class="ghost" id="pg-code-btn">View code</button></div>
+          <label title="Answers about real places end with a map; &ldquo;cafés in Osu, Accra&rdquo; finds real ones first (gink_maps)"><input id="pg-maps" type="checkbox" checked> Maps of real places</label>
+          <div class="row" style="margin-top:12px"><button class="ghost" id="pg-clear">Clear</button><button class="ghost" id="pg-code-btn">View code</button>
+            <button class="ghost" id="pg-export" title="Download this conversation as JSON">Export</button></div>
         </div>
         <div class="card">
           <div class="thread" id="pg-thread"><p class="note" id="pg-empty">Send a message to start.</p></div>
@@ -202,8 +333,11 @@
         <textarea id="ag-input" rows="4" placeholder="e.g. Research how solar energy has grown in my country since 2015 and write report.md with sources"></textarea>
         <div class="row" style="margin-top:8px">
           <select id="ag-env" aria-label="Workspace"><option value="remote">New workspace</option></select>
-          <label><input type="checkbox" id="ag-web" checked> Web search</label>
-          <label><input type="checkbox" id="ag-files" checked> Files</label>
+          <span class="toggles">
+            <label title="Web search, reading pages and research sources (papers, books, code history, open data)"><input type="checkbox" id="ag-web" checked> Web &amp; research</label>
+            <label><input type="checkbox" id="ag-files" checked> Files</label>
+            <label id="ag-code-wrap" class="off" title="Checking whether running code is on here&hellip;"><input type="checkbox" id="ag-code" disabled> Run code</label>
+          </span>
           <select id="ag-project" aria-label="Project"><option value="">No project</option></select>
           <select id="ag-effort" aria-label="How hard it thinks" title="How hard it thinks: Auto thinks hardest to plan and to check its answer">
             <option value="auto">Thinking: auto</option><option value="high">Thinking: high</option><option value="medium">Thinking: medium</option><option value="low">Thinking: low</option></select>
@@ -217,9 +351,9 @@
           <button class="ghost" id="sch-add">Schedule it</button></div>
         <p class="err" id="ag-err"></p>
         <div id="ag-live" hidden>
-          <h2 style="margin-top:14px">Steps <span class="note" id="ag-status"></span></h2>
-          <ol id="ag-steps" class="note" style="padding-left:20px"></ol>
-          <h2>Answer</h2><div id="ag-out" style="white-space:pre-wrap"></div>
+          <h2 style="margin-top:16px">Steps <span class="note" id="ag-status"></span></h2>
+          <ol id="ag-steps" class="timeline"></ol>
+          <div class="answer-head"><h2>Answer</h2><span id="ag-out-acts"></span></div><div id="ag-out" class="md"></div>
           <p class="note" id="ag-files-note"></p>
         </div>
       </div>
@@ -236,6 +370,52 @@
         <code>/v1/environments</code>. SDKs: <code>pip install gink-ai</code>, <code>npm install gink-ai</code>.</p>
     </section>
 
+    <!-- RESEARCH (0.1.172): beyond the open web, each record with its licence (POST /dev/research = /v1/research) -->
+    <section data-view="research" hidden>
+      <h1>Research</h1><p class="sub">Look beyond the open web: scholarly papers, preprints, medicine, books, a repository&rsquo;s
+        commit history, openly licensed pictures and sounds, development data and public figures. Every record comes with its
+        source, its relations and its licence.</p>
+      <div class="card">
+        <form id="rs-form" class="row"><input id="rs-q" placeholder="e.g. What do studies say about microplastics in drinking water?" style="flex:1;min-width:240px" aria-label="What to find">
+          <button id="rs-go">Search sources</button></form>
+        <div class="kinds" id="rs-kinds" role="group" aria-label="Where to look (none chosen: by the question)"></div>
+        <p class="err" id="rs-err"></p>
+        <div class="steps" id="rs-steps"></div>
+        <div id="rs-out"></div>
+      </div>
+      <h2>Sources and their terms</h2>
+      <div class="card scroll"><table><thead><tr><th>Source</th><th>What it holds</th><th>Terms</th><th>Training</th></tr></thead><tbody id="rs-reg"></tbody></table></div>
+      <p class="note">With your API key: <code>POST /v1/research</code>, <code>GET /v1/sources</code>; in chat, <code>"gink_research": true</code>. CLI: <code>gink research "&hellip;"</code>.</p>
+    </section>
+
+    <!-- AUDIO (0.1.172): speech in Gink's voices as MP3/WAV/OGG/M4A/FLAC, and audio heard with its times -->
+    <section data-view="audio" hidden>
+      <h1>Audio</h1><p class="sub">Make speech in Gink&rsquo;s natural voices, and hear what&rsquo;s said in any recording &mdash; with times.</p>
+      <div class="two">
+        <div class="card">
+          <h2 style="margin-top:0">Text to speech</h2>
+          <textarea id="au-text" rows="5" style="font-family:inherit" placeholder="e.g. Welcome to the shop! We&rsquo;re open from 8 until 6, every day."></textarea>
+          <div class="row" style="margin-top:8px">
+            <select id="au-voice" aria-label="Voice"></select>
+            <select id="au-format" aria-label="Format"><option value="mp3">MP3</option><option value="ogg">OGG (voice note)</option><option value="wav">WAV</option><option value="m4a">M4A</option><option value="flac">FLAC</option></select>
+            <button id="au-make">Make audio</button></div>
+          <p class="err" id="au-err"></p>
+          <div id="au-out"></div>
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0">Speech to text</h2>
+          <p class="note">A voice note or any recording (MP3, WAV, M4A, OGG, FLAC, WebM&hellip;) &mdash; what&rsquo;s said, line by line, with times.</p>
+          <div class="row"><label class="btn ghost">Choose a recording<input id="au-file" type="file" accept="audio/*,.ogg,.opus,.m4a,.amr" hidden></label>
+            <span class="note" id="au-file-name"></span></div>
+          <p class="err" id="au-terr"></p>
+          <div class="answer-head" id="au-thead" hidden><h2>What&rsquo;s said</h2><span id="au-tacts"></span></div>
+          <div class="transcript" id="au-trans" hidden></div>
+        </div>
+      </div>
+      <p class="note">With your API key: <code>POST /v1/audio/speech</code> (<code>response_format</code>: mp3, opus, aac, flac, wav), <code>POST /v1/audio/transcriptions</code>,
+        <code>POST /v1/files/edit</code> for audio (trim, cut, speed, volume, fade, clean, convert).</p>
+    </section>
+
     <!-- DOCS -->
     <section data-view="docs" hidden>
       <h1>Docs</h1><p class="sub">Everything to build with Gink. New: <a href="/developers/agents">managed agents</a> &mdash; one call runs Gink&rsquo;s agent in a persistent workspace.</p>
@@ -248,6 +428,10 @@
           <tr><td><code>GET /v1/models</code></td><td>Models you can use. <code>gink-search</code> searches the web and lists sources.</td></tr>
           <tr><td><code>POST /v1/images/generations</code></td><td><code>{"prompt"}</code>, plus <code>"size"</code> or <code>"aspect_ratio"</code>, <code>"style"</code> (<code>3d</code>, <code>photo</code>&hellip; or your words), <code>"idea"</code> + <code>"subject"</code> (Media Studio&rsquo;s looks: <code>GET /v1/images/ideas</code>), <code>"photo"</code> (base64) to start from someone&rsquo;s photo.</td></tr>
           <tr><td><code>POST /v1/interactions</code></td><td>Managed agent: <code>{"agent": "gink-agent", "input", "environment": "remote"}</code> &rarr; <code>output_text</code>, <code>steps</code>, <code>files_changed</code>. Environments: <code>/v1/environments</code>. <a href="/developers/agents">Guide</a>.</td></tr>
+          <tr><td><code>POST /v1/files/edit</code></td><td>A file changed in its own format, its look kept: Word, Excel, PowerPoint, LibreOffice, CSV, text and code, PDF and pictures. A multipart <code>file</code> with <code>instruction</code> (Gink&rsquo;s AI works out the changes) or <code>edits</code> (made exactly, no AI) &rarr; the file in base64 with <code>changes</code>. Also <code>/v1/files/convert</code> (<code>to</code>: pdf, docx, pptx, xlsx, csv, md, html, png&hellip;), <code>/v1/files/make</code> and <code>/v1/files/read</code> (its text, and <code>view</code>: its parts numbered).</td></tr>
+          <tr><td><code>POST /v1/research</code></td><td>Research beyond the open web: <code>{"query", "kinds"?, "limit"?}</code> &rarr; records from scholarly, book, code, media, data and public-figure sources, each with <code>license</code> and <code>relations</code>. <code>GET /v1/sources</code>: every source and its terms. In chat: <code>"gink_research": true</code>.</td></tr>
+          <tr><td><code>POST /v1/audio/speech</code></td><td><code>{"input", "voice", "response_format"}</code> &mdash; wav, mp3, opus, aac or flac. <code>/v1/audio/transcriptions</code> hears a recording; <code>/v1/files/edit</code> trims, cuts, speeds up, cleans and converts audio; <code>/v1/files/make</code> with <code>"format": "mp3"</code> speaks your text.</td></tr>
+          <tr><td><code>POST /v1/code/run</code></td><td>Python or JavaScript in Gink&rsquo;s sealed WebAssembly sandbox (no internet). <code>GET /v1/code/runtimes</code> says what&rsquo;s on; agents get <code>"code"</code> in <code>tools</code> by themselves.</td></tr>
           <tr><td><code>POST /v1/batches</code></td><td><code>{"requests": [{"custom_id", "body"}], "name"}</code>, up to 100. Then <code>GET /v1/batches/{id}</code>, <code>/results</code> (JSONL), <code>/cancel</code>.</td></tr>
           <tr><td>Photos</td><td>Send an <code>image_url</code> part in <code>/v1/chat/completions</code> (Gink Pro): Gink works out what the photo needs and is careful with anything about health. SDKs: <code>see(photo, question)</code>; terminal: <code>gink see photo.jpg</code>.</td></tr>
           <tr><td><code>GET /v1/memories</code></td><td>What Gink remembers about you (the same as your apps): <code>POST {"text"}</code>, <code>DELETE /v1/memories/{id}</code>, <code>POST /v1/memories/suggest</code>.</td></tr>
@@ -298,15 +482,83 @@ cat notes.txt | gink "summarise this"</code></pre>
     try { var lang = (navigator.languages && navigator.languages[0]) || navigator.language; if (lang) h["X-Gink-Locale"] = lang; } catch (e) {}
     return h;
   }
+  // ---- low internet (0.1.173): a request is tried again by itself after a dropped connection or while the server
+  // restarts, with the same Idempotency-Key (the server does it once); the connection line says what's happening;
+  // playground answers and agent timelines pick up from where they stopped.
+  function uid() {
+    var a = new Uint8Array(16); crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+  }
+  var NET = { trouble: false };
+  function netLine(state) {
+    var el = $("netline");
+    if (!el) { el = document.createElement("div"); el.id = "netline"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+               el.innerHTML = "<i></i><span></span>"; document.body.appendChild(el); }
+    clearTimeout(netLine.t);
+    var words = { offline: "Offline \u2014 the console carries on when you\u2019re back", reconnecting: "Reconnecting\u2026",
+                  online: "Back online" }[state];
+    if (!words) { el.className = ""; return; }
+    el.className = "on " + state; el.querySelector("span").textContent = words;
+    if (state === "online") netLine.t = setTimeout(function () { el.className = ""; }, 2600);
+  }
+  function netOk() { if (NET.trouble) { NET.trouble = false; netLine("online"); } }
+  function netDown() { NET.trouble = true; netLine(navigator.onLine === false ? "offline" : "reconnecting"); }
+  window.addEventListener("offline", netDown);
+  function netWait(tries, signal) {
+    return new Promise(function (resolve, reject) {
+      if (signal && signal.aborted) return reject(new Error("stopped"));
+      if (navigator.onLine === false) window.addEventListener("online", function back() { window.removeEventListener("online", back); resolve(); });
+      else setTimeout(resolve, Math.min(20000, 800 * Math.pow(2, Math.min(tries, 5))) * (0.75 + Math.random() * 0.5));
+    });
+  }
+  function waking(r) {                                       // the server restarting -- not Gink saying no
+    return r.status === 502 || r.status === 504 || (r.status === 503 && (r.headers.get("content-type") || "").indexOf("json") < 0);
+  }
   function api(path, opts) {
     opts = opts || {};
-    var h = placeHeaders({ Authorization: "Bearer " + token });
-    if (opts.body !== undefined) h["Content-Type"] = "application/json";
-    return fetch(path, { method: opts.method || (opts.body !== undefined ? "POST" : "GET"), headers: h,
-                         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined }).then(function (r) {
-      if (r.status === 401) { signedOut(); throw new Error("signed out"); }
-      return r;
-    });
+    var method = opts.method || (opts.body !== undefined ? "POST" : "GET");
+    var key = method !== "GET" ? (opts.key || uid()) : "", started = Date.now(), tries = 0;
+    var budget = opts.retry === false ? 0 : (opts.patient ? 15 * 60000 : 45000);
+    function attempt() {
+      var h = placeHeaders({ Authorization: "Bearer " + token });
+      if (opts.body !== undefined) h["Content-Type"] = "application/json";
+      if (key) h["Idempotency-Key"] = key;
+      return fetch(path, { method: method, headers: h, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+                           signal: opts.signal }).then(function (r) {
+        if (waking(r) && Date.now() - started < budget) { netDown(); return netWait(tries++, opts.signal).then(attempt); }
+        netOk();
+        if (r.status === 401) { signedOut(); throw new Error("signed out"); }
+        return r;
+      }, function (e) {
+        if (opts.signal && opts.signal.aborted) throw e;
+        netDown();
+        if (Date.now() - started >= budget) throw new Error("Can't reach the Gink server. Check your connection.");
+        return netWait(tries++, opts.signal).then(attempt);
+      });
+    }
+    return attempt();
+  }
+  // Reads a server-sent-events response: onEvent(type, data) for each event; -> "done" (the stream ended as it
+  // should) or "cut" (the line dropped, or went quiet for STALL ms -- the server sends a keep-alive every 15 s).
+  function readEvents(r, onEvent, isDone, ctrl) {
+    var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", type = "", last = Date.now();
+    var wd = setInterval(function () { if (Date.now() - last > 90000) { clearInterval(wd); try { ctrl.abort(); } catch (e) {} } }, 5000);
+    function pump() {
+      return reader.read().then(function (x) {
+        if (x.done) return isDone() ? "done" : "cut";
+        last = Date.now();
+        buf += dec.decode(x.value, { stream: true });
+        var nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          var line = buf.slice(0, nl).replace(/\r$/, ""); buf = buf.slice(nl + 1);
+          if (line.indexOf("event:") === 0) type = line.slice(6).trim();
+          else if (line.indexOf("data:") === 0) { onEvent(type, line.slice(5).trim()); type = ""; }
+          if (isDone()) return "done";
+        }
+        return pump();
+      });
+    }
+    return pump().then(function (how) { clearInterval(wd); return how; }, function (e) { clearInterval(wd); throw e; });
   }
   function json(r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || j.detail || ("Error " + r.status)); return j; }); }
   function signedOut() {
@@ -315,6 +567,114 @@ cat notes.txt | gink "summarise this"</code></pre>
   }
   function pill(text, kind) { return el("span", "pill " + kind, text); }
   function statusPill(code) { return pill(String(code), code < 400 ? "p-ok" : "p-bad"); }
+
+  // ---- icons, copying and formatted answers (0.1.172): answers render as they should (never raw ** or ```), with a
+  // copy button on every answer and every code block
+  function svg(d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; }
+  var IC = {
+    copy: svg('<rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.7a2.2 2.2 0 0 0-2.2-2.2H6.7a2.2 2.2 0 0 0-2.2 2.2v6.6a2.2 2.2 0 0 0 2.2 2.2h1.8"/>'),
+    check: svg('<path d="M5 12.5l4.2 4.2L19 7"/>'),
+    retry: svg('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/>'),
+    search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'),
+    page: svg('<path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z"/><path d="M14 3.5V8h4M9.5 12h5M9.5 15.5h5"/>'),
+    book: svg('<path d="M4.5 5.5a2 2 0 0 1 2-2h12v14h-12a2 2 0 0 0-2 2z"/><path d="M4.5 19.5a2 2 0 0 0 2 2h12v-4M9 8h6"/>'),
+    code: svg('<path d="M8.5 8L4.5 12l4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13"/>'),
+    calc: svg('<rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>'),
+    file: svg('<path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z"/><path d="M14 3.5V8h4"/>'),
+    edit: svg('<path d="M4.5 19.5l3.8-.8L19 8a2 2 0 0 0-2.9-2.9L5.3 15.7z"/><path d="M14.5 6.5l3 3"/>'),
+    plan: svg('<path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4 6.5l1 1 2-2M4 12l1 1 2-2M4 17.5l1 1 2-2"/>'),
+    check2: svg('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/>'),
+    sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'),
+    lock: svg('<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
+    dot: svg('<circle cx="12" cy="12" r="3.5"/>'),
+    play: svg('<path d="M7 5.5v13l11-6.5z"/>'),
+    down: svg('<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>')
+  };
+  function toast(text) {
+    var t = $("toast"); if (!t) { t = el("div"); t.id = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+    t.textContent = text; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove("on"); }, 1500);
+  }
+  function copyText(text) {
+    function fallback() {
+      var ta = el("textarea"); ta.value = text; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch (e) {} ta.remove(); return Promise.resolve();
+    }
+    return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text).catch(fallback) : fallback();
+  }
+  function copyBtn(getText, label, cls) {               // an icon button that copies, and says so
+    var b = el("button", "icon-btn " + (cls || "")); b.type = "button"; b.innerHTML = IC.copy; b.title = label || "Copy"; b.setAttribute("aria-label", label || "Copy");
+    b.onclick = function () {
+      var t = typeof getText === "function" ? getText() : String(getText || ""); if (!t) return;
+      copyText(t).then(function () { b.classList.add("done"); b.innerHTML = IC.check; toast("Copied");
+        setTimeout(function () { b.classList.remove("done"); b.innerHTML = IC.copy; }, 1400); });
+    };
+    return b;
+  }
+  window.copyCodeBlock = function (btn) {               // the formatter's own code blocks (their Copy button)
+    var b = btn.closest(".code-block"), body = b && b.querySelector(".code-block-body"); if (!body) return;
+    copyText(body.innerText || body.textContent || "").then(function () { btn.textContent = "Copied"; toast("Copied");
+      setTimeout(function () { btn.textContent = "Copy"; }, 1400); });
+  };
+  var EXT = { python: "py", javascript: "js", typescript: "ts", bash: "sh", shell: "sh", html: "html", css: "css", json: "json",
+              sql: "sql", java: "java", go: "go", rust: "rs", ruby: "rb", php: "php", c: "c", cpp: "cpp", csharp: "cs", yaml: "yaml" };
+  window.downloadCodeBlock = function (btn) {
+    var b = btn.closest(".code-block"), body = b && b.querySelector(".code-block-body"); if (!body) return;
+    var lang = (b.getAttribute("data-lang") || "text").toLowerCase(), name = b.getAttribute("data-title") || ("gink-code." + (EXT[lang] || "txt"));
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([body.innerText || ""], { type: "text/plain" })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  };
+  function enhance(root) {                               // every code block gets its copy button
+    (root || document).querySelectorAll("pre").forEach(function (pre) {
+      if (pre.querySelector(".copy-code") || pre.closest(".code-block")) return;
+      var code = pre.querySelector("code") || pre;
+      pre.appendChild(copyBtn(function () { return code.innerText || code.textContent || ""; }, "Copy code", "copy-code"));
+    });
+    (root || document).querySelectorAll(".md a[href]").forEach(function (a) { if (/^https?:/i.test(a.href)) { a.target = "_blank"; a.rel = "noopener noreferrer"; } });
+  }
+  function esc(t) { return String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function quickMd(text) {                               // while the answer streams: formatted at once (the server's formatter finishes it)
+    var out = [], parts = String(text || "").split(/(```[^\n]*\n[\s\S]*?(?:```|$))/);
+    parts.forEach(function (part) {
+      var m = /^```([^\n]*)\n([\s\S]*?)(?:```)?$/.exec(part);
+      if (m) { out.push("<pre><code>" + esc(m[2]) + "</code></pre>"); return; }
+      var html = esc(part)
+        .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>")
+        .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>')
+        .replace(/^#{1,4} +(.+)$/gm, "<h4>$1</h4>")
+        .replace(/^\s*[-*] +(.+)$/gm, "<li>$1</li>")
+        .replace(/^\s*\d+[.)] +(.+)$/gm, "<li>$1</li>");
+      html = html.replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g, "<ul>$1</ul>").replace(/<\/ul>\s*<ul>/g, "");
+      out.push(html.split(/\n{2,}/).map(function (p) { return /^\s*<(h4|ul|pre)/.test(p) ? p : "<p>" + p.replace(/\n/g, "<br>") + "</p>"; }).join(""));
+    });
+    return out.join("");
+  }
+  function renderInto(box, text) {                       // the server's own safe formatter (POST /render), like Gink's apps
+    box.innerHTML = quickMd(text); enhance(box);
+    return api("/render", { body: { markdown: String(text || "") } }).then(json).then(function (j) {
+      if (typeof j.html === "string") { box.innerHTML = j.html; enhance(box); mapFrames(box); }
+    }).catch(function () {});
+  }
+  // ```map blocks (0.1.174): Gink's full map in a frame (/map, the places after # -- never sent to the server)
+  function mapFrames(root) {
+    (root || document).querySelectorAll('.code-block[data-lang="map"]').forEach(function (b) {
+      var code = b.querySelector("code") || b.querySelector(".code-block-body") || b, data;
+      try { data = JSON.parse(code.textContent); } catch (e) { return; }
+      if (!data || !data.places || !data.places.length) return;
+      var hash = btoa(unescape(encodeURIComponent(JSON.stringify({ title: data.title || "", places: data.places.slice(0, 10) }))))
+        .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      var wrap = el("div", "map-frame"), fr = document.createElement("iframe");
+      fr.src = "/map?embed=1#" + hash; fr.title = "Map: " + (data.title || "places"); fr.loading = "lazy";
+      var a = el("a", "", "Open the full map"); a.href = "/map#" + hash; a.target = "_blank"; a.rel = "noopener";
+      wrap.appendChild(fr); wrap.appendChild(a); b.parentNode.replaceChild(wrap, b);
+    });
+  }
+  function stepIcon(t) {
+    t = String(t || "");
+    return /^search|web_search/i.test(t) ? IC.search : /^watch|^listen/i.test(t) ? IC.play : /^looked in|research/i.test(t) ? IC.book :
+           /^opened|read_page|^read /i.test(t) ? IC.page : /run_code|^ran /i.test(t) ? IC.code : /calculat/i.test(t) ? IC.calc : IC.dot;
+  }
 
   // ---- tiny SVG charts (numbers and dates only, from our own server)
   function bars(svgId, labels, series, colors) {
@@ -353,6 +713,8 @@ cat notes.txt | gink "summarise this"</code></pre>
   // ---- views
   var VIEWS = {
     agents: function () { return Promise.all([loadAgents(), loadSchedules()]); },
+    research: function () { return loadSources(); },
+    audio: function () { return loadVoices(); },
     dashboard: function () {
       return Promise.all([api("/dev/overview").then(json), api("/dev/metrics?days=14").then(json)]).then(function (r) {
         var o = r[0], m = r[1], host = $("dash-cards"); STATE.overview = o; host.innerHTML = "";
@@ -471,6 +833,7 @@ cat notes.txt | gink "summarise this"</code></pre>
   // ---- agents
   var AG = { id: "", reader: null };
   function loadAgents() {
+    codeOption();                                                // "Run code": on when this server's sandbox is (0.1.172)
     api("/dev/projects").then(json).then(function (j) {         // run it inside a Workspace project (0.1.169)
       var ps = $("ag-project"), was = ps.value;
       ps.innerHTML = ""; ps.appendChild(new Option("No project", ""));
@@ -534,58 +897,91 @@ cat notes.txt | gink "summarise this"</code></pre>
       .then(function () { $("ag-err").textContent = ""; return loadSchedules(); })
       .catch(function (e) { if (e.message !== "signed out") $("ag-err").textContent = e.message; });
   }
+  // each step as the agent takes it (0.1.172): what it did in words, its mark, and what came back (tap to read all)
+  var AG_WORDS = { web_search: ["search", "Searched the web"], read_page: ["page", "Read"], research_sources: ["book", "Looked in research sources"],
+                   run_code: ["code", "Ran code"], calculate: ["calc", "Worked it out"], morning_briefing: ["sun", "Made the briefing"],
+                   read_file: ["file", "Read"], list_files: ["file", "Looked at the files"], find_files: ["search", "Found files"],
+                   search_files: ["search", "Searched the files for"], write_file: ["edit", "Wrote"], edit_file: ["edit", "Changed"],
+                   delete_file: ["file", "Deleted"], edit_document: ["edit", "Changed"], make_document: ["file", "Made"],
+                   convert_file: ["file", "Converted"], look_at_picture: ["page", "Looked at"], edit_picture: ["edit", "Changed"],
+                   review: ["check2", "Checked the answer"], check: ["check2", "Checked the whole workspace"], privacy: ["lock", "Privacy"] };
   function agStep(st) {
+    $("ag-steps").querySelectorAll("li.now").forEach(function (x) { x.classList.remove("now"); });
+    var li = el("li", "now"), ic = el("span", "ic"), t = el("div", "t");
     if (st.tool === "plan") {                          // the agent's plan: each step with its state
       var pl = (st.plan || []).map(function (p, i) { return (p.status === "done" ? "\u2713 " : p.status === "doing" ? "\u25D0 " : "\u25CB ") + (i + 1) + ". " + p.title; });
-      var box = el("li", "", "plan \u2014 " + (st.result || "")); box.title = pl.join("\n");
-      var sub = el("div", "", pl.join("  \u00b7  ")); sub.style.cssText = "color:var(--muted,#888);font-size:12px;margin-top:2px";
-      box.appendChild(sub); $("ag-steps").appendChild(box); return;
+      ic.innerHTML = IC.plan; t.textContent = "Plan \u2014 " + (st.result || "");
+      var sub = el("div", "r open", pl.join("\n")); li.appendChild(ic); li.appendChild(t); li.appendChild(sub);
+      li.title = pl.join("\n"); $("ag-steps").appendChild(li); return;
     }
-    var li = el("li", "", (st.tool || "step") + (st.path ? " " + st.path : st.query ? " \u201c" + st.query + "\u201d"
-                : st.tool === "check" && st.result ? " \u2014 " + st.result : ""));          // the agent checked its whole workspace
+    var w = AG_WORDS[st.tool] || ["dot", st.tool || "Step"];
+    ic.innerHTML = IC[w[0]] || IC.dot;
+    t.textContent = st.tool === "run_code" ? "Ran " + (/^j/i.test(st.query || "") ? "JavaScript" : "Python")
+                  : w[1] + (st.path ? " " + st.path : st.query ? " \u201c" + st.query + "\u201d"
+                : st.tool === "check" && st.result ? " \u2014 " + st.result : "");          // the agent checked its whole workspace
+    li.appendChild(ic); li.appendChild(t);
+    if (st.result && st.tool !== "check") {
+      var r = el("div", "r", String(st.result)); r.title = "Show all"; r.onclick = function () { r.classList.toggle("open"); };
+      li.appendChild(r);
+    }
     $("ag-steps").appendChild(li);
+  }
+  function codeOption() {                              // "Run code": on when this server's sandbox passed its self-check
+    return api("/dev/code/runtimes").then(json).then(function (j) {
+      var on = !!j.enabled, box = $("ag-code"), wrap = $("ag-code-wrap");
+      box.disabled = !on; if (on && !box.dataset.touched) box.checked = true;
+      wrap.classList.toggle("off", !on);
+      wrap.title = on ? "Python and JavaScript in a sealed sandbox: " + (j.languages || []).map(function (l) { return l.name; }).join(", ")
+                      : "Running code isn\u2019t on on this server yet (" + (j.self_check || "off") + ")";
+    }).catch(function () {});
   }
   function runAgent() {
     var input = $("ag-input").value.trim(); if (!input) { $("ag-err").textContent = "Write a task first."; return; }
     var tools = []; if ($("ag-files").checked) tools.push("files"); if ($("ag-web").checked) tools.push("web_search");
     if (!tools.length) { $("ag-err").textContent = "Choose at least one: files or web search."; return; }
     tools.push("calculate");                                  // exact numbers, always (0.1.169)
-    $("ag-err").textContent = ""; $("ag-live").hidden = false; $("ag-steps").innerHTML = ""; $("ag-out").textContent = "";
+    if ($("ag-code").checked && !$("ag-code").disabled) tools.push("code");       // runs and tests code (0.1.172)
+    $("ag-err").textContent = ""; $("ag-live").hidden = false; $("ag-steps").innerHTML = ""; $("ag-out").textContent = ""; $("ag-out-acts").innerHTML = "";
     $("ag-files-note").textContent = ""; $("ag-status").textContent = "\u00b7 starting\u2026";
     $("ag-run").disabled = true; $("ag-stop").hidden = false;
     var run = { input: input, environment: $("ag-env").value, tools: tools, stream: true, effort: $("ag-effort").value };
     if ($("ag-project").value) run.project = $("ag-project").value;
-    api("/dev/interactions", { body: run }).then(function (r) {
-      if (!r.ok) return json(r);
-      var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", type = "";
-      AG.reader = reader;
-      function pump() {
-        return reader.read().then(function (x) {
-          if (x.done) return;
-          buf += dec.decode(x.value, { stream: true });
-          var nl;
-          while ((nl = buf.indexOf("\n")) >= 0) {
-            var line = buf.slice(0, nl); buf = buf.slice(nl + 1);
-            if (line.indexOf("event: ") === 0) type = line.slice(7).trim();
-            else if (line.indexOf("data: ") === 0) {
-              var d = JSON.parse(line.slice(6));
-              if (type === "step") agStep(d);
-              else if (type === "status") { AG.id = d.id; $("ag-status").textContent = "\u00b7 " + d.status; }
-              else if (type === "done") {
+    // the run's own key (0.1.173): sent again after a dropped connection, it's the same run -- and once its id is known,
+    // its timeline picks up from the last step that arrived (/dev/interactions/{id}/events?after=N)
+    var runKey = uid(), steps = 0, finished = false, tries = 0, started = Date.now();
+    AG.id = "";
+    function onEvent(type, data) {
+      var d; try { d = JSON.parse(data); } catch (e) { return; }
+      if (type === "step") { steps++; agStep(d); }
+      else if (type === "status") { AG.id = d.id; $("ag-status").textContent = "\u00b7 " + d.status; }
+      else if (type === "done") {
+        finished = true;
                 $("ag-status").textContent = "\u00b7 " + d.status;
-                $("ag-out").textContent = d.output_text || (d.error && d.error.message) || "";
+                $("ag-steps").querySelectorAll("li.now").forEach(function (x) { x.classList.remove("now"); });
+                var said = d.output_text || (d.error && d.error.message) || "";
+                renderInto($("ag-out"), said);                      // formatted, never raw ** (0.1.172)
+                $("ag-out-acts").innerHTML = ""; if (said) $("ag-out-acts").appendChild(copyBtn(said, "Copy the answer"));
                 var link = "/genie#" + d.environment;
                 $("ag-files-note").innerHTML = "";
                 $("ag-files-note").appendChild(document.createTextNode((d.files_changed || []).length ? "Files changed: " + d.files_changed.join(", ") + " \u00b7 " : ""));
                 var a = el("a", "", "Open the workspace in Gink Genie"); a.href = link; $("ag-files-note").appendChild(a);
-              }
-            }
-          }
-          return pump();
-        });
       }
-      return pump();
-    }).catch(function (e) { if (e.message !== "signed out") $("ag-err").textContent = e.message; })
+    }
+    function attempt() {
+      var ctrl = new AbortController(); AG.reader = { cancel: function () { ctrl.abort(); } };
+      var req = AG.id ? api("/dev/interactions/" + encodeURIComponent(AG.id) + "/events?after=" + steps, { retry: false, signal: ctrl.signal })
+                      : api("/dev/interactions", { body: run, key: runKey, retry: false, signal: ctrl.signal });
+      return req.then(function (r) {
+        if (!r.ok) { if (waking(r)) return "cut"; return json(r); }
+        return readEvents(r, onEvent, function () { return finished; }, ctrl);
+      }, function (e) { if (e.message === "signed out") throw e; return "cut"; }).then(function (how) {
+        if (how !== "cut" || finished) return;
+        if (Date.now() - started > 30 * 60000) throw new Error("The connection didn\u2019t come back. The run goes on: see it under Recent runs.");
+        netDown(); $("ag-status").textContent = "\u00b7 reconnecting\u2026 the run goes on";
+        return netWait(tries++).then(attempt);
+      });
+    }
+    attempt().then(function () { netOk(); }).catch(function (e) { if (e.message !== "signed out") $("ag-err").textContent = e.message; })
       .then(function () { $("ag-run").disabled = false; $("ag-stop").hidden = true; AG.reader = null; loadAgents(); });
   }
 
@@ -604,11 +1000,13 @@ cat notes.txt | gink "summarise this"</code></pre>
     var msgs = []; if ($("pg-system").value.trim()) msgs.push({ role: "system", content: $("pg-system").value.trim() });
     msgs = msgs.concat(STATE.thread.length ? STATE.thread : [{ role: "user", content: "Hello Gink!" }]);
     var body = { model: $("pg-model").value, messages: msgs, temperature: Number($("pg-temp").value), max_tokens: Number($("pg-max").value) };
+    var maps = $("pg-maps").checked;                     // Gink's own option: extra_body in Python's OpenAI SDK
+    if (maps && lang !== "python") body.gink_maps = true;
     var js = JSON.stringify(body, null, 2);
     if (lang === "curl") return "curl " + base + "/chat/completions \\\n  -H \"Authorization: Bearer $GINK_API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '" + JSON.stringify(body).replace(/'/g, "'\\''") + "'";
     if (lang === "js") return "import OpenAI from \"openai\";\n\nconst client = new OpenAI({ baseURL: \"" + base + "\", apiKey: process.env.GINK_API_KEY });\nconst reply = await client.chat.completions.create(" + js + ");\nconsole.log(reply.choices[0].message.content);";
     return "import os\nfrom openai import OpenAI\n\nclient = OpenAI(base_url=\"" + base + "\", api_key=os.environ[\"GINK_API_KEY\"])\nreply = client.chat.completions.create(**" +
-           js.replace(/\btrue\b/g, "True").replace(/\bfalse\b/g, "False") + ")\nprint(reply.choices[0].message.content)";
+           js.replace(/\btrue\b/g, "True").replace(/\bfalse\b/g, "False") + (maps ? ", extra_body={\"gink_maps\": True}" : "") + ")\nprint(reply.choices[0].message.content)";
   }
   var codeLang = "python";
   function refreshCode() { $("pg-code-text").textContent = codeFor(codeLang); }
@@ -619,41 +1017,90 @@ cat notes.txt | gink "summarise this"</code></pre>
   $("pg-temp").oninput = function () { $("pg-temp-v").textContent = this.value; };
   $("pg-clear").onclick = function () { STATE.thread = []; $("pg-thread").innerHTML = ""; $("pg-thread").appendChild(el("p", "note", "Send a message to start.")); refreshCode(); };
   $("pg-input").onkeydown = function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("pg-send").click(); } };
-  $("pg-send").onclick = function () {
-    var text = $("pg-input").value.trim(); if (!text) return;
+  function pgSend(text) {
     $("pg-err").textContent = ""; var empty = $("pg-thread").querySelector("p.note"); if (empty) empty.remove();
     STATE.thread.push({ role: "user", content: text }); $("pg-input").value = "";
-    $("pg-thread").appendChild(el("div", "msg u", text));
-    var out = el("div", "msg a", ""), meta = el("div", "meta", "\u2026"); out.appendChild(meta); $("pg-thread").appendChild(out);
+    var at = STATE.thread.length - 1, mine = el("div", "msg u", text);
+    $("pg-thread").appendChild(mine);
+    var out = el("div", "msg a"), steps = el("div", "steps"), box = el("div", "md"), meta = el("div", "meta");
+    meta.appendChild(el("span", "", "\u2026"));
+    out.appendChild(steps); out.appendChild(box); out.appendChild(meta); $("pg-thread").appendChild(out);
+    function step(label) {
+      label = String(label || "").replace(/[\u2026.]+$/, ""); if (!label) return;
+      if (Array.prototype.some.call(steps.children, function (c) { return c.textContent === label; })) return;
+      var c = el("span", "chip on"); c.innerHTML = stepIcon(label); c.appendChild(document.createTextNode(label)); steps.appendChild(c);
+    }
     var msgs = []; if ($("pg-system").value.trim()) msgs.push({ role: "system", content: $("pg-system").value.trim() });
     var body = { model: $("pg-model").value, messages: msgs.concat(STATE.thread.slice(-30)), temperature: Number($("pg-temp").value),
                  max_tokens: Number($("pg-max").value), stream: $("pg-stream").checked };
-    var started = performance.now(), answer = "", btn = $("pg-send"); btn.disabled = true;
-    var textNode = document.createTextNode(""); out.insertBefore(textNode, meta);
-    fetch("/ai/openai/v1/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(body) })
-      .then(function (r) {
-        if (!r.ok) return r.json().then(function (j) { throw new Error((j.error && j.error.message) || j.detail || ("Error " + r.status)); });
-        if (!body.stream) return r.json().then(function (j) { answer = j.choices[0].message.content || ""; textNode.textContent = answer; return j.usage; });
-        var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", usage = null;
-        return (function pump() {
-          return reader.read().then(function (res) {
-            if (res.done) return usage;
-            buf += dec.decode(res.value, { stream: true });
-            var parts = buf.split("\n"); buf = parts.pop();
-            parts.forEach(function (line) {
-              if (line.indexOf("data:") !== 0) return; var d = line.slice(5).trim(); if (!d || d === "[DONE]") return;
-              try { var j = JSON.parse(d); var c = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
-                    if (c) { answer += c; textNode.textContent = answer; } usage = j.usage || (j.x_groq && j.x_groq.usage) || usage; } catch (e) {}
-            });
-            return pump();
-          });
-        })();
-      }).then(function (usage) {
+    if ($("pg-maps").checked) body.gink_maps = true;      // answers about real places end with a map (0.1.174)
+    var started = performance.now(), answer = "", btn = $("pg-send"), last = 0; btn.disabled = true;
+    function paint(force) {                                // at most ~8 times a second while it streams
+      var t = performance.now(); if (!force && t - last < 120) return; last = t; box.innerHTML = quickMd(answer);
+      $("pg-thread").scrollTop = 1e9;
+    }
+    // 0.1.173: a streamed answer has an id (gink_resume): after a dropped connection it picks up from the last piece
+    // that arrived (/ai/resume/{id}?from=N), or -- when the server no longer has it -- asks for the rest (gink_resume_from)
+    var usage = null, events = 0, done = false, resuming = false, tries = 0, rid = uid();
+    if (body.stream) body.gink_resume = rid;
+    function onEvent(_type, d) {
+      events++;
+      if (!d) return;
+      if (d === "[DONE]") { done = true; return; }
+      try { var j = JSON.parse(d);
+            if (j.error) { answer += (answer ? "\n\n" : "") + "*" + (j.error.message || "The AI service had a problem.") + "*"; paint(true); return; }
+            if (j.gink_status === "searching") step("Searching the web");          // what Gink did, as it does it
+            (j.gink_steps || []).forEach(step);
+            (j.gink_links || []).forEach(function (l) { step("Opened " + (l.site || "a link") + (l.title ? ": " + l.title : "")); });
+            var c = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+            if (c) { answer += c; paint(false); } usage = j.usage || (j.x_groq && j.x_groq.usage) || usage; } catch (e) {}
+    }
+    function attempt() {
+      var ctrl = new AbortController();
+      var req = resuming ? api("/ai/resume/" + rid + "?from=" + events, { retry: false, signal: ctrl.signal })
+                         : api("/ai/openai/v1/chat/completions", { body: body, retry: false, signal: ctrl.signal });
+      return req.then(function (r) {
+        if (resuming && r.status === 404) {                    // the server no longer has it: the rest, from what's here
+          resuming = false; events = 0; rid = uid(); body.gink_resume = rid; if (answer) body.gink_resume_from = answer;
+          return attempt();
+        }
+        if (!r.ok) {
+          if (waking(r) && body.stream) return "cut";
+          return r.json().then(function (j) { throw new Error((j.error && j.error.message) || j.detail || ("Error " + r.status)); });
+        }
+        if (!body.stream) return r.json().then(function (j) { answer = j.choices[0].message.content || ""; paint(true); usage = j.usage; return "done"; });
+        return readEvents(r, onEvent, function () { return done; }, ctrl);
+      }, function (e) { if (e.message === "signed out" || !body.stream) throw e; return "cut"; }).then(function (how) {
+        if (how !== "cut" || done) return usage;
+        resuming = events > 0; netDown();
+        return netWait(tries++).then(attempt);
+      });
+    }
+    attempt()
+      .then(function () { netOk(); return usage; }).then(function (usage) {
         STATE.thread.push({ role: "assistant", content: answer });
-        meta.textContent = Math.round(performance.now() - started) + " ms" + (usage ? " \u00b7 " + fmt(usage.prompt_tokens) + " in / " + fmt(usage.completion_tokens) + " out" : "");
+        renderInto(box, answer);
+        meta.innerHTML = "";
+        meta.appendChild(el("span", "", $("pg-model").value + " \u00b7 " + Math.round(performance.now() - started) + " ms" +
+                         (usage ? " \u00b7 " + fmt(usage.prompt_tokens) + " in / " + fmt(usage.completion_tokens) + " out" : "")));
+        meta.appendChild(el("span", "sp"));
+        var acts = el("span", "acts");
+        acts.appendChild(copyBtn(function () { return answer; }, "Copy the answer"));
+        var again = el("button", "icon-btn"); again.type = "button"; again.innerHTML = IC.retry; again.title = "Ask again"; again.setAttribute("aria-label", "Ask again");
+        again.onclick = function () {                     // the same question, a new answer (the newest exchange only)
+          if ($("pg-send").disabled || STATE.thread.length !== at + 2) { toast("Only the newest answer can be asked again"); return; }
+          STATE.thread.splice(at, 2); mine.remove(); out.remove(); pgSend(text);
+        };
+        acts.appendChild(again); meta.appendChild(acts);
         refreshCode();
       }).catch(function (e) { out.remove(); STATE.thread.pop(); $("pg-err").textContent = e.message; })
       .then(function () { btn.disabled = false; $("pg-thread").scrollTop = 1e9; });
+  }
+  $("pg-send").onclick = function () { var text = $("pg-input").value.trim(); if (text) pgSend(text); };
+  $("pg-export").onclick = function () {
+    var data = { model: $("pg-model").value, system: $("pg-system").value, messages: STATE.thread, exported: new Date().toISOString() };
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    a.download = "gink-playground.json"; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   };
 
   // ---- keys
@@ -665,7 +1112,7 @@ cat notes.txt | gink "summarise this"</code></pre>
   };
   $("key-copy").onclick = function () {
     var t = $("key-new-text").textContent;
-    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { $("key-copied").textContent = "Copied"; }, function () { $("key-copied").textContent = "Select the key and copy it"; });
+    copyText(t).then(function () { $("key-copied").textContent = "Copied"; toast("Key copied"); }, function () { $("key-copied").textContent = "Select the key and copy it"; });
   };
 
   // ---- batches
@@ -697,6 +1144,114 @@ cat notes.txt | gink "summarise this"</code></pre>
       .catch(function (e) { $("bat-err").textContent = e.message; });
   };
 
+  // ---- research (0.1.172)
+  var KINDS = [["papers", "Papers"], ["preprints", "Preprints"], ["medicine", "Medicine"], ["books", "Books"], ["code", "Code history"],
+               ["media", "Open media"], ["people", "Public figures"], ["data", "Country data"]];
+  (function () {
+    var host = $("rs-kinds");
+    KINDS.forEach(function (k) {
+      var b = el("button", "", k[1]); b.type = "button"; b.setAttribute("aria-pressed", "false"); b.setAttribute("data-k", k[0]);
+      b.onclick = function () { b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true"); };
+      host.appendChild(b);
+    });
+  })();
+  var OPEN_LIC = /cc0|public domain|cc by(?![- ]nc| ?-?nd)|cc by-sa|mit|apache|bsd|isc|unlicense/i;
+  function recordCard(r) {
+    var box = el("div", "rec"), src = el("div", "src");
+    src.appendChild(el("span", "", sourceName(r.source)));
+    src.appendChild(el("span", "", "\u00b7 " + (r.kind || "")));
+    if (r.license && r.license.name) { var l = el("span", "lic" + (OPEN_LIC.test(r.license.name) ? " open" : ""), r.license.name); l.title = r.license.url || ""; src.appendChild(l); }
+    box.appendChild(src);
+    var ti = el("a", "ti", r.title || "(untitled)"); if (/^https?:/i.test(r.url || "")) { ti.href = r.url; ti.target = "_blank"; ti.rel = "noopener noreferrer"; }
+    box.appendChild(ti);
+    var by = [(r.authors || []).slice(0, 6).join(", ") + ((r.authors || []).length > 6 ? " et al." : ""), r.date || ""].filter(Boolean).join(" \u00b7 ");
+    if (by) box.appendChild(el("div", "by", by));
+    if (r.summary) box.appendChild(el("p", "sum", r.summary.length > 420 ? r.summary.slice(0, 420) + "\u2026" : r.summary));
+    var rel = el("div", "rel");
+    Object.keys(r.relations || {}).forEach(function (k) {
+      var v = r.relations[k]; if (v === "" || v === 0 || v == null || (Array.isArray(v) && !v.length)) return;
+      var txt = k.replace(/_/g, " ") + ": " + (Array.isArray(v) ? v.slice(0, 4).join(", ") + (v.length > 4 ? "\u2026" : "") : String(v));
+      rel.appendChild(el("span", "chip", txt.length > 90 ? txt.slice(0, 90) + "\u2026" : txt));
+    });
+    if (rel.children.length) box.appendChild(rel);
+    return box;
+  }
+  var SOURCE_NAMES = {};
+  function sourceName(id) { return SOURCE_NAMES[id] || id; }
+  function loadSources() {
+    if (STATE.sources) return Promise.resolve();
+    return api("/dev/sources").then(json).then(function (j) {
+      STATE.sources = j.data || []; var tb = $("rs-reg"); tb.innerHTML = "";
+      STATE.sources.forEach(function (x) {
+        SOURCE_NAMES[x.id] = x.name;
+        var tr = el("tr"), a = el("a", "", x.name); a.href = x.url; a.target = "_blank"; a.rel = "noopener";
+        var td = el("td"); td.appendChild(a); tr.appendChild(td);
+        tr.appendChild(el("td", "", x.what));
+        var terms = el("td"), t = el("a", "", x.terms); t.href = x.terms_url; t.target = "_blank"; t.rel = "noopener"; terms.appendChild(t); tr.appendChild(terms);
+        tr.appendChild(el("td", "", String((x.use || {}).train || "")));
+        tb.appendChild(tr);
+      });
+    });
+  }
+  $("rs-form").onsubmit = function (e) {
+    e.preventDefault();
+    var q = $("rs-q").value.trim(); if (!q) { $("rs-err").textContent = "Say what to find."; return; }
+    var kinds = Array.prototype.filter.call($("rs-kinds").children, function (b) { return b.getAttribute("aria-pressed") === "true"; })
+      .map(function (b) { return b.getAttribute("data-k"); });
+    $("rs-err").textContent = ""; $("rs-out").innerHTML = ""; $("rs-steps").innerHTML = ""; $("rs-go").disabled = true;
+    var c = el("span", "chip on"); c.innerHTML = IC.book; c.appendChild(document.createTextNode("Looking\u2026")); $("rs-steps").appendChild(c);
+    var body = { query: q }; if (kinds.length) body.kinds = kinds;
+    loadSources().catch(function () {}).then(function () { return api("/dev/research", { body: body }).then(json); }).then(function (j) {
+      $("rs-steps").innerHTML = "";
+      (j.steps || []).forEach(function (t) { var s = el("span", "chip on"); s.innerHTML = IC.book; s.appendChild(document.createTextNode(t)); $("rs-steps").appendChild(s); });
+      if (!(j.data || []).length) { $("rs-out").appendChild(el("p", "note", j.kinds && j.kinds.length ? "Nothing found in " + j.kinds.join(", ") + " for that." : "Nothing found for that.")); return; }
+      j.data.forEach(function (r) { $("rs-out").appendChild(recordCard(r)); });
+      var bar = el("div", "row"); bar.style.marginTop = "6px";
+      bar.appendChild(copyBtn(function () { return JSON.stringify(j.data, null, 2); }, "Copy the records as JSON"));
+      bar.appendChild(el("span", "note", "Copy as JSON (metadata, relations and licences included)"));
+      $("rs-out").appendChild(bar);
+    }).catch(function (e) { $("rs-steps").innerHTML = ""; if (e.message !== "signed out") $("rs-err").textContent = e.message; })
+      .then(function () { $("rs-go").disabled = false; });
+  };
+
+  // ---- audio (0.1.172): Gink's voices as MP3 / OGG / WAV / M4A / FLAC (POST /files/make), recordings heard with times
+  var VOICES = [["Female (Jenny)", "Jenny \u2014 warm"], ["Male (Guy)", "Guy \u2014 steady"], ["Female (Aria)", "Aria \u2014 bright"],
+                ["Male (Christopher)", "Christopher \u2014 composed"], ["sonia", "Sonia \u2014 British"], ["ryan", "Ryan \u2014 British"],
+                ["ezinne", "Ezinne \u2014 Nigerian"], ["abeo", "Abeo \u2014 Nigerian"], ["asilia", "Asilia \u2014 Kenyan"],
+                ["denise", "Denise \u2014 French"], ["henri", "Henri \u2014 French"]];
+  function loadVoices() {
+    var sel = $("au-voice"); if (!sel.options.length) VOICES.forEach(function (v) { sel.appendChild(new Option(v[1], v[0])); });
+    return Promise.resolve();
+  }
+  $("au-make").onclick = function () {
+    var text = $("au-text").value.trim(); if (!text) { $("au-err").textContent = "Write what Gink should say."; return; }
+    $("au-err").textContent = ""; $("au-out").innerHTML = ""; $("au-make").disabled = true;
+    api("/files/make", { body: { format: $("au-format").value, title: text.slice(0, 40), content: text, voice: $("au-voice").value } }).then(json).then(function (f) {
+      var url = "data:" + f.mime + ";base64," + f.data, player = el("audio"); player.controls = true; player.src = url;
+      var row = el("div", "row"), a = el("a", "btn ghost"); a.href = url; a.download = f.name; a.innerHTML = IC.down; a.appendChild(document.createTextNode(" Download " + f.name));
+      row.appendChild(a); row.appendChild(el("span", "note", Math.round(f.size / 1024) + " KB"));
+      $("au-out").appendChild(player); $("au-out").appendChild(row); player.play().catch(function () {});
+    }).catch(function (e) { if (e.message !== "signed out") $("au-err").textContent = e.message; })
+      .then(function () { $("au-make").disabled = false; });
+  };
+  $("au-file").onchange = function () {
+    var f = this.files[0]; if (!f) return;
+    $("au-file-name").textContent = f.name + " \u00b7 " + Math.round(f.size / 1024) + " KB"; $("au-terr").textContent = "";
+    $("au-trans").hidden = true; $("au-thead").hidden = true;
+    if (f.size > 20 * 1024 * 1024) { $("au-terr").textContent = "That recording is over 20 MB."; return; }
+    var r = new FileReader();
+    r.onload = function () {
+      $("au-file-name").textContent = f.name + " \u00b7 listening\u2026";
+      api("/attachments/read", { body: { name: f.name, data: String(r.result) } }).then(json).then(function (j) {
+        $("au-file-name").textContent = f.name + (j.note ? " \u00b7 " + j.note : "") + (j.language ? " \u00b7 " + j.language : "");
+        var text = String(j.text || "").replace(/^What's said in it, with times[^:]*:\n/, "");
+        $("au-trans").textContent = text; $("au-trans").hidden = false; $("au-thead").hidden = false;
+        $("au-tacts").innerHTML = ""; $("au-tacts").appendChild(copyBtn(text, "Copy what's said"));
+      }).catch(function (e) { $("au-file-name").textContent = f.name; if (e.message !== "signed out") $("au-terr").textContent = e.message; });
+    };
+    r.readAsDataURL(f);
+  };
+
   // ---- logs / metrics controls
   $("log-refresh").onclick = function () { VIEWS.logs(); };
   $("log-more").onclick = function () { VIEWS.logs(true); };
@@ -704,6 +1259,8 @@ cat notes.txt | gink "summarise this"</code></pre>
   $("met-days").onchange = function () { VIEWS.metrics(); };
 
   // ---- start
+  enhance(document);                                   // the quick starts, the docs and the code view: copy buttons
+  $("ag-code").addEventListener("change", function () { this.dataset.touched = "1"; });
   if (!token) { signedOut(); return; }
   api("/dev/overview").then(json).then(function (o) {
     STATE.overview = o;

@@ -30,7 +30,8 @@
                            quiet_from: "22:00", quiet_to: "07:00", voice_sounds: true, voice_captions: true, auto_delete: "never",
                            read_links: true, watch_videos: true, maps: true, artifacts: true, run_code: true, chat_memory: true,
                            about_me: "", units: "auto", temp_unit: "auto", time_format: "auto", home_place: "", work_place: "",
-                           briefing_days: "every", briefing_weather: true, briefing_plans: true, briefing_news: true, effort: "medium" },
+                           briefing_days: "every", briefing_weather: true, briefing_plans: true, briefing_news: true, effort: "medium",
+                           data_saver: "auto" },
                          load("gink_prefs", {})),      // defaults first, so new settings show their real value
     current: null, busy: null, pendingCode: null, syncing: false,
     // the Workspace's projects (0.1.169): {id: {id, updated, deleted, payload}}, synced like chats (kind "projects")
@@ -53,17 +54,109 @@
     try { var lang = (navigator.languages && navigator.languages[0]) || navigator.language; if (lang) h["X-Gink-Locale"] = lang; } catch (e) {}
     return h;
   }
+  // ---------------------------------------------------------------- low internet (0.1.173)
+  // Every request is tried again by itself after a dropped connection or a server that is restarting (502, 504, and a
+  // 503 that isn't Gink's own answer), with an Idempotency-Key so that the server does it once. Waiting for the
+  // connection is quiet: the page's connection line says "Offline" or "Reconnecting", and a request a person is
+  // waiting for (opts.patient) waits up to 15 minutes; others give up after about 45 seconds.
+  var NET = { trouble: 0, since: 0, waiters: [], slow: false, rtt: [], probe: null };
+  function netSay(state, text) { if (window.setConnection) { try { setConnection(state, text || ""); } catch (e) {} } }
+  function netFine(ms) {
+    if (ms) { NET.rtt.push(ms); if (NET.rtt.length > 8) NET.rtt.shift(); }
+    var avg = NET.rtt.length >= 3 ? NET.rtt.reduce(function (a, b) { return a + b; }, 0) / NET.rtt.length : 0;
+    NET.slow = avg > 2500;                                   // three answers or more, 2.5 s each on average: slow
+    if (NET.trouble) {
+      NET.trouble = 0; NET.since = 0; netSay("online");
+      var w = NET.waiters; NET.waiters = []; w.forEach(function (f) { f(); });
+      setTimeout(function () { if (typeof sync === "function") sync(); }, 300);   // what changed meanwhile goes now
+    }
+  }
+  function netTrouble() {
+    if (!NET.trouble) NET.since = Date.now();
+    NET.trouble++;
+    netSay(navigator.onLine === false ? "offline" : "reconnecting");
+    if (!NET.probe) NET.probe = setTimeout(netProbe, 1500);
+  }
+  function netProbe() {                                      // is the server reachable again? (navigator.onLine can't tell)
+    NET.probe = null;
+    if (!NET.trouble) return;
+    if (navigator.onLine === false) { NET.probe = setTimeout(netProbe, 5000); return; }
+    var t0 = Date.now();
+    fetch("/health", { cache: "no-store" }).then(function (r) {
+      if (r.ok || r.status < 500) return netFine(Date.now() - t0);
+      NET.probe = setTimeout(netProbe, Math.min(20000, 3000 + NET.trouble * 1500));
+    }, function () { NET.probe = setTimeout(netProbe, Math.min(20000, 3000 + NET.trouble * 1500)); });
+  }
+  window.addEventListener("online", function () { if (NET.trouble) netProbe(); });
+  window.addEventListener("offline", function () { netTrouble(); });
+  function netWait(signal) {                                 // until the server can be reached again (or Stop)
+    if (!NET.trouble && navigator.onLine !== false) return Promise.resolve();
+    if (!NET.trouble) netTrouble();
+    return new Promise(function (resolve, reject) {
+      NET.waiters.push(resolve);
+      if (signal) signal.addEventListener("abort", function () { var e = new Error("Stopped."); e.name = "AbortError"; reject(e); });
+    });
+  }
+  function netSleep(ms, signal) {
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(resolve, ms);
+      if (signal) signal.addEventListener("abort", function () { clearTimeout(t); var e = new Error("Stopped."); e.name = "AbortError"; reject(e); });
+    });
+  }
+  function netBackoff(n) { return Math.min(20000, 800 * Math.pow(2, Math.min(n, 5))) * (0.75 + Math.random() * 0.5); }
+  function retryStatus(r) {                                   // the server restarting or waking up -- not Gink saying no
+    if (r.status === 502 || r.status === 504) return true;
+    if (r.status !== 503) return false;
+    if (r.headers.get("x-should-retry") === "false") return false;
+    return (r.headers.get("content-type") || "").indexOf("json") < 0;      // Render's page, not Gink's own 503
+  }
+  function dataSaver() {                                     // Settings > General > Data saver: Auto / On / Off
+    var p = (W.prefs || {}).data_saver || "auto";
+    if (p === "on") return true;
+    if (p === "off") return false;
+    var c = navigator.connection || {};
+    return !!c.saveData || /(^|-)2g$/.test(String(c.effectiveType || "")) || NET.slow;
+  }
+  window.ginkDataSaver = dataSaver;
   function api(path, body, opts) {
     opts = opts || {};
-    var h = placeHeaders({ "Content-Type": "application/json" });
-    if (W.token) h.Authorization = "Bearer " + W.token;
-    return fetch(path, { method: body === undefined ? "GET" : "POST", headers: h,
-                         body: body === undefined ? undefined : JSON.stringify(body), signal: opts.signal })
-      .then(function (r) {
+    var method = opts.method || (body === undefined ? "GET" : "POST");
+    var key = method !== "GET" && opts.idem !== false ? (opts.key || uid()) : "";
+    var started = Date.now(), tries = 0, outer = opts.signal;
+    var budget = opts.retry === false ? 0 : opts.budget || (opts.patient ? 15 * 60000 : 45000);
+    var limit = opts.timeout === undefined ? (method === "GET" ? 30000 : 90000) * (dataSaver() ? 2 : 1) : opts.timeout;
+    function retryable() { return (method === "GET" || !!key) && Date.now() - started < budget && !(outer && outer.aborted); }
+    function pause() {
+      tries++;
+      return (navigator.onLine === false ? netWait(outer) : Promise.resolve()).then(function () { return netSleep(netBackoff(tries - 1), outer); });
+    }
+    function attempt() {
+      var h = placeHeaders({ "Content-Type": "application/json" });
+      if (W.token) h.Authorization = "Bearer " + W.token;
+      if (key) h["Idempotency-Key"] = key;
+      if (opts.headers) Object.keys(opts.headers).forEach(function (k) { h[k] = opts.headers[k]; });
+      var ctrl = new AbortController(), t0 = Date.now(), timer = 0;
+      if (outer) { if (outer.aborted) ctrl.abort(); else outer.addEventListener("abort", function () { ctrl.abort(); }); }
+      if (limit) timer = setTimeout(function () { ctrl.abort(); }, limit);
+      var sent = body === undefined ? undefined : (opts.raw ? body : JSON.stringify(body));
+      if (opts.raw) delete h["Content-Type"];
+      return fetch(path, { method: method, headers: h, body: sent, signal: ctrl.signal }).then(function (r) {
+        clearTimeout(timer);
         if (r.status === 401 && W.token && !opts.noLogout) { signOut("Your session has ended. Please log in again."); throw new Error("signed out"); }
+        if (retryStatus(r) && retryable()) { netTrouble(); return pause().then(attempt); }
+        netFine(Date.now() - t0);
         return r;
+      }, function (e) {
+        clearTimeout(timer);
+        if (outer && outer.aborted) throw e;                 // Stop: as before
+        netTrouble();
+        if (!retryable()) throw (e && e.name === "AbortError" ? new TypeError("The connection timed out.") : e);   // not a Stop
+        return pause().then(attempt);
       });
+    }
+    return attempt();
   }
+  window.ginkApi = api;                                       // (Genie and the console have their own; tests)
   // ---- passkeys (WebAuthn): the browser works with bytes, the server with base64url JSON
   var WA = {
     toBuf: function (s) { s = String(s).replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=";
@@ -136,7 +229,7 @@
       // the server says it in plain words (0.1.163); an older one passed the AI provider's own message on -- never
       // shown ("... in organization org_... Upgrade to Dev Tier")
       if (/\borg_[A-Za-z0-9]{6,}|Need more tokens|service tier/.test(String(msg)))
-        return r.status === 413 ? "This chat has grown too long for Gink’s AI to read in one go. Start a new chat for the next step, or ask for a smaller change."
+        return r.status === 413 ? "This message is too long for Gink’s AI to read at once, even with the chat’s earlier messages folded. Send a shorter part of it (or the part you’re asking about), or pick a model that reads more."
           : r.status === 429 ? "Gink’s AI is busy right now. Please try again in a little while."
           : "The AI service had a problem. Please try again in a moment.";
       if (r.status === 429 && e.code !== "daily_limit" && e.code !== "turn_limit" && e.code !== "busy")
@@ -176,8 +269,11 @@
     }
     var before = String(LS.getItem("gink_email") || "").toLowerCase(), after = String(res.email || W.email || "").toLowerCase();
     if (before && after && before !== after) {        // another account in this browser: only its own chats and projects
-      ["gink_sessions", "gink_dirty", "gink_since", "gink_projects", "gink_pdirty", "gink_projects_partial"].forEach(function (k) { LS.removeItem(k); });
-      W.sessions = {}; W.dirty = {}; W.projects = {}; W.pdirty = {}; W.since = 0; W.current = null;
+      // (and, 0.1.171, its own memories, profile, tasks and media -- never the last account's)
+      ["gink_sessions", "gink_dirty", "gink_since", "gink_projects", "gink_pdirty", "gink_projects_partial", "gink_memories",
+       "gink_profile", "gink_items", "gink_idirty", "gink_briefing_last"].forEach(function (k) { LS.removeItem(k); });
+      W.sessions = {}; W.dirty = {}; W.projects = {}; W.pdirty = {}; W.since = 0; W.current = null; chatFilesForget();
+      W.memories = null; W.profile = { updated: 0, payload: {}, dirty: false }; W.items = {}; W.idirty = {};
     }
     W.token = res.token; W.email = res.email || W.email; W.name = res.name || W.name || "";
     LS.setItem("gink_token", W.token); LS.setItem("gink_email", W.email); LS.setItem("gink_name", W.name);
@@ -191,21 +287,21 @@
     $("ws-login").onsubmit = function (e) {
       e.preventDefault(); var f = e.target; busyForm(f, true); $("ws-err").textContent = "";
       W.email = $("ws-email").value.trim();
-      api("/auth/login", { email: W.email, password: $("ws-pass").value }, { noLogout: true }).then(function (r) {
+      api("/auth/login", { email: W.email, password: $("ws-pass").value }, { noLogout: true, patient: true }).then(function (r) {
         return r.ok ? r.json().then(signedIn) : errorText(r).then(function (t) { $("ws-err").textContent = t; });
       }).catch(function () { $("ws-err").textContent = "Can't reach the Gink server."; }).then(function () { busyForm(f, false); });
     };
     $("ws-signup").onsubmit = function (e) {
       e.preventDefault(); var f = e.target; busyForm(f, true); $("ws-err").textContent = "";
       W.email = $("ws-semail").value.trim(); W.name = $("ws-name").value.trim();
-      api("/auth/register", { email: W.email, name: W.name, password: $("ws-spass").value }, { noLogout: true }).then(function (r) {
+      api("/auth/register", { email: W.email, name: W.name, password: $("ws-spass").value }, { noLogout: true, patient: true }).then(function (r) {
         if (!r.ok) return errorText(r).then(function (t) { $("ws-err").textContent = t; });
         $("ws-signup").hidden = true; $("ws-code").hidden = false; $("ws-codein").focus();
       }).catch(function () { $("ws-err").textContent = "Can't reach the Gink server."; }).then(function () { busyForm(f, false); });
     };
     $("ws-code").onsubmit = function (e) {
       e.preventDefault(); var f = e.target; busyForm(f, true); $("ws-err").textContent = "";
-      api("/auth/register/verify", { email: W.email, code: $("ws-codein").value.trim() }, { noLogout: true }).then(function (r) {
+      api("/auth/register/verify", { email: W.email, code: $("ws-codein").value.trim() }, { noLogout: true, patient: true }).then(function (r) {
         return r.ok ? r.json().then(signedIn) : errorText(r).then(function (t) { $("ws-err").textContent = t; });
       }).catch(function () { $("ws-err").textContent = "Can't reach the Gink server."; }).then(function () { busyForm(f, false); });
     };
@@ -213,7 +309,7 @@
   function wireTwoStep() {
     $("ws-twofa").onsubmit = function (e) {
       e.preventDefault(); var f = e.target; busyForm(f, true); $("ws-err").textContent = "";
-      api("/auth/2fa", { ticket: W.ticket, code: $("ws-tfcode").value.trim() }, { noLogout: true }).then(function (r) {
+      api("/auth/2fa", { ticket: W.ticket, code: $("ws-tfcode").value.trim() }, { noLogout: true, patient: true }).then(function (r) {
         return r.ok ? r.json().then(signedIn) : errorText(r).then(function (t) { $("ws-err").textContent = t; });
       }).catch(function () { $("ws-err").textContent = "Can't reach the Gink server."; }).then(function () { busyForm(f, false); });
     };
@@ -367,6 +463,7 @@
     }
     setComposerText((load("gink_drafts", {}))[id] || "");
     refreshSidebar();
+    setTimeout(function () { if (W.current === id) pickUpInflight(id); }, 0);   // an answer still coming (0.1.173)
   }
 
   // ---------------------------------------------------------------- talking to the AI
@@ -430,12 +527,14 @@
            "It is now " + new Date().toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric",
            hour: "2-digit", minute: "2-digit" }) + " in the user's time zone (" +
            (Intl.DateTimeFormat().resolvedOptions().timeZone || "unknown") + "). Use this for any question about the time or date." +
+           (myCity() ? " The user's location: " + myCity().slice(0, 120) + "." : "") +
            who + lang + personalityNote() +
            " Gink can build and edit websites for the user: never say you can't change their website. If they ask to" +
            " change it, tell them to say what to change (for example \u201cchange my website: add a photo gallery\u201d) and Gink will update it." +
            " When you have web search results, use them and keep the facts accurate." +
-           " You're running in a web browser: you can't set alarms, reminders or tasks or control the user's computer here; " +
-           "if asked, say that the Gink app can do it." + deviceNote() + " " + ABOUT_GINK +
+           " You're running in a web browser: you can't set alarms or timers or control the user's computer here (the Gink app can);" +
+           " a reminder or anything on a repeat is a scheduled task (below), and their tasks and reminders are in the + menu > Tasks & reminders." +
+           deviceNote() + " " + ABOUT_GINK +
            (voice ? " You're in a live voice conversation: reply in one to three short, natural spoken sentences, " +
                     "with no lists, headings, code, links or emojis." : "") +
            (W.prefs.instructions ? "\n\nThe person's own instructions for you (follow them unless they're unsafe): " +
@@ -444,7 +543,7 @@
            (voice ? "" : " " + ASK_PROMPT);
   }
   // What Gink knows about itself: the same words as services/about_gink.py (a test keeps them equal)
-  var ABOUT_GINK = "About you: you are Gink, an AI assistant made by Gink AI (developer: Amgib00), with apps for Mac, Windows, Linux and Android, a web app and Gink Genie for building apps and websites. Your website is https://amgib00.github.io/GinkAssistant/ (downloads at https://amgib00.github.io/GinkAssistant/download.html), your source code is on GitHub at https://github.com/Amgib00/GinkAssistant, the developer platform (API keys, docs) is https://gink-server.onrender.com/developers and support is gink@ginkaisupport.com. When asked about Gink, its website, repository, download or support, give these exact links -- never a placeholder. What you can do now (0.1.167): scheduled tasks -- Gink's server does a task later or on a repeat by itself and the result arrives in its own chat (made from a chat or Settings > Scheduled tasks; Free has 3, Gink Pro 25 and hourly ones); artifacts -- pages, small apps, React apps, charts, tables (CSV), slides, SVGs, diagrams, documents and code files open beside the chat with their versions, a preview, Copy and Download; long chats keep working (older versions are left out to fit the AI's limits), and each chat keeps its own chat memory (what it's about, what was decided, what's still to do), used in that chat only -- people see it, forget lines or turn it off from the chat's menu in the sidebar (Chat memory); you open the links people share, by yourself -- pages, PDFs, pictures, and social media posts and reels (Facebook, Instagram, TikTok, YouTube, X...): who posted it, its caption, what its picture shows; a reel attached as a video file you watch whole; a link to a video file, or to a page with its own video (a news site, Dropbox, Google Drive), you watch whole by yourself -- moments from start to end and what's said in the first 30 minutes; each link you opened shows as a card above your answer -- and search the web when an answer needs it; you read files people attach or link: PDFs, Word, Excel (every sheet), PowerPoint (every slide and its notes) and LibreOffice files, and Gink Genie reads the ones added to a project (“build a price page from prices.xlsx”); you read GitHub repositories, and on a computer you can work on code projects and run their tests; code in your answers has Run (Python and JavaScript, run on the person's device) and Preview (HTML and SVG); asked for the news, Gink shows the top stories from newsrooms around the world, each with its own video or picture, and reads them one by one; you watch videos people attach (a few frames, in order); in the Gink apps, something to do on the device -- a check of the camera, microphone or the whole device, an alarm, an app to open -- goes to Gink's own tools by itself, and Gink's notifications also show in the device's notifications. In Settings, people see, search, add to, edit or forget everything you remember (Memory > Gink's memory, the eye button) and import memory from another AI assistant (the link button); Settings also has quiet hours, text size and chat width, units and time formats, deleting old chats automatically, a receipt for each payment (Billing), each of the last 30 days' messages (Usage), saved places for home and work, and Reset all settings (Advanced). The Workspace in the sidebar keeps people's projects (0.1.169): a project of any kind -- work, study, coding, writing, research, a business, marketing, travel, health, money, home, an event, a job search, a language, paperwork -- keeps its chats together, with instructions you follow in every chat of it and files you read there, so a project's chat starts knowing the project and its other chats; people add files, write instructions and move chats in from the chat's menu (Move to project). Gink's managed agents (the developer API) plan, research several sources, check facts, work out every number exactly and review their answer before they give it. Your logo: a lime-green snowflake with six rounded arms on a dark navy rounded square -- the same snowflake turns while you work and marks the end of your answers. A picture of it is Gink's logo (you), not Snowflake Inc.'s (theirs is a light-blue snowflake).";
+  var ABOUT_GINK = "About you: you are Gink, an AI assistant made by Gink AI (developer: Amgib00), with apps for Mac, Windows, Linux and Android, a web app and Gink Genie for building apps and websites. Your website is https://amgib00.github.io/GinkAssistant/ (downloads at https://amgib00.github.io/GinkAssistant/download.html), your source code is on GitHub at https://github.com/Amgib00/GinkAssistant, the developer platform (API keys, docs) is https://gink-server.onrender.com/developers and support is gink@ginkaisupport.com. When asked about Gink, its website, repository, download or support, give these exact links -- never a placeholder. What you can do now (0.1.167): scheduled tasks -- Gink's server does a task later or on a repeat by itself and the result arrives in its own chat (made from a chat or Settings > Scheduled tasks; Free has 3, Gink Pro 25 and hourly ones); artifacts -- pages, small apps, React apps, charts, tables (CSV), slides, SVGs, diagrams, documents and code files open beside the chat with their versions, a preview, Copy and Download; long chats are read whole (0.1.170): what doesn't fit at once is folded, never dropped -- people's own words and the details that matter stay word for word -- and each chat keeps its own chat memory (what it's about, what was decided, what's still to do, with names and numbers exactly as written), used in that chat only -- people see it, forget lines or turn it off from the chat's menu in the sidebar (Chat memory); you open the links people share, by yourself -- pages, PDFs, pictures, and social media posts and reels (Facebook, Instagram, TikTok, YouTube, X...): who posted it, its caption, what its picture shows; a reel attached as a video file you watch whole; a link to a video file, or to a page with its own video (a news site, Dropbox, Google Drive), you watch whole by yourself -- moments from start to end and what's said in the first 30 minutes; each link you opened shows as a card above your answer -- and search the web when an answer needs it; you read files people attach or link: PDFs, Word, Excel (every sheet), PowerPoint (every slide and its notes), LibreOffice files, RTF, e-books, notebooks, emails and ZIP archives, and a file attached once stays with its chat on the device; you change files in their own format (0.1.170) -- a Word, Excel, PowerPoint, LibreOffice, CSV, text or code file, a PDF (its pages, form and details) or a picture, attached or already in the chat, is changed when people say what to change (“replace 2025 with 2026 everywhere”), keeping its look, and comes back as a file card with what changed; “make it a PDF” or “turn it into Word” gives another format; you make PowerPoint decks, and an artifact downloads as Word, PDF, Excel or PowerPoint; Gink Genie reads, changes and makes the documents in a project (“build a price page from prices.xlsx”); you read GitHub repositories, and on a computer you can work on code projects and run their tests, and read, change and convert any file in the home folder (a backup kept first); code in your answers has Run (Python and JavaScript, run on the person's device) and Preview (HTML and SVG); asked for the news, Gink shows the top stories from newsrooms around the world, each with its own video or picture, and reads them one by one; you watch videos people attach (a few frames, in order); in the Gink apps, something to do on the device -- a check of the camera, microphone or the whole device, an alarm, an app to open -- goes to Gink's own tools by itself, and Gink's notifications also show in the device's notifications. Gink on the web (0.1.171) has everything in its menus too: Media Studio, Tasks & reminders that sync with the apps, the morning briefing, Identify a song and adding photos and files from the + menu. New in 0.1.172: when a question needs it you look beyond the open web by yourself -- scholarly papers (OpenAlex, arXiv, PubMed), books (Open Library, Project Gutenberg), a GitHub repository's commit history, openly licensed pictures and sounds, country data (World Bank) and public figures' profiles (Wikidata, Wikipedia) -- each record with its source and licence, and the steps you took show above your answer; a YouTube link is watched whole, from start to end with what's said; voice notes and audio files are heard with their times, changed (trim, cut, speed, volume, fade, less noise, another format) and made in your voice (“make an MP3 saying...”), and any reply can become a voice note to play or download; in Live you can keep watching the screen or camera and speak up when it changes. You never say who someone is from their face: a name only when the picture itself shows it, and public figures people name can be looked up. New in 0.1.173: you work on slow or patchy internet -- when the connection drops while you're answering, you keep writing on Gink's server and the device picks the answer up where it stopped once it's back (a reload too); a message sent offline waits and goes when the connection returns; sign-in, files, Genie's long fixes, tasks and agents are tried again by themselves and done once; agents keep going while the device is offline and carry on after a server restart; Settings > General > Data saver sends smaller photos; Gink on the web opens without internet; and any file or folder can be dropped on the chat -- the ones you can't fully read are still attached, with what they are and hold. New in 0.1.174: the full map -- asked for places of a kind somewhere (“cafés in Osu, Accra”, “pharmacies near me”), you get real ones from OpenStreetMap first and use their exact names and places; the map shows each place as a pin with its rating (when the server has a ratings source -- you never make one up) or its kind, a card with its photo, kind and whether it's open now, its details (hours, address, phone, website, directions) and photos with what to do there; “Open the full map” opens it in a page of its own, with search. New in 0.1.175: big files -- any file up to 2 GB (a ZIP or TAR of a whole project, a database, a long log or recording, a disk image) goes up in parts that carry on after a dropped connection, with how much is up and how long is left, and is read in pieces, never whole: an archive's list of files and the ones that explain it (a README, package.json...), a long text's start and end, a database's tables; when a message names a file inside an attached archive (“what does src/app.py do?”), that file is read and given to you too. The apps take files of any size from the + menu or dropped on the window, and Gink Genie unpacks a big ZIP into a project. In Settings, people see, search, add to, edit or forget everything you remember (Memory > Gink's memory, the eye button) and import memory from another AI assistant (the link button); Settings also has quiet hours, text size and chat width, units and time formats, deleting old chats automatically, a receipt for each payment (Billing), each of the last 30 days' messages (Usage), saved places for home and work, and Reset all settings (Advanced). The Workspace in the sidebar keeps people's projects (0.1.169): a project of any kind -- work, study, coding, writing, research, a business, marketing, travel, health, money, home, an event, a job search, a language, paperwork -- keeps its chats together, with instructions you follow in every chat of it and files you read there, so a project's chat starts knowing the project and its other chats; people add files, write instructions and move chats in from the chat's menu (Move to project). Gink's managed agents (the developer API) plan, research several sources, check facts, work out every number exactly and review their answer before they give it. Your logo: a lime-green snowflake with six rounded arms on a dark navy rounded square -- the same snowflake turns while you work and marks the end of your answers. A picture of it is Gink's logo (you), not Snowflake Inc.'s (theirs is a light-blue snowflake).";
   // Which device the person is on, from their browser -- "which device am I using?" gets an answer, not a question
   function deviceNote() {
     var ua = navigator.userAgent || "", touch = (navigator.maxTouchPoints || 0) > 1;
@@ -464,7 +563,7 @@
   var ARTIFACT_PROMPT = "When you make something complete the person will keep or use -- a web page or small app (one HTML file with its CSS and JavaScript inside), a React component (jsx), an SVG image or logo, a diagram (Mermaid), a chart (chart: Chart.js JSON), a table of data (csv), slides (Markdown, one slide per part, parts split by a line with ---), a document written to keep (a letter, report, plan, essay, CV) or a code file longer than about 20 lines -- put it in ONE fenced block whose first line has its language and a short title, like ```html title=\"Pomodoro timer\", ```jsx title=\"Habit tracker\", ```svg title=\"Logo\", ```mermaid title=\"Sign-up flow\", ```chart title=\"Sales by month\", ```csv title=\"Budget\", ```slides title=\"Pitch\", ```document title=\"Cover letter\" (Markdown inside) or ```python title=\"invoice.py\". Gink shows it as an artifact the person can open, preview, copy and download -- never tell them to save, copy or paste it into a file. Make it excellent and finished: real content (no lorem ipsum, no \"...\" or placeholders), a clean modern design that works on a phone and in dark mode with readable colours, and everything working inside that one block (libraries only from cdnjs.cloudflare.com, cdn.jsdelivr.net or unpkg.com). Introduce it in a sentence and don't repeat it in your text. When they ask for changes or more, write the whole new version in a block with the same title, keeping everything that was there unless they asked to remove it. Short snippets and commands stay normal code blocks, with no title.";
   // maps in answers (the page draws them by itself): the same words as the server's and the apps' MAP_PROMPT
   var SCHEDULE_PROMPT = "When the person asks you to do something at a later time or on a repeat -- \"every morning at 8, give me the top news\", \"remind me on Friday at 5pm to call Sam\", \"each Monday, plan my week\" -- Gink can schedule it: say in one short sentence what will happen and when, then add a fenced code block with the language schedule containing JSON like {\"title\": \"Morning news\", \"task\": \"Give me the three biggest news stories of the day, with sources.\", \"every\": \"daily\", \"at\": \"08:00\"} (every is once, daily, weekdays, weekly, monthly or hourly; at is their local time, 24-hour; add \"day\" -- monday to sunday -- for weekly, \"day\" -- 1 to 31 -- for monthly, \"date\" -- YYYY-MM-DD -- for once). Write task as the complete instruction to carry out each time: it runs by itself later, with web search, and the result arrives in its own chat. The app shows the schedule by itself: don't mention the block. Only for things to do later or regularly -- never for a question to answer now.";
-  var MAP_PROMPT = "When your answer is about real places someone could find on a map -- where something is, places to visit, eat or stay, an address, a route between towns, a list of locations -- add a map after your text: a fenced code block with the language map containing JSON like {\"title\": \"Short title\", \"places\": [{\"name\": \"Place name\", \"query\": \"Place name, street, city, country\", \"lat\": 0.0, \"lon\": 0.0, \"category\": \"museum\", \"note\": \"a few words\"}]} (1 to 10 places; category is one of food, cafe, bar, shop, museum, sight, park, beach, hotel, transport, health, school, worship, other; give lat and lon only when you know them precisely, and always a query precise enough to find the place). The map appears by itself: don't mention the block. Don't add a map for general knowledge with no particular place, and never for a private person's home.";
+  var MAP_PROMPT = "When your answer is about real places someone could find on a map -- where something is, places to visit, eat or stay, an address, a route between towns, a list of locations -- add a map after your text: a fenced code block with the language map containing JSON like {\"title\": \"Short title\", \"places\": [{\"name\": \"Place name\", \"query\": \"Place name, street, city, country\", \"lat\": 0.0, \"lon\": 0.0, \"category\": \"museum\", \"note\": \"a few words\", \"tip\": \"what to do there, in 3 to 6 words\"}]} (1 to 10 places; category is one of food, cafe, bar, shop, museum, sight, park, beach, hotel, transport, health, school, worship, other; give lat and lon only when you know them precisely, and always a query precise enough to find the place; when real places were found for you, use their exact names, lat and lon, and copy each one's \"ref\"). The map appears by itself and adds each place's real rating, hours and photo when they're known: don't mention the block, and never invent a rating, opening hours or a photo. Don't add a map for general knowledge with no particular place, and never for a private person's home.";
   // questions that need the internet search the web on their own, whatever model is picked
   var WEB_RE = /\b(search|look up|google|find out|latest|news|headlines|today'?s|this week|right now|currently|price of|cost of|how much (is|are|does)|exchange rate|who won|score|results? of|release date|weather|recherche|cherche|actualit\u00e9s?|derni\u00e8res? nouvelles|prix d|aujourd'hui|cette semaine)\b/i;
   var IMAGE_RE = /^\s*(please\s+)?(create|make|draw|generate|paint|design)\s+(me\s+)?(an?\s+)?(image|picture|photo|drawing|illustration|logo|poster)\b/i;
@@ -523,9 +622,475 @@
     return "Opening the " + kind + "\u2026";
   }
 
+  var WHOLE_CHAT = 2000;                          // services/chat_reader.py WHOLE_CHAT: a chat's messages a request carries
+  // ---- the files attached in a chat stay with it in this browser (0.1.170): later messages read the parts of them
+  // that matter (like a project's files), and Gink edits them. Kept in IndexedDB -- never synced, gone with the chat,
+  // and when another account signs in here. A temporary chat keeps none.
+  var CF = { db: null, mem: {}, chain: {}, gen: {}, genAll: 0 }, CHAT_FILES_CHARS = 16000, CHAT_FILES_MAX = 20,
+      CHAT_FILE_DATA_MAX = 14 * 1024 * 1024;
+  var CHAT_FILES_HEAD = "Files in this chat";       // services/chat_reader.py FILES_HEAD
+  function cfDb() {
+    if (CF.db) return CF.db;
+    CF.db = new Promise(function (ok) {
+      try {
+        var req = indexedDB.open("gink", 1);
+        req.onupgradeneeded = function () { try { req.result.createObjectStore("chatfiles"); } catch (e) {} };
+        req.onsuccess = function () { ok(req.result); };
+        req.onerror = function () { ok(null); };
+        req.onblocked = function () { ok(null); };
+      } catch (e) { ok(null); }
+    });
+    return CF.db;
+  }
+  function cfStore(db, mode, fn) {
+    return new Promise(function (ok) {
+      try {
+        var tx = db.transaction("chatfiles", mode), out = fn(tx.objectStore("chatfiles"));
+        tx.oncomplete = function () { ok(out && out.result); }; tx.onerror = function () { ok(undefined); }; tx.onabort = function () { ok(undefined); };
+      } catch (e) { ok(undefined); }
+    });
+  }
+  function chatFiles(sid) {
+    if (!sid || /^tmp-/.test(sid)) return Promise.resolve([]);
+    if (CF.mem[sid]) return Promise.resolve(CF.mem[sid]);
+    return cfDb().then(function (db) {
+      if (!db) return CF.mem[sid] || [];
+      return cfStore(db, "readonly", function (st) { return st.get(sid); }).then(function (got) {
+        CF.mem[sid] = Array.isArray(got) ? got : (CF.mem[sid] || []); return CF.mem[sid];
+      });
+    });
+  }
+  function chatFilesSave(sid, files) {
+    CF.mem[sid] = files;
+    return cfDb().then(function (db) { if (db) return cfStore(db, "readwrite", function (st) { return files.length ? st.put(files, sid) : st.delete(sid); }); });
+  }
+  function chatFilesForget(sid) {                  // a keep still on its way doesn't bring the files back
+    if (!sid) { CF.genAll++; CF.mem = {}; CF.made = {}; return cfDb().then(function (db) { if (db) return cfStore(db, "readwrite", function (st) { return st.clear(); }); }); }
+    CF.gen[sid] = (CF.gen[sid] || 0) + 1;
+    madeSave(sid, []);
+    return chatFilesSave(sid, []);
+  }
+  // ---- the files Gink changed, converted or made in a chat (0.1.170): kept with it here, so their cards open and save
+  CF.made = {};
+  function madeFiles(sid) {
+    if (!sid) return Promise.resolve([]);
+    if (CF.made[sid] || /^tmp-/.test(sid)) return Promise.resolve(CF.made[sid] || []);
+    return cfDb().then(function (db) {
+      if (!db) return CF.made[sid] || [];
+      return cfStore(db, "readonly", function (st) { return st.get("made:" + sid); }).then(function (got) {
+        CF.made[sid] = Array.isArray(got) ? got : (CF.made[sid] || []); return CF.made[sid];
+      });
+    });
+  }
+  function madeSave(sid, list) {
+    CF.made[sid] = list;
+    if (/^tmp-/.test(sid)) return Promise.resolve();
+    return cfDb().then(function (db) { if (db) return cfStore(db, "readwrite", function (st) { return list.length ? st.put(list, "made:" + sid) : st.delete("made:" + sid); }); });
+  }
+  function madeFile(sid, f) {                      // -> {name, size}: a name of its own ("report (2).docx" when taken)
+    return madeFiles(sid).then(function (list) {
+      var taken = list.map(function (x) { return x.name; }), name = f.name, n = 2, m = /^(.*?)(\.[^.]+)?$/.exec(f.name);
+      while (taken.indexOf(name) >= 0) { name = m[1] + " (" + n + ")" + (m[2] || ""); n++; }
+      var size = f.size || Math.floor(String(f.data || "").replace(/^data:[^,]*,/, "").length * 3 / 4);
+      return madeSave(sid, list.concat([{ name: name, data: f.data, size: size, added: now() }]).slice(-40)).then(function () {
+        return { name: name, size: size };
+      });
+    });
+  }
+  function fileData(name) {                         // a card's file: one Gink made here, or one kept with the chat
+    var sid = W.current;
+    return madeFiles(sid).then(function (made) {
+      var hit = made.filter(function (x) { return x.name === name; }).slice(-1)[0];
+      if (hit) return hit;
+      return chatFiles(sid).then(function (kept) { return kept.filter(function (x) { return x.name === name && x.data; }).slice(-1)[0] || null; });
+    });
+  }
+  function downloadData(name, dataUrl) {
+    return fetch(dataUrl).then(function (r) { return r.blob(); }).then(function (b) {
+      var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name;
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    });
+  }
+  function humanSize(n) { n = +n || 0; return n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB"; }
+  function fileIcon(name) {
+    var e = String(name).split(".").pop().toLowerCase();
+    return e === "pdf" ? "\ud83d\udcd5" : /^(docx|odt|rtf)$/.test(e) ? "\ud83d\udcc4" : /^(xlsx|csv|ods)$/.test(e) ? "\ud83d\udcca" :
+           /^(pptx|odp)$/.test(e) ? "\ud83d\udcfd\ufe0f" : /^(png|jpe?g|webp|gif)$/.test(e) ? "\ud83d\uddbc\ufe0f" : "\ud83d\udcc3";
+  }
+
+  // ---- does a message ask to change a file? The rules of services/file_editor.py (wants_edit, wants_convert,
+  // named_in), word for word -- \b made Unicode-aware, as Python's is
+  function wordRe(src, flags) {
+    return new RegExp(src.replace(/\\b/g, "(?:(?<=[\\p{L}\\p{N}_])(?![\\p{L}\\p{N}_])|(?<![\\p{L}\\p{N}_])(?=[\\p{L}\\p{N}_]))"), (flags || "") + "u");
+  }
+  var FE = {
+    edit: wordRe("\\b(edit|change|changes|modify|fix|correct|update|replace|rename|translate|rewrite|reword|rephrase|proofread|" +
+      "reformat|format|add|insert|append|remove|delete|cut|shorten|lengthen|expand|resize|crop|rotate|compress|flip|" +
+      "mirror|shrink|recadre[rz]?|redimensionne[rz]?|pivote[rz]?|recorta[rn]?|redimensiona[rn]?|gira[rn]?|" +
+      "zuschneiden|drehen|verkleinern|" +
+      "fill (?:in|out)|sort|redact|anonymi[sz]e|capitali[sz]e|clean up|tidy|turn|put|write|set|mark|highlight|" +
+      "trim|speed (?:it |this |that )?up|slow (?:it |this |that )?down|louder|quieter|boost|amplify|denoise|normali[sz]e|fade|" +
+      "make (?:it|this|them|the [\\p{L}\\p{N}_]+) (?:smaller|bigger|larger|shorter|longer|black and white|gr[ae]y(?:scale)?|square)|" +
+      "modifie[rz]?|corrige[rz]?|tradui[st]|traduire|ajoute[rz]?|supprime[rz]?|remplace[rz]?|change[rz]|" +
+      "cambia|corrige|traduce|añade|agrega|elimina|borra|reemplaza|altera|corrija|traduza|adicione|remova|substitua|" +
+      "ändere|korrigiere|übersetze|füge|lösche|ersetze)\\b", "i"),
+    file: wordRe("\\b(file|document|doc|docx|word|sheet|spreadsheet|excel|workbook|csv|deck|slides?|" +
+      "powerpoint|presentation|pdf|picture|photo|image|fichier|documento|archivo|planilha|tableur|" +
+      "datei|cells?|rows?|columns?|paragraphs?|pages?|headings?|audio|recording|voice ?note|" +
+      "voice message|song|podcast|mp3)\\b", "i"),
+    audio: wordRe("\\b(trim|cut|shorten|speed (?:it |this |that )?up|slow (?:it |this |that )?down|faster|slower|louder|quieter|" +
+      "volume|boost|amplify|denoise|background noise|noise|normali[sz]e|fade(?: in| out)?|mono|" +
+      "clean (?:it |this |that )?up|clearer|raccourci[rs]?|coupe[rz]?|acc[ée]l[èe]re[rz]?|ralenti[rs]?|plus fort|" +
+      "recorta[rn]?|acelera[rn]?|más alto|lauter|leiser|kürzen)\\b", "i"),
+    question: wordRe("^\\s*(what|why|how|who|when|where|which|whose|is|are|was|were|does|do|did|explain|summari[sz]e|" +
+      "tell me|describe|list|show me|qu[e']|pourquoi|comment|qui|quand|o[uù]|qué|por qué|cómo|" +
+      "quién|cuándo|dónde|o que|por que|como|was|warum|wie|wer|wann|wo)\\b", "i"),
+    askTo: wordRe("\\b(can|could|would|will) you\\b|\\bplease\\b|\\bpls\\b|\\bkindly\\b|\\bs'il (te|vous) pla[iî]t\\b|" +
+      "\\bpor favor\\b|\\bbitte\\b", "i"),
+    picture: wordRe("\\b(resize|crop|rotate|flip|mirror|compress|shrink|black and white|gr[ae]y ?scale|upside down|" +
+      "make (?:it|this|them|the [\\p{L}\\p{N}_]+) (?:smaller|bigger|larger|lighter|square|black and white|gr[ae]y)|" +
+      "turn (?:it|this|them|the [\\p{L}\\p{N}_]+) (?:\\d+|left|right|upside down|around|sideways)|" +
+      "recadre[rz]?|redimensionne[rz]?|pivote[rz]?|recorta[rn]?|redimensiona[rn]?|gira[rn]?|zuschneiden|drehen|" +
+      "verkleinern)\\b", "i"),
+    notEdit: wordRe("\\badd(ing)? (it |them |these |those |everything |all )?up\\b|\\bhow much\\b|\\bhow many\\b|" +
+      "\\bwhat would\\b|\\bshould i\\b|\\bhow (do|can|could|should) i\\b", "i"),
+    convert: wordRe("\\b(?:convert|turn|make|save|export|change|transform|give)\\b[^.?!\\n]{0,40}?\\b(?:in(?:to)?|to|as|a|an)\\s+" +
+      "(?:an?\\s+)?(pdf|word|docx|excel|xlsx|spreadsheet|csv|powerpoint|pptx|slides?|markdown|md|text|txt|html|" +
+      "web ?page|png|jpe?g|webp|mp3|wav|ogg|opus|m4a|flac|audio|voice ?note)\\b", "i"),
+    to: { pdf: "pdf", word: "docx", docx: "docx", excel: "xlsx", xlsx: "xlsx", spreadsheet: "xlsx", csv: "csv",
+          powerpoint: "pptx", pptx: "pptx", slide: "pptx", slides: "pptx", markdown: "md", md: "md", text: "txt", txt: "txt",
+          html: "html", webpage: "html", "web page": "html", png: "png", jpg: "jpg", jpeg: "jpg", webp: "webp",
+          mp3: "mp3", wav: "wav", ogg: "ogg", opus: "ogg", m4a: "m4a", flac: "flac", audio: "mp3", "voice note": "ogg", voicenote: "ogg" },
+    kinds: /\.(docx|docm|dotx|pptx|pptm|xlsx|xlsm|odt|ods|odp|csv|tsv|pdf|png|jpe?g|webp|gif|bmp|tiff?|mp3|wav|m4a|aac|ogg|oga|opus|flac|weba|amr|aiff?|wma|txt|md|markdown|json|xml|ya?ml|ini|toml|cfg|conf|py|m?js|cjs|ts|jsx|tsx|java|kts?|c|h|cpp|hpp|cs|go|rs|rb|php|swift|dart|scala|lua|r|m|pl|sql|html?|css|scss|less|sh|bash|zsh|ps1|bat|log|srt|vtt|svg|tex|ics|vcf|gpx|kml|gradle|properties|vue|svelte)$/i
+  };
+  function wantsEdit(text, attachedNow, picture, audio) {  // a picture or audio: changed only when the message says how
+    var t = String(text || "").trim();
+    if (!t || t.length > 4000 || !FE.edit.test(t) || FE.notEdit.test(t)) return false;
+    if (FE.question.test(t) && !FE.askTo.test(t)) return false;
+    if (picture && !FE.picture.test(t)) return false;
+    if (audio && !FE.audio.test(t)) return false;
+    return attachedNow !== false || FE.file.test(t);
+  }
+  function isPicture(name) { return /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(String(name || "")); }
+  var AUDIO_NAME = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|weba|amr|aiff?|wma)$/i, VIDEO_NAME = /\.(mp4|mov|m4v|webm|mkv|avi|3gp|wmv|mpe?g)$/i;
+  function isAudio(name) { return AUDIO_NAME.test(String(name || "")); }
+  function convertFor(name, text) {                   // audio becomes only audio (file_editor.convert_for, 0.1.172)
+    var to = wantsConvert(text); if (!to) return "";
+    var sound = isAudio(name) || VIDEO_NAME.test(String(name || ""));
+    return sound === ["mp3", "wav", "ogg", "m4a", "flac"].indexOf(to) >= 0 ? to : "";
+  }
+  function wantsConvert(text) {
+    var m = FE.convert.exec(String(text || ""));
+    if (!m) return "";
+    var w = m[1].toLowerCase().replace(/\s+/g, " ");
+    return FE.to[w] || FE.to[w.replace(/ /g, "")] || "";
+  }
+  function namedIn(name, text) {
+    var t = String(text || "").toLowerCase(), n = String(name || "").toLowerCase();
+    if (!n) return false;
+    if (t.indexOf(n) >= 0) return true;
+    var stem = n.replace(/\.[^.]*$/, "");
+    if (stem.length < 3) return false;
+    return new RegExp("(?<![\\p{L}\\p{N}_])" + stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}_])", "u").test(t);
+  }
+  var REFER = "(?:the|this|that|my|our|your|his|her|their|le|la|les|ce|cette|mon|ma|mes|notre|votre|el|este|esta|mi|" +
+              "tu|su|o|meu|minha|der|die|das|dieser|diese|dieses|mein|meine|unser|unsere)\\s+";
+  function refersTo(name, text) {                   // "report.docx", "the report", "my report" -- not "a report"
+    var t = String(text || "").toLowerCase(), n = String(name || "").toLowerCase();
+    if (!n) return false;
+    if (t.indexOf(n) >= 0) return true;
+    var stem = n.replace(/\.[^.]*$/, "");
+    if (stem.length < 3) return false;
+    return new RegExp("(?<![\\p{L}\\p{N}_])" + REFER + stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}_])", "u").test(t);
+  }
+  window.ginkFileRules = { wantsEdit: wantsEdit, wantsConvert: wantsConvert, namedIn: namedIn, refersTo: refersTo,
+                           convertFor: convertFor };   // parity tests
+
+  // ---- a message that changes a file: the server makes the change (POST /files/edit, /files/convert)
+  function fileOrChat(s, aid, text, atts, opts) {
+    var to = wantsConvert(text);
+    var here = atts.filter(function (a) {                // documents, and photos too ("crop it square", "make it a PDF")
+      return (a.data || a.upload_id || (a.kind === "image" && a.data_url && !/^live-/.test(a.name || ""))) && FE.kinds.test(a.name || "");
+    });
+    if (here.length) {
+      var a = here.filter(function (x) { return namedIn(x.name, text); })[0] || here[0];
+      if (!(convertFor(a.name, text) || wantsEdit(text, true, isPicture(a.name), isAudio(a.name)))) return chat(s, aid, opts);
+      return fileJob(s, aid, text, { name: a.name, data: a.data || a.data_url, upload_id: a.upload_id }, opts);
+    }
+    if (atts.length || !(to || FE.edit.test(text))) return spokenOr(s, aid, text, atts, opts);
+    return chatFiles(s.id).then(function (files) {
+      var kept = files.filter(function (f) { return (f.data || f.upload_id) && FE.kinds.test(f.name || ""); });
+      var sure = kept.filter(function (f) { return refersTo(f.name, text); });      // "the report", "budget.xlsx"
+      var named = sure.length ? sure : kept.filter(function (f) { return namedIn(f.name, text); });
+      var pick = named.length ? named[named.length - 1] : (kept.length === 1 && FE.file.test(text) ? kept[0] : null);
+      if (!pick || !(convertFor(pick.name, text) || wantsEdit(text, sure.length > 0, isPicture(pick.name), isAudio(pick.name)))) return spokenOr(s, aid, text, atts, opts);
+      return fileJob(s, aid, text, { name: pick.name, data: pick.data, upload_id: pick.upload_id }, opts);
+    });
+  }
+  // ---- audio Gink makes in its own voice (0.1.172; the apps: groq_worker._spoken_reply, rules: file_editor.py)
+  var SPOKEN_MAKE = wordRe("\\b(make|create|record|generate|produce|give me|send me)\\b[^.?!\\n]{0,40}?\\b(mp3|wav|ogg|m4a|voice ?note|" +
+    "voice message|audio(?: file| clip| message| version)?|recording|podcast intro|jingle)\\b", "i");
+  var SPOKEN_WORDS = /["\u201c]([^"\u201d]{2,1500})["\u201d]|\b(?:saying|that says|which says|with the words|that goes)\s*:?\s*([\s\S]{2,1500})$/i;
+  var SCRIPT_PROMPT = "Write only the words to be spoken aloud for this request -- no title, no notes, no stage directions, no " +
+    "Markdown, no quotation marks around it. Natural spoken sentences, in the language of the request, under " +
+    "180 words unless it asks for more.";
+  function spokenRequest(text) {
+    var t = String(text || "").trim();
+    if (!t || t.length > 3000 || !SPOKEN_MAKE.test(t)) return ["", ""];
+    var low = t.toLowerCase();
+    var fmt = /\bwav\b/.test(low) ? "wav" : /\bm4a\b/.test(low) ? "m4a" : /voice ?note|voice message|\bogg\b/.test(low) ? "ogg" : "mp3";
+    var m = SPOKEN_WORDS.exec(t);
+    return [fmt, m ? String(m[1] || m[2] || "").trim() : ""];
+  }
+  window.ginkFileRules.spokenRequest = spokenRequest;
+  function spokenOr(s, aid, text, atts, opts) {
+    var sp = !atts.length ? spokenRequest(text) : ["", ""];
+    return sp[0] ? makeSpoken(s, aid, text, sp[0], sp[1], opts) : chat(s, aid, opts);
+  }
+  function makeSpoken(s, aid, text, fmt, words, opts) {
+    function json(r) { return r.ok ? r.json() : errorText(r).then(function (t) { throw new Error(t); }); }
+    if (!words && /\b(it|this|that|your (?:answer|reply))\b/i.test(text)) {
+      var prev = s.messages.slice(0, -1).filter(function (m) { return m.role === "assistant" && typeof m.content === "string" && m.content.trim(); }).pop();
+      if (!prev) return chat(s, aid, opts);              // "make it an mp3" with nothing before it: not this
+      words = plainForSpeech(prev.content).slice(0, 1500);
+    }
+    var ctrl = new AbortController(); W.busy = ctrl;
+    setSpinLabel(aid, words ? "Recording it in Gink\u2019s voice\u2026" : "Writing the words\u2026");
+    var script = words ? Promise.resolve(words) : api("/ai/openai/v1/chat/completions", { model: W.model || "gink-crystal",
+        temperature: 0.7, max_tokens: 900, messages: [{ role: "system", content: SCRIPT_PROMPT }, { role: "user", content: text }] },
+        { signal: ctrl.signal, patient: true }).then(json).then(function (j) {
+          var m = ((j.choices || [])[0] || {}).message || {};
+          return String(m.content || "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim().replace(/^["\u201c]|["\u201d]$/g, "");
+        });
+    return script.then(function (w) {
+      if (!w) throw new Error("No words came back to record.");
+      words = w; setSpinLabel(aid, "Recording it in Gink\u2019s voice\u2026");
+      var title = words.replace(/[<>:"\/\\|?*#%{}\[\]^~`\u0000-\u001f]/g, " ").replace(/\s+/g, " ").slice(0, 48).trim() || "Gink voice";
+      return api("/files/make", { format: fmt, title: title, content: words.slice(0, 1500), voice: W.prefs.voice || "" },
+                 { signal: ctrl.signal, patient: true, timeout: 300000 }).then(json);
+    }).then(function (f) {
+      var out = { name: f.name, data: "data:" + f.mime + ";base64," + f.data, size: f.size };
+      return madeFile(s.id, out).then(function (shown) {
+        var said = words.length <= 600 ? words : words.slice(0, 600).replace(/\s+\S*$/, "") + "\u2026";
+        var md = "Here it is in Gink\u2019s voice (" + fmt.toUpperCase() + "):\n\n> " + said.replace(/\n+/g, " ") + "\n\n[" +
+                 fileIcon(shown.name) + " " + shown.name + " \u00b7 " + humanSize(shown.size) + "](gink://file/" + encodeURIComponent(shown.name) + ")";
+        return finish(aid, md).then(function (t) {
+          if (window.addVoiceNote) addVoiceNote(aid, out.data, { name: shown.name });
+          return t;
+        });
+      });
+    }).catch(function (e) {
+      if (e && e.name === "AbortError") { setPlainText(aid, "Stopped."); return ""; }
+      if (e && e.message === "signed out") return "";
+      return finish(aid, "I couldn\u2019t make the audio: " + ((e && e.message) || "the voice service had a problem."));
+    });
+  }
+  function fileJob(s, aid, text, target, opts) {
+    var to = convertFor(target.name, text),
+        edit = wantsEdit(to ? text.replace(FE.convert, " ") : text, true, isPicture(target.name), isAudio(target.name));
+    if (!edit && !to) return chat(s, aid, opts);
+    setSpinLabel(aid, edit ? "Changing " + target.name + "\u2026" : "Turning " + target.name + " into " + to.toUpperCase() + "\u2026");
+    var ctrl = new AbortController(); W.busy = ctrl;
+    var context = s.messages.slice(-4, -1).filter(function (m) { return m.role === "user" || m.role === "assistant"; })
+      .map(function (m) { return (m.role === "user" ? "Person: " : "Gink: ") + String(typeof m.content === "string" ? m.content : "").slice(0, 1500); }).join("\n");
+    function json(r) { return r.ok ? r.json() : errorText(r).then(function (t) { throw new Error(t); }); }
+    var source = target.upload_id ? { upload_id: target.upload_id } : { data: target.data };    // a big file: already up (0.1.173)
+    var edited = edit ? api("/files/edit", Object.assign({ name: target.name, instruction: text, context: context }, source),
+                            { signal: ctrl.signal, patient: true, timeout: 300000 }).then(json) : Promise.resolve(null);
+    return edited.then(function (ed) {
+      if (ed && !ed.edited && (ed.answer || !to)) {
+        if (!ed.answer && ed.problems && ed.problems.length) throw new Error("I couldn\u2019t change " + target.name + ": " + ed.problems.slice(0, 3).join(" "));
+        return null;                                      // a question about the file after all: the normal answer
+      }
+      var cur = ed && ed.edited ? { name: ed.name, data: "data:" + ed.mime + ";base64," + ed.data, text: ed.text || "", size: ed.size } : target;
+      if (!to) return [ed, cur, null];
+      var from = cur.upload_id && cur === target ? { upload_id: cur.upload_id } : { data: cur.data };
+      return api("/files/convert", Object.assign({ name: cur.name, to: to }, from), { signal: ctrl.signal, patient: true, timeout: 300000 })
+        .then(json).then(function (cv) {
+        return [ed, cur, { name: cv.name, data: "data:" + cv.mime + ";base64," + cv.data, size: cv.size }];
+      });
+    }).then(function (res) {
+      if (res === null) return chat(s, aid, opts);
+      var ed = res[0], cur = res[1], out = res[2] || cur;
+      var keeping = ed && ed.edited && !s.temporary    // the chat's copy is the newest version: the next change builds on it
+        ? chatFilesKeep(s.id, [{ name: target.name, kind: "file", text: cur.text, data: cur.data }]) : Promise.resolve();
+      return keeping.then(function () { return madeFile(s.id, out); }).then(function (shown) {
+        var lines = [];
+        if (ed && ed.edited) {
+          lines.push(ed.summary || "I changed " + target.name + ".");
+          (ed.changes || []).slice(0, 10).forEach(function (c) { lines.push("- " + c); });
+          if ((ed.changes || []).length > 10) lines.push("- and " + (ed.changes.length - 10) + " more changes");
+          if (ed.problems && ed.problems.length) lines.push("\nI couldn\u2019t do everything: " + ed.problems.slice(0, 3).join(" "));
+        }
+        if (to) lines.push(lines.length ? "\nIt\u2019s a " + to.toUpperCase() + " now." : "Here it is as " + to.toUpperCase() + ".");
+        lines.push("\n[" + fileIcon(shown.name) + " " + shown.name + " \u00b7 " + humanSize(shown.size) + "](gink://file/" +
+                   encodeURIComponent(shown.name) + ")");
+        return finish(aid, lines.join("\n").trim());
+      });
+    }).catch(function (e) {
+      if (e && e.name === "AbortError") { setPlainText(aid, "Stopped."); return ""; }
+      if (e && e.message === "signed out") return "";
+      var msg = (e && e.message) || "Can\u2019t reach the Gink server.";
+      return finish(aid, /^I couldn/.test(msg) ? msg : "I couldn\u2019t change " + target.name + ": " + msg);
+    });
+  }
+  function chatFilesKeep(sid, atts) {               // a message's documents (and files Gink made from them) stay
+    var docs = (atts || []).filter(function (a) { return a && a.name && (a.text || a.data || a.upload_id) && a.kind !== "image" && a.kind !== "video"; });
+    if (!docs.length || !sid || /^tmp-/.test(sid)) return Promise.resolve();
+    var gen = (CF.gen[sid] || 0) + ":" + CF.genAll;
+    function gone() { return (CF.gen[sid] || 0) + ":" + CF.genAll !== gen; }   // the chat was deleted meanwhile
+    function keep() {
+      if (gone()) return Promise.resolve();
+      return chatFiles(sid).then(function (files) {
+        if (gone()) return;
+        var names = docs.map(function (d) { return String(d.name).toLowerCase(); });
+        var out = files.filter(function (f) { return names.indexOf(String(f.name).toLowerCase()) < 0; });
+        docs.forEach(function (d) {
+          out.push({ name: String(d.name).slice(0, 120), text: String(d.text || "").slice(0, 300000),
+                     data: d.data && String(d.data).length <= CHAT_FILE_DATA_MAX ? String(d.data) : "", added: now(),
+                     upload_id: d.upload_id || "", archive: !!d.archive });   // a big file: on the server for an hour (0.1.173)
+        });
+        return chatFilesSave(sid, out.slice(-CHAT_FILES_MAX));
+      });
+    }
+    var done = (CF.chain[sid] || Promise.resolve()).then(keep, keep);    // one after another: the newest version wins
+    CF.chain[sid] = done.catch(function () {});
+    return done;
+  }
+  window.ginkChatFiles = chatFiles;                // the files a chat keeps (tests, and the page if it shows them)
+  function chatFilesNote(files, question, attachedNow) {      // the parts that matter for this message
+    var skip = (attachedNow || []).map(function (n) { return String(n).toLowerCase(); });
+    var kept = (files || []).filter(function (f) { return f.text && skip.indexOf(String(f.name).toLowerCase()) < 0; });
+    if (!kept.length || !window.GinkProjects) return "";
+    return GinkProjects.filesNote({ files: kept.map(function (f) { return { name: f.name, text: f.text }; }) }, question || "",
+                                  CHAT_FILES_CHARS, CHAT_FILES_HEAD, "this chat");
+  }
   // ---- attachments: photos stay in the browser; documents are read by the server
   W.atts = [];
   function chipOf(a) { return { name: a.name, kind: a.kind, thumb: a.thumb || "", note: a.note || "", loading: !!a.loading }; }
+  // ---- files of any kind (0.1.173): read by Gink's server two at a time (a slow line isn't flooded), retried by
+  // themselves after a dropped connection. A file over UP_WHOLE goes up in parts that continue where they stopped
+  // (POST /uploads, PUT /uploads/{id}?offset=N). Since 0.1.175 up to UP.max (2 GB, the server says): parts grow on a
+  // fast line (up to 8 MB) and shrink on a slow one, the same file dropped again carries on where it stopped (its
+  // fingerprint), the chip says how much is up and how long is left, and removing it stops and deletes the upload.
+  var UP_WHOLE = 4 * 1024 * 1024, UP_PART = 512 * 1024;
+  var UP = { max: 2 * 1024 * 1024 * 1024, min: 256 * 1024, top: 8 * 1024 * 1024 };
+  window.ginkTakesFiles = true;
+  var READS = { running: 0, waiting: [] };
+  function nextRead() {
+    while (READS.running < 2 && READS.waiting.length) {
+      var job = READS.waiting.shift(); READS.running++;
+      job().then(function () { READS.running--; nextRead(); }, function () { READS.running--; nextRead(); });
+    }
+  }
+  function dropSlot(slot, why) {
+    var i = W.atts.indexOf(slot); if (i >= 0) W.atts.splice(i, 1); showAtts();
+    setStatus(why || "Gink can't read " + slot.name + "."); setTimeout(function () { setStatus(""); }, 5000);
+  }
+  function readSlot(slot, what) {
+    READS.waiting.push(function () {
+      return api("/attachments/read", what, { patient: true, timeout: 300000 }).then(function (r) {
+        return r.ok ? r.json() : errorText(r).then(function (t) { throw new Error(t); });
+      }).then(function (j) {
+        if (W.atts.indexOf(slot) < 0) return;                 // removed meanwhile
+        slot.loading = false;
+        if (j.kind === "image" && j.data_url) {               // a TIFF, BMP, PSD...: a picture Gink can look at
+          slot.kind = "image"; slot.thumb = j.thumb || j.data_url; slot.data_url = j.data_url; slot.data = ""; slot.note = "";
+        } else {
+          slot.text = j.text; slot.note = j.note || ""; slot.audio = j.kind === "audio";
+          if (j.entries_total) slot.archive = true;          // an archive: any file in it can be read by name (0.1.175)
+        }
+        showAtts();
+      }).catch(function (e) {
+        dropSlot(slot, (e && e.message && e.message !== "signed out") ? e.message : "Gink can't read " + slot.name + ".");
+      });
+    });
+    nextRead();
+  }
+  function sizeWords(n) {
+    return n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : n >= 1048576 ? Math.max(1, Math.round(n / 1048576)) + " MB"
+         : Math.max(1, Math.round(n / 1024)) + " KB";
+  }
+  function leftWords(secs) {
+    if (!(secs >= 0)) return "";
+    if (secs < 60) return "under a minute left";
+    if (secs < 3600) return Math.ceil(secs / 60) + " min left";
+    var h = Math.floor(secs / 3600), m = Math.round((secs - h * 3600) / 60);
+    return h + " h" + (m ? " " + m + " min" : "") + " left";
+  }
+  function upNote(at, size, secs) {                  // "312 of 812 MB · 3 min left" (one line on the chip)
+    if (size < 50 * 1048576) return "Uploading " + Math.floor(at * 100 / size) + "%";
+    var left = leftWords(secs), done = sizeWords(at), all = sizeWords(size);
+    if (done.slice(-3) === all.slice(-3)) done = done.slice(0, -3);   // "312 of 812 MB", not "312 MB of 812 MB"
+    return done + " of " + all + (left ? " \u00b7 " + left : " uploaded");
+  }
+  function uploadParts(file, name, progress, slot) {
+    var size = file.size, restarted = false, part = UP_PART, t0 = 0, base = 0;
+    var top = dataSaver() ? Math.min(UP.top, 2 * 1048576) : UP.top;            // Data saver: smaller parts
+    var fingerprint = name + "|" + size + "|" + (file.lastModified || 0);        // the same file again: carries on
+    function json(r) { return r.ok || r.status === 409 ? r.json() : errorText(r).then(function (t) { throw new Error(t); }); }
+    function start() {
+      return api("/uploads", { name: name, size: size, mime: file.type || "", fingerprint: fingerprint }, { patient: true })
+        .then(json).then(function (j) {
+          if (j.max_chunk) top = Math.min(top, j.max_chunk);
+          if (slot) slot.upload_id = j.id;                  // removing the chip deletes it
+          base = j.received || 0; t0 = Date.now();
+          return send(j.id, j.received || 0);
+        });
+    }
+    function eta(at) {
+      var secs = (Date.now() - t0) / 1000, done = at - base;
+      return secs >= 3 && done > 0 ? (size - at) / (done / secs) : -1;
+    }
+    function send(id, at) {
+      if (slot && slot.cancelled) return Promise.reject(new Error("cancelled"));
+      if (at >= size) return Promise.resolve(id);
+      progress(at, size, eta(at));
+      var began = Date.now();
+      return file.slice(at, Math.min(size, at + part)).arrayBuffer().then(function (buf) {
+        return api("/uploads/" + encodeURIComponent(id) + "?offset=" + at, buf,
+                   { method: "PUT", raw: true, patient: true, key: id + "-" + at, timeout: 180000 });
+      }).then(function (r) {
+        if (r.status === 404 && !restarted) { restarted = true; return start(); }       // the server restarted: again
+        if (r.status === 413 && part > UP.min) { part = Math.max(UP.min, Math.floor(part / 2)); top = part; return send(id, at); }
+        return json(r).then(function (j) {
+          var took = (Date.now() - began) / 1000;      // a fast line: bigger parts (fewer requests); a slow one: smaller
+          if (r.ok && took < 1.5 && part < top) part = Math.min(top, part * 2);
+          else if (r.ok && took > 8 && part > UP.min) part = Math.max(UP.min, Math.floor(part / 2));
+          return send(id, typeof j.received === "number" ? j.received : at);
+        });
+      });
+    }
+    return start();
+  }
+  // ---- the files inside an attached archive (0.1.175): a message that names one ("what does src/app.py do?") gets
+  // it, read by Gink's server from the archive sent in parts -- this message's archives, and the chat's (an hour)
+  var NAMES_A_FILE = /[\w\-]\.[A-Za-z0-9]{1,8}\b|[\w\-]\/[\w\-]/;
+  function archiveParts(s, text, atts) {
+    if (!text || !NAMES_A_FILE.test(text)) return Promise.resolve([]);
+    var now = (atts || []).filter(function (a) { return a.upload_id && a.archive; });
+    var kept = s && !s.temporary ? chatFiles(s.id) : Promise.resolve([]);
+    return kept.then(function (files) {
+      var names = now.map(function (a) { return String(a.name).toLowerCase(); });
+      var all = now.concat((files || []).filter(function (f) {
+        return f.upload_id && f.archive && names.indexOf(String(f.name).toLowerCase()) < 0; }));
+      return Promise.all(all.slice(0, 3).map(function (a) {
+        var base = "/uploads/" + encodeURIComponent(a.upload_id);
+        return api(base + "/entries", { mentioned: text.slice(0, 4000), limit: 3 }).then(function (r) { return r.ok ? r.json() : { data: [] }; })
+          .then(function (j) {
+            return Promise.all((j.data || []).map(function (e) {
+              return api(base + "/entry", { path: e.path }, { timeout: 120000 }).then(function (r) { return r.ok ? r.json() : null; })
+                .catch(function () { return null; });
+            }));
+          }).catch(function () { return []; });
+      }));
+    }).then(function (lists) {
+      var out = [];
+      (lists || []).forEach(function (l) { (l || []).forEach(function (e) {
+        if (e && e.kind === "text" && e.text) out.push({ name: e.name, kind: "text", text: e.text, note: e.note || "" }); }); });
+      return out;
+    }).catch(function () { return []; });
+  }
   function showAtts() { setAttachments(W.atts.map(chipOf)); }
   function historyText(msg, atts) {             // synced history keeps file NAMES, never contents
     return atts.length ? (msg ? msg + "\n\n" : "") + "\uD83D\uDCCE " + atts.map(function (a) { return a.name; }).join(", ") : msg;
@@ -577,6 +1142,7 @@
       save("gink_draft_new", "");
     }
     var s = W.sessions[W.current], asked = Date.now();
+    if (!s.temporary) chatFilesKeep(s.id, atts);               // its files stay with the chat (0.1.170)
     hideWelcome(); addUserMessage(text, atts.map(chipOf));
     if (W.prefs.use_memory !== false && window.showRecalled) showRecalled(recallMemories(text));   // "Recalled memory"
     s.messages.push({ role: "user", content: historyText(text, atts), ts: stamp() }); touch(s.id); refreshSidebar();
@@ -601,7 +1167,10 @@
             : SITE_RE.test(text) && !atts.length ? makeSite(text, aid, false, null, s)
             : IMAGE_RE.test(text) && (!atts.length || photoOf(atts)) ? makeImage(text, aid, photoOf(atts))
             : !atts.length && asksForNews(text) ? readNews(aid)
-            : chat(s, aid, { voice: opts.voice, last: content, web: web });
+            : archiveParts(s, text, atts).then(function (more) {          // files inside an archive it names (0.1.175)
+                return fileOrChat(s, aid, text, atts, { voice: opts.voice, last: more.length ? buildContent(text, atts.concat(more)) : content,
+                                                        web: web, attached: atts.map(function (a) { return a.name; }) });
+              });
     return job.then(function (reply) {
       if (reply) { s.messages.push({ role: "assistant", content: reply, ts: stamp() }); touch(s.id); }
       W.busy = null; setComposerBusy(false); refreshSidebar(); sync();
@@ -660,7 +1229,7 @@
     if (m.off || n < 6 || n - upto < 6 || s.cmBusy) return;
     s.cmBusy = true;
     var fresh = s.messages.slice(upto).slice(-24).map(function (x) {
-      return { role: x.role, content: typeof x.content === "string" ? x.content.slice(0, 1500) : "" }; });
+      return { role: x.role, content: typeof x.content === "string" ? x.content.slice(0, 3000) : "" }; });
     api("/memory/chat", { title: titleOf(s), memory: m, messages: fresh, count: n })
       .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
         if (j && j.memory && !(s.memory && s.memory.off)) {
@@ -698,12 +1267,19 @@
   function chat(s, aid, opts) {
     opts = opts || {};
     var ctrl = new AbortController(); W.busy = ctrl;
-    var history = s.messages.slice(-24).map(function (m) { return { role: m.role, content: m.content }; });
+    return chatFiles(s.id).then(function (files) { return chatAsk(s, aid, opts, ctrl, files); });
+  }
+  function chatAsk(s, aid, opts, ctrl, files) {
+    // the whole chat (0.1.170: it was the last 24 messages) -- Gink's server folds a long chat's older turns to fit
+    // the model instead of leaving them out (services/chat_reader.py)
+    var history = s.messages.slice(-WHOLE_CHAT).map(function (m) { return { role: m.role, content: m.content }; });
     if (opts.last !== undefined && history.length) history[history.length - 1].content = opts.last;   // files + photos
     var asked = (s.messages.filter(function (m) { return m.role === "user"; }).slice(-1)[0] || {}).content;
     var lead = [{ role: "system", content: systemPrompt(opts.voice) }]
       .concat(projectContext(s, typeof asked === "string" ? asked : "")), cm = chatMemoryNote(s.memory);   // its project
     if (cm) lead.push({ role: "system", content: cm });         // this chat's own memory: its thread (0.1.166)
+    var fn = chatFilesNote(files, typeof asked === "string" ? asked : "", opts.attached);
+    if (fn) lead.push({ role: "system", content: fn });         // files attached earlier in this chat (0.1.170)
     var body = { model: W.model || undefined, stream: true, messages: lead.concat(history) };
     if (/^openai\/gpt-oss/.test(W.model || "openai/gpt-oss")) {                 // the model menu's Effort
       var eff = W.prefs.effort || "medium";
@@ -711,53 +1287,163 @@
       if (eff === "max") body.max_tokens = 32000;
     }
     if (opts.web) body.gink_web = true;                       // the server runs it as a web search
-    var text = "";
-    return api("/ai/openai/v1/chat/completions", body, { signal: ctrl.signal }).then(function (r) {
-      if (!r.ok) return errorText(r).then(function (t) { setPlainText(aid, t); return ""; });
-      var reader = r.body.getReader(), dec = new TextDecoder(), buf = "";
+    return streamAnswer(s, aid, body, ctrl, opts).then(function (text) { return text === null ? "" : finish(aid, text); });
+  }
+
+  // ---- answers that continue after a dropped connection (0.1.173). The answer has an id (gink_resume): when the
+  // connection drops, the server keeps writing it, and this picks it up from the last piece that arrived
+  // (GET /ai/resume/{id}?from=N) once the connection is back -- or, when the server no longer has it (it restarted),
+  // asks for the rest (gink_resume_from) and the server joins it on without repeats. A message sent offline waits for
+  // the connection the same way. Stop stops it on the server too. What's being answered is kept in this browser
+  // (gink_inflight), so a reload picks it up when its chat opens.
+  var CHAT_URL = "/ai/openai/v1/chat/completions";
+  var STALL_FIRST = 240000, STALL_NEXT = 60000;   // no bytes this long: a dead line (the server sends a keep-alive every 15 s)
+  function inflight(sid, it) {
+    var all = load("gink_inflight", {});
+    if (it) all[sid] = it; else delete all[sid];
+    save("gink_inflight", all);
+  }
+  function stopOnServer(rid) {
+    if (!rid || !W.token) return;
+    try { fetch("/ai/resume/" + encodeURIComponent(rid), { method: "DELETE", keepalive: true,
+                                                         headers: { Authorization: "Bearer " + W.token } }).catch(function () {}); } catch (e) {}
+  }
+  function streamAnswer(s, aid, body, ctrl, opts) {
+    var st = { rid: opts.rid || uid().replace(/-/g, ""), events: 0, text: "", done: false, err: "", started: Date.now(),
+               drops: 0, saved: 0, resuming: false };
+    var keep = !s.temporary, files = !!(opts.attached && opts.attached.length);
+    body.gink_resume = st.rid;
+    W.live = st;
+    function remember(force) {
+      if (!keep || (!force && Date.now() - st.saved < 2000)) return;
+      st.saved = Date.now();
+      inflight(s.id, { rid: st.rid, at: Date.now(), text: st.text.slice(0, 200000), files: files });
+    }
+    remember(true);
+    function onData(data) {
+      st.events++;
+      if (!data) return;
+      if (data === "[DONE]") { st.done = true; return; }
+      try {
+        var d = JSON.parse(data);
+        if (d.error) {                // the server says these in plain words now; an older one: never the raw slip
+          var em = String(d.error.message || "") + " " + String(d.error.code || "");
+          st.text += st.text ? "\n\n*The answer stopped early because the AI service had a problem. Ask again to get the rest.*"
+            : /tool_use_failed|tool choice is none|called a tool/i.test(em)
+              ? "The AI service tripped over that one. Please ask again — it usually works the second time."
+              : (d.error.message || "The AI service had a problem.");
+          setPlainText(aid, st.text); return;
+        }
+        if (d.gink_status === "searching") setSpinLabel(aid, "Searching the web…");   // automatic searches too
+        if (d.gink_links && window.showLinks) showLinks(aid, d.gink_links, "");    // the links it opened (0.1.165)
+        if (d.gink_steps && d.gink_steps.forEach) d.gink_steps.forEach(function (t) { setSpinLabel(aid, String(t)); });   // what it did (0.1.172)
+        var piece = d.choices && d.choices[0] && d.choices[0].delta && d.choices[0].delta.content;
+        if (piece) { st.text += piece; (window.setQuickText || setPlainText)(aid, narrow(st.text)); remember(false); }   // formatted as it arrives
+      } catch (e) {}
+    }
+    function read(r, actrl) {                                  // -> "done", or "cut" (the line dropped or went quiet)
+      var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", last = Date.now();
+      var wd = setInterval(function () {
+        if (Date.now() - last > (st.events ? STALL_NEXT : STALL_FIRST)) { clearInterval(wd); actrl.abort(); }
+      }, 5000);
       function pump() {
         return reader.read().then(function (part) {
-          if (part.done) return;
+          if (part.done) return st.done ? "done" : "cut";
+          last = Date.now();
           buf += dec.decode(part.value, { stream: true });
           var lines = buf.split("\n"); buf = lines.pop();
-          lines.forEach(function (line) {
-            line = line.trim();
-            if (line.indexOf("data:") !== 0) return;
-            var data = line.slice(5).trim();
-            if (!data || data === "[DONE]") return;
-            try {
-              var d = JSON.parse(data);
-              if (d.error) {                // the server says these in plain words now; an older one: never the raw slip
-                var em = String(d.error.message || "") + " " + String(d.error.code || "");
-                text += text ? "\n\n*The answer stopped early because the AI service had a problem. Ask again to get the rest.*"
-                  : /tool_use_failed|tool choice is none|called a tool/i.test(em)
-                    ? "The AI service tripped over that one. Please ask again — it usually works the second time."
-                    : (d.error.message || "The AI service had a problem.");
-                setPlainText(aid, text); return;
-              }
-              if (d.gink_status === "searching") setSpinLabel(aid, "Searching the web\u2026");   // automatic searches too
-              if (d.gink_links && window.showLinks) showLinks(aid, d.gink_links, "");    // the links it opened (0.1.165)
-              var piece = d.choices && d.choices[0] && d.choices[0].delta && d.choices[0].delta.content;
-              if (piece) { text += piece; (window.setQuickText || setPlainText)(aid, narrow(text)); }   // formatted as it arrives
-            } catch (e) {}
-          });
-          return pump();
+          for (var i = 0; i < lines.length && !st.done; i++) {
+            var line = lines[i].trim();
+            if (line.indexOf("data:") === 0) onData(line.slice(5).trim());
+          }
+          return st.done ? "done" : pump();
         });
       }
-      return pump().then(function () { return finish(aid, text); });
-    }).catch(function (e) {
-      if (e && e.name === "AbortError") { text = (text ? text + "\n\n" : "") + "*Stopped.*"; return finish(aid, text); }
-      if (e && e.message === "signed out") return "";
+      return pump().then(function (how) { clearInterval(wd); return how; }, function (e) {
+        clearInterval(wd);
+        if (ctrl.signal.aborted) throw e;
+        return "cut";
+      });
+    }
+    function attempt() {
+      var actrl = new AbortController();
+      if (ctrl.signal.aborted) actrl.abort(); else ctrl.signal.addEventListener("abort", function () { actrl.abort(); });
+      var req = st.resuming
+        ? api("/ai/resume/" + encodeURIComponent(st.rid) + "?from=" + st.events, undefined, { signal: actrl.signal, retry: false, timeout: 0 })
+        : api(CHAT_URL, body, { signal: actrl.signal, idem: false, retry: false, timeout: 0, headers: { "X-Gink-Turn": st.rid } });
+      return req.then(function (r) {
+        if (r.status === 404 && st.resuming) return gone();
+        if (!r.ok) {
+          if (retryStatus(r)) return "cut";
+          return errorText(r).then(function (t) { st.err = t; return "error"; });
+        }
+        return read(r, actrl);
+      }, function (e) {
+        if (ctrl.signal.aborted || (e && e.message === "signed out")) throw e;
+        return "cut";
+      }).then(function (how) {
+        if (how !== "cut") return how;
+        st.drops++;
+        if (Date.now() - st.started > 30 * 60000) return "lost";
+        st.resuming = st.events > 0;
+        netTrouble();
+        if (!st.text) setSpinLabel(aid, navigator.onLine === false ? "Waiting for the connection — Gink will send it when you’re back online…"
+                                                                  : "Reconnecting…");
+        return netWait(ctrl.signal).then(function () { return netSleep(netBackoff(Math.min(st.drops, 4)) / 2, ctrl.signal); }).then(attempt);
+      });
+    }
+    function gone() {                                          // the server no longer has it: the rest, from what's here
+      st.resuming = false; st.events = 0;
+      st.rid = uid().replace(/-/g, ""); body.gink_resume = st.rid;
+      if (st.text) body.gink_resume_from = st.text;
+      remember(true);
+      return attempt();
+    }
+    function end() { if (W.live === st) W.live = null; if (keep) inflight(s.id, null); }
+    return attempt().then(function (how) {
+      end();
+      if (how === "error") { setPlainText(aid, st.err); return null; }
+      if (how === "lost") {
+        if (st.text) return st.text + "\n\n*The connection didn’t come back in time. Ask again to get the rest.*";
+        setPlainText(aid, "Can't reach the Gink server. Check your connection and try again.");
+        return null;
+      }
+      return st.text;
+    }, function (e) {
+      end();
+      if (e && e.name === "AbortError") { stopOnServer(st.rid); return (st.text ? st.text + "\n\n" : "") + "*Stopped.*"; }
+      if (e && e.message === "signed out") return null;
       setPlainText(aid, "Can't reach the Gink server. Check your connection and try again.");
-      return "";
+      return null;
     });
+  }
+  // An answer that was still coming when the page was closed or reloaded: picked up when its chat opens -- the server
+  // may have finished it (it's shown whole), or the message may never have left (it's sent now).
+  function pickUpInflight(id) {
+    var it = (load("gink_inflight", {}))[id], s = W.sessions[id];
+    if (!it || !s || W.busy) return;
+    var msgs = s.messages || [], lastMsg = msgs[msgs.length - 1];
+    if (Date.now() - it.at > 20 * 60000 || !lastMsg || lastMsg.role !== "user") { inflight(id, null); return; }
+    if (it.files) {
+      inflight(id, null);
+      setStatus("Your last message had files: send it again to get its answer."); setTimeout(function () { setStatus(""); }, 6000);
+      return;
+    }
+    var aid = "a" + uid().slice(0, 12), ctrl = new AbortController();
+    addAssistantMessage(aid, "Picking up where Gink left off…");
+    W.busy = ctrl; setComposerBusy(true);
+    chatFiles(s.id).then(function (files) { return chatAsk(s, aid, { rid: it.rid }, ctrl, files); }).then(function (reply) {
+      if (reply) { s.messages.push({ role: "assistant", content: reply, ts: stamp() }); touch(s.id); }
+      W.busy = null; setComposerBusy(false); refreshSidebar(); sync();
+    }, function () { W.busy = null; setComposerBusy(false); });
   }
   function finish(aid, text) {
     if (!text) { setPlainText(aid, "No answer came back. Please try again."); return ""; }
     return api("/render", { markdown: text }).then(function (r) { return r.json(); }).then(function (j) {
       remember(text, j.html);
       finalizeMessage(aid, j.html);
-      if (W.prefs.read_aloud || W.voiceReply) readAloud(text);       // a voice message gets a spoken answer, by itself
+      if (W.voiceReply) voiceNoteFor(aid, text, true);              // a voice message gets a voice note back (0.1.172)
+      else if (W.prefs.read_aloud) readAloud(text);
       W.voiceReply = false;
       return text;
     }).catch(function () { setPlainText(aid, text); return text; });
@@ -789,8 +1475,8 @@
       ? (siteId ? Promise.resolve(siteId) : api("/sites").then(function (r) { return r.json(); }).then(function (j) {
           if (!j.sites || !j.sites.length) throw new Error("You don\u2019t have a website yet \u2014 ask me to make one.");
           return j.sites[0].id;
-        })).then(function (id) { return api("/sites/" + encodeURIComponent(id) + "/edit", { instruction: text }); })
-      : api("/sites", { prompt: text });
+        })).then(function (id) { return api("/sites/" + encodeURIComponent(id) + "/edit", { instruction: text }, { patient: true, timeout: 300000 }); })
+      : api("/sites", { prompt: text }, { patient: true, timeout: 300000 });
     return go.then(function (r) {
       if (!r.ok) return errorText(r).then(function (t) { setPlainText(aid, t); return ""; });
       return r.json().then(function (j) {
@@ -813,7 +1499,7 @@
     setSpinLabel(aid, photo ? "Creating your image from the photo\u2026" : "Creating your image\u2026");
     var body = { prompt: prompt, aspect_ratio: photo ? "3:4" : "1:1" };
     if (photo) body.photo_b64 = photo;
-    return api("/media/image", body).then(function (r) {
+    return api("/media/image", body, { patient: true, timeout: 300000 }).then(function (r) {
       if (!r.ok) return errorText(r).then(function (t) { setPlainText(aid, t); return ""; });
       return r.json().then(function (j) {
         var src = "data:" + (j.mime_type || "image/png") + ";base64," + j.image_b64;
@@ -850,6 +1536,25 @@
     });
   }
   function readAloud(text) { speakThen(text); }
+  // ---- voice notes (0.1.172): a reply spoken in Gink's natural voice, as a player in the chat (play, waveform, speed,
+  // download) -- for a voice message by itself, and for any reply from its "Voice note" button
+  function voiceNoteFor(aid, text, autoplay) {
+    var plain = plainForSpeech(text);
+    if (!plain) return Promise.resolve();
+    if (plain.length > 1500) plain = (plain.slice(0, 1500).match(/^[\s\S]*[.!?\u3002](?=\s|$)/) || [plain.slice(0, 1500)])[0];
+    if (window.voiceNoteBusy) voiceNoteBusy(aid, true);
+    return api("/voice/speak", { text: plain, persona: W.prefs.voice || "Female (Jenny)" }).then(function (r) {
+      if (!r.ok) return errorText(r).then(function (t) { throw new Error(t); });
+      return r.json();
+    }).then(function (j) {
+      if (window.voiceNoteBusy) voiceNoteBusy(aid, false);
+      if (window.addVoiceNote) addVoiceNote(aid, "data:" + (j.mime_type || "audio/wav") + ";base64," + j.audio_b64,
+                                            { autoplay: !!autoplay, name: "Gink voice note.wav" });
+    }).catch(function (e) {
+      if (window.voiceNoteBusy) voiceNoteBusy(aid, false, autoplay ? "" : ((e && e.message !== "signed out" && e.message) || "The voice isn\u2019t available right now."));
+      if (autoplay) readAloud(text);                    // still heard: the browser's own voice
+    });
+  }
   // ---- Live News that shows what it says (0.1.166; services/news_stories.py): Gink reads today's stories one by
   // one and the player shows THAT story's video as it's read -- the article's own, or the same story on YouTube;
   // else its picture -- never a random channel. Same words as the apps (services/news.py NEWS_ASK).
@@ -883,7 +1588,7 @@
   function readNews(aid) {
     W.busy = { abort: function () { W.news.on = false; stopSpeaking(); } };
     setSpinLabel(aid, "Getting today\u2019s stories\u2026");
-    return api("/news/stories", {}).then(function (r) {
+    return api("/news/stories", {}, { patient: true }).then(function (r) {
       if (!r.ok) return errorText(r).then(function (t) { setPlainText(aid, t); return ""; });
       return r.json().then(function (j) {
         var stories = j.stories || [], md = String(j.markdown || "");
@@ -1030,6 +1735,13 @@
     save("gink_profile", W.profile); applyProfile();
     if (typeof sync === "function") sync();                       // send it to the other devices now
   }
+  function seedProfile() {                       // services/profile.py seed_from_signin: only EMPTY fields, never a chosen name
+    var full = String(W.name || "").replace(/\s+/g, " ").trim().slice(0, 120), p = W.profile.payload || {};
+    if (!full || /@/.test(full) || (p.full_name && p.nickname)) return;
+    W.profile.payload = Object.assign({}, p, { full_name: p.full_name || full, nickname: p.nickname || full.split(" ")[0] });
+    W.profile.updated = W.profile.updated ? now() : 1;        // never edited here: older than a profile from another device
+    W.profile.dirty = true; save("gink_profile", W.profile);
+  }
   function profileNote() {
     var p = W.profile.payload || {}, bits = [];
     if (p.nickname || p.full_name) bits.push("Call the person " + (p.nickname || p.full_name) + ".");
@@ -1041,9 +1753,18 @@
     (docs || []).forEach(function (d) { if (d.deleted) delete m[d.id]; else m[d.id] = { text: (d.payload || {}).text || "", created: (d.payload || {}).created || 0 }; });
     W.memories = m; save("gink_memories", m);
   }
-  if (W.memories === null && W.token) {                     // first time: every memory, once (later: only changes)
+  // ---- the tasks, reminders and events their devices sync (0.1.171: + > Tasks & reminders, the briefing's plans)
+  W.items = load("gink_items", null);
+  var ITEMS_FIRST = W.items === null;
+  if (!W.items) W.items = {};
+  W.idirty = load("gink_idirty", {});
+  if ((W.memories === null || ITEMS_FIRST) && W.token) {  // first time: every memory and task, once (later: only changes)
     api("/sync", { since: 0, push: {} }).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { if (j) { takeMemories((j.changes || {}).memories); takeProfile((j.changes || {}).profile); } }).catch(function () {});
+      .then(function (j) {
+        if (!j) return;
+        takeMemories((j.changes || {}).memories); takeProfile((j.changes || {}).profile); takeItems((j.changes || {}).items);
+        if (ITEMS_FIRST) { ITEMS_FIRST = false; persistItems(); }
+      }).catch(function () {});
   }
   var MEM_STOP = ("a an and are as at be but by can could did do does for from had has have how i if in into is it its me my no not of on or " +
     "our so than that the their them then there these they this to was we were what when where which who why will with would you your yes " +
@@ -1067,7 +1788,8 @@
                         all.map(function (m) { return "- " + m.text; }).join("\n") : "";
   }
   function sync() {
-    if (!W.token || W.syncing) return;
+    if (!W.token) return;
+    if (W.syncing) { W.syncAgain = true; return; }    // a change made while a sync is on its way: right after it, not in a minute
     W.syncing = true;
     var push = Object.keys(W.dirty).map(function (id) {
       var s = W.sessions[id]; if (!s) return null;
@@ -1080,9 +1802,16 @@
       return { id: id, updated: d.updated, deleted: !!d.deleted, payload: d.deleted ? {} : d.payload };
     }).filter(Boolean);
     var pushProfile = W.profile.dirty ? [{ id: "me", updated: W.profile.updated, deleted: false, payload: W.profile.payload }] : [];
-    api("/sync", { since: W.since, push: { chats: push, profile: pushProfile, projects: pushP } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    var pushI = Object.keys(W.idirty).map(function (id) {                     // tasks, reminders, events (0.1.171)
+      var d = W.items[id]; if (!d) return null;
+      return { id: id, updated: d.updated, deleted: !!d.deleted, payload: d.deleted ? {} : d.payload };
+    }).filter(Boolean);
+    api("/sync", { since: W.since, push: { chats: push, profile: pushProfile, projects: pushP, items: pushI } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (!j) return;
       push.forEach(function (d) { delete W.dirty[d.id]; });
+      pushI.forEach(function (d) { if (W.items[d.id] && W.items[d.id].updated === d.updated) delete W.idirty[d.id]; });
+      persistItems();
+      takeItems((j.changes || {}).items);
       pushP.forEach(function (d) { if (W.projects[d.id] && W.projects[d.id].updated === d.updated) delete W.pdirty[d.id]; });
       ((j.changes || {}).projects || []).forEach(function (d) {               // newest copy wins, like chats
         var mine = W.projects[d.id]; if (mine && mine.updated >= d.updated) return;
@@ -1107,6 +1836,7 @@
                              memory: !d.deleted && p.memory && typeof p.memory === "object" ? p.memory : undefined,
                              // its project: as the newer copy says (a copy from an older Gink doesn't say: it stays)
                              project: d.deleted ? "" : typeof p.project === "string" ? p.project : ((mine && mine.project) || "") };
+        if (d.deleted) chatFilesForget(d.id);                                   // deleted elsewhere: its files go here too
         if (d.id === W.current) changedCurrent = true;
       });
       W.since = j.now || W.since; LS.setItem("gink_since", String(W.since)); persist();
@@ -1121,7 +1851,16 @@
         else ginkNotify({ id: "task-action", icon: "\u23f0", title: "Scheduled task", body: "Its chat isn\u2019t here yet \u2014 try again in a moment.", timeout: 4000, system: false });
       }
       if (news.length) loadTasks();
-    }).catch(function () { W.syncNote = "Offline \u2014 will sync later"; }).then(function () { W.syncing = false; });
+      W.syncFails = 0;
+    }).catch(function () {
+      W.syncNote = "Offline \u2014 will sync later";
+      // again soon (5 s, 10 s, 20 s... a minute at most), and at once when the connection is back (0.1.173)
+      clearTimeout(W.syncRetry); W.syncRetry = setTimeout(sync, Math.min(60000, 5000 * Math.pow(2, W.syncFails || 0)));
+      W.syncFails = (W.syncFails || 0) + 1;
+    }).then(function () {
+      W.syncing = false;
+      if (W.syncAgain) { W.syncAgain = false; setTimeout(sync, 250); }
+    });
   }
 
   // A scheduled task's new result: a notification in the page -- and the browser's own when Gink isn't in front
@@ -1138,12 +1877,14 @@
   // Every notification card also shows on the device when this tab isn't in front (0.1.162): the browser's own
   // notification (Notification Center on a Mac), if it's allowed and Settings > Notifications says so. The page's
   // ginkNotify calls this; system: false cards (quick confirmations) don't.
-  window.ginkSystemNotify = function (o) {
+  window.ginkSystemNotify = function (o) {          // -> true when the browser took it (force: Settings' test, Gink in front)
     try {
-      if (!document.hidden || W.prefs.notify_system === false || !window.Notification || Notification.permission !== "granted") return;
+      if ((!document.hidden || W.prefs.notify_system === false) && !o.force) return false;
+      if (!window.Notification || Notification.permission !== "granted") return false;
       var note = new Notification(o.title || "Gink", { body: o.body || "", tag: "gink-" + (o.id || o.title || "") });
-      note.onclick = function () { window.focus(); if (o.open) openSession(o.open); note.close(); };
-    } catch (e) {}
+      note.onclick = function () { window.focus(); if (o.open) openSession(o.open); if (note.close) note.close(); };
+      return true;
+    } catch (e) { return false; }
   };
 
   // ---------------------------------------------------------------- settings (web subset)
@@ -1152,10 +1893,13 @@
     try { shown = W.prefs.notify_system !== false && !!window.Notification && Notification.permission === "granted"; } catch (e) {}
     var mems = Object.keys(W.memories || {}).map(function (id) { return { uid: id, text: W.memories[id].text, created: W.memories[id].created || 0 }; });
     var chats = Object.keys(W.sessions).filter(function (k) { var c = W.sessions[k]; return !c.deleted && !c.temporary && (c.messages || []).length; }).length;
-    setSettingsState({ values: Object.assign({}, W.prefs, { model: W.model, notify_system: shown }),
+    var tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    var area = W.prefs.use_location === false ? "Off \u2014 Gink won\u2019t use your location"
+             : myCity() || ("Not set \u2014 Gink goes by your time zone" + (tz ? " (" + tz.replace(/_/g, " ") + ")" : ""));
+    setSettingsState({ values: Object.assign({}, W.prefs, { model: W.model, notify_system: shown, city: W.prefs.briefing_city || "" }),
                        info: Object.assign({ name: W.name, email: W.email, version: window.GINK_VERSION || "web", plan: W.plan || "free", voices: [], models: W.models, web: true,
                                              server: location.origin, chat_count: chats, sync_status: W.syncNote || (W.since ? "Synced" : "Waiting to sync\u2026"),
-                                             care: !!W.care, teen: !!W.teen,
+                                             care: !!W.care, teen: !!W.teen, photo: (W.profile.payload || {}).photo || "", location_text: area,
                                              wake_supported: !!(window.SpeechRecognition || window.webkitSpeechRecognition), wake_web: true,
                                              wake_status: (typeof WK !== "undefined" && WK && WK.status) || "Off" }, W.info || {}, extra || {}),
                        lists: Object.assign({ prompts: myPrompts(), memories: mems }, lists || {}) });
@@ -1201,7 +1945,7 @@
     Object.keys(W.sessions).forEach(function (k) {
       var c = W.sessions[k];
       if (c.deleted || c.temporary || c.pinned || k === W.current || (c.updated || 0) >= cutoff) return;
-      c.deleted = true; c.messages = []; c.memory = undefined; touch(k); n++;
+      c.deleted = true; c.messages = []; c.memory = undefined; touch(k); chatFilesForget(k); n++;
     });
     if (n) { refreshSidebar(); sync(); }
     return n;
@@ -1425,7 +2169,8 @@
     "notify_reminders", "agent_confirm", "send_key", "briefing_enabled", "briefing_time", "briefing_city",
     "briefing_speak", "wake_followup", "voice", "model", "genie_mode", "instructions", "effort", "memory_sensitive", "location_metadata",
     "open_with", "follow_answer", "code_wrap", "notify_answers", "notify_tasks", "quiet_on", "quiet_from", "quiet_to", "voice_sounds", "voice_captions", "auto_delete", "read_links", "watch_videos", "maps",
-    "artifacts", "run_code", "chat_memory", "about_me", "units", "temp_unit", "time_format", "home_place", "work_place", "briefing_days", "briefing_weather", "briefing_plans", "briefing_news", "briefing_projects"];
+    "artifacts", "run_code", "chat_memory", "about_me", "units", "temp_unit", "time_format", "home_place", "work_place", "briefing_days", "briefing_weather", "briefing_plans", "briefing_news", "briefing_projects",
+    "research", "live_keep_watching", "data_saver"];
   var PREFSYNC = { pending: {}, timer: null, seen: parseFloat(LS.getItem("gink_prefs_seen") || "0") };
   function queuePrefs(key, value) {
     PREFSYNC.pending[key] = value; clearTimeout(PREFSYNC.timer);
@@ -1453,7 +2198,9 @@
         if (remote.model && remote.model !== W.model && HANDLERS.model) HANDLERS.model(remote.model, true);
       }).catch(function () {});
   }
-  setTimeout(function () { if (window.setEffort) setEffort(W.prefs.effort || "medium"); pullPrefs(); }, 0); setInterval(pullPrefs, 120000);
+  setTimeout(function () { if (window.setEffort) setEffort(W.prefs.effort || "medium"); pullPrefs(); }, 0);
+  W.prefTick = 0;                                   // every 2 minutes -- every 6 with Data saver (0.1.173)
+  setInterval(function () { W.prefTick++; if (!dataSaver() || W.prefTick % 3 === 0) pullPrefs(); }, 120000);
 
   // ---------------------------------------------------------------- downloads (export / save code)
   function download(name, text, type) {
@@ -1599,6 +2346,562 @@
     }
   };
 
+  // ================================================================ the rest of the apps, on the web (0.1.171)
+  // Every item of the + menu works here as in the apps: Add photos or files (the browser's file picker), Morning
+  // briefing (made by Gink's server), Tasks & reminders, Identify a song, Today's news, Media Studio and New chat.
+  function note(text, ms) {                       // a word from Gink that shows wherever they are (home, a chat, a page)
+    if (typeof ginkNotify === "function") ginkNotify({ id: "web-note", title: "Gink", body: text, timeout: ms || 4500, system: false });
+    else { setStatus(text); setTimeout(function () { setStatus(""); }, ms || 4500); }
+  }
+  function detailText(r, fallback) {               // the server's own words ("That's 30 briefings today"...)
+    return r.json().then(function (j) { return (j.error && (j.error.message || j.error)) || j.detail || fallback; },
+                         function () { return fallback; });
+  }
+  function isoLocal(d) {                           // "2026-12-04 07:45:00": the person's own clock (the apps' to_iso)
+    function p(n) { return ("0" + n).slice(-2); }
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  }
+  function ymd(d) { return isoLocal(d).slice(0, 10); }
+  function capFirst(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  // ---- + > Add photos or files: the browser's own file picker, then the same way as a paste or a drop (the chat
+  // page's readAndEmit: photos made smaller, a video as a few frames, documents read by Gink's server)
+  function pickFiles() {
+    var old = document.getElementById("gink-pick"); if (old) old.remove();
+    var inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.id = "gink-pick"; inp.style.display = "none";
+    inp.addEventListener("change", function () {
+      Array.prototype.forEach.call(inp.files || [], function (f) { if (window.readAndEmit) readAndEmit(f); });
+      inp.remove();
+    });
+    inp.addEventListener("cancel", function () { inp.remove(); });
+    document.body.appendChild(inp); inp.click();
+  }
+
+  // ---- pages of their own, as in the apps: Media Studio and Tasks (ui/media_studio_screen.py, ui/workspace_page.py,
+  // built in by tools/build_web_app.py as window.GINK_PAGES), over the chat in a frame of this site. The page's
+  // ginkEmit comes here instead of to Python, and its own functions (setGallery, setData...) are called directly.
+  var SUB = { frame: null, kind: "" };
+  var THEME_VARS = ["--bg", "--surface", "--elevated", "--border", "--text-main", "--text-muted", "--accent", "--accent-dim",
+                    "--accent-soft", "--on-accent", "--danger", "--sidebar", "--logo-lime", "--logo-tile"];
+  function subTheme() {                            // the chat's own colours, light or dark, as it is now
+    var cs = getComputedStyle(document.body);
+    return THEME_VARS.map(function (n) { var v = cs.getPropertyValue(n).trim(); return v ? n + ": " + v + ";" : ""; }).join(" ") +
+           (document.body.classList.contains("theme-dark") ? " color-scheme: dark;" : "");
+  }
+  function subWin(kind) { return SUB.frame && SUB.kind === kind ? SUB.frame.contentWindow : null; }
+  function closeSub() {
+    var box = document.getElementById("gink-sub"); if (box) box.remove();
+    SUB.frame = null; SUB.kind = "";
+  }
+  function openSub(kind, title, handle) {
+    closeSub();
+    var html = (window.GINK_PAGES || {})[kind];
+    if (!html) return note(DESKTOP_ONLY, 3000);
+    var box = document.createElement("div"); box.id = "gink-sub";
+    box.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:300;background:var(--bg)";
+    var f = document.createElement("iframe"); f.title = title;
+    f.style.cssText = "display:block;width:100%;height:100%;border:0;background:var(--bg)";
+    f.addEventListener("load", function () {
+      var w = f.contentWindow; if (!w || SUB.frame !== f) return;
+      try {
+        if (document.body.classList.contains("reduced-motion")) w.document.body.classList.add("reduced-motion");
+        var queued = (w.ginkEvents || []).slice(); w.ginkEvents = [];
+        w.ginkEmit = function (type, value) {
+          try { handle(type, value === undefined ? null : value, w); } catch (e) { console.error("Gink web:", kind, type, e); }
+        };
+        w.addEventListener("keydown", function (e) {                  // Escape: the picture first, then the page
+          if (e.key !== "Escape") return;
+          var lb = w.document.getElementById("gink-lightbox"); if (lb) { lb.remove(); return; }
+          closeSub();
+        });
+        queued.forEach(function (ev) { w.ginkEmit(ev.type, ev.value); });
+        w.focus();
+      } catch (e) { console.error("Gink web:", kind, e); }
+    });
+    f.srcdoc = html.replace("__THEME__", subTheme());
+    SUB.frame = f; SUB.kind = kind;
+    box.appendChild(f); document.body.appendChild(box);
+  }
+
+  // ---- Media Studio: the apps' page; images made by Gink's server (POST /media/image, the plan's daily images) and
+  // kept in THIS browser like a chat's files (IndexedDB; gone when another account signs in here)
+  var MS = { photo: "", busy: false }, MEDIA_KEEP = 120;
+  function idbGet(key) { return cfDb().then(function (db) { return db ? cfStore(db, "readonly", function (st) { return st.get(key); }) : undefined; }); }
+  function idbPut(key, val) {
+    return cfDb().then(function (db) { if (db) return cfStore(db, "readwrite", function (st) { return val == null ? st.delete(key) : st.put(val, key); }); });
+  }
+  function mediaIndex() { return idbGet("media:index").then(function (v) { return Array.isArray(v) ? v : []; }); }
+  function imageScaled(src, max, type, quality, square) {    // -> a data URL: smaller (or a centred square), on a canvas
+    return new Promise(function (ok, bad) {
+      var img = new Image();
+      img.onload = function () {
+        var w = img.naturalWidth, h = img.naturalHeight, sx = 0, sy = 0, sw = w, sh = h;
+        if (!w || !h) return bad(new Error("unreadable"));
+        if (square) { var side = Math.min(w, h); sx = (w - side) / 2; sy = (h - side) / 2; sw = sh = side; }
+        var k = Math.min(1, max / Math.max(sw, sh)), c = document.createElement("canvas");
+        c.width = square ? max : Math.max(1, Math.round(sw * k)); c.height = square ? max : Math.max(1, Math.round(sh * k));
+        var g = c.getContext("2d");
+        if (type === "image/jpeg") { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); }
+        g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        ok(c.toDataURL(type, quality));
+      };
+      img.onerror = function () { bad(new Error("unreadable")); };
+      img.src = src;
+    });
+  }
+  function mediaSave(prompt, aspect, style, dataUrl) {       // -> its name ("Sunset over the harbour (2).png" when taken)
+    return mediaIndex().then(function (list) {
+      var ext = /^data:image\/jpe?g/.test(dataUrl) ? ".jpg" : /^data:image\/webp/.test(dataUrl) ? ".webp" : ".png";
+      var base = String(prompt).split(/\s+/).filter(Boolean).slice(0, 6).join(" ").replace(/[^\p{L}\p{N}\- ]+/gu, "").trim().slice(0, 60) || "Gink image";
+      var taken = list.map(function (x) { return x.name; }), name = base + ext, n = 2;
+      while (taken.indexOf(name) >= 0) { name = base + " (" + n + ")" + ext; n++; }
+      return imageScaled(dataUrl, 480, "image/jpeg", 0.82).catch(function () { return dataUrl; }).then(function (thumb) {
+        list.push({ name: name, prompt: prompt, aspect: aspect || "1:1", style: style || "", created: now() });
+        var gone = list.length > MEDIA_KEEP ? list.splice(0, list.length - MEDIA_KEEP) : [];
+        var jobs = [idbPut("media:img:" + name, dataUrl), idbPut("media:thumb:" + name, thumb)];
+        gone.forEach(function (x) { jobs.push(idbPut("media:img:" + x.name, null), idbPut("media:thumb:" + x.name, null)); });
+        return Promise.all(jobs).then(function () { return idbPut("media:index", list); }).then(function () { return name; });
+      });
+    });
+  }
+  function mediaGallery(w) {
+    return mediaIndex().then(function (list) {
+      var shown = list.slice().reverse().slice(0, 60);
+      return Promise.all(shown.map(function (it) { return idbGet("media:thumb:" + it.name); })).then(function (thumbs) {
+        if (w !== subWin("media")) return;
+        w.setGallery(shown.map(function (it, i) { return { name: it.name, prompt: it.prompt || "", thumb: thumbs[i] || "" }; })
+                          .filter(function (it) { return it.thumb; }));
+      });
+    });
+  }
+  function mediaUsage(w) {
+    api("/ai/usage").then(function (r) { return r.ok ? r.json() : null; }).then(function (u) {
+      if (!u || w !== subWin("media") || !("images_limit" in u)) return;
+      var left = Math.max(0, u.images_limit - (u.images_used || 0));
+      w.setUsage(left + " of " + u.images_limit + " images left today" + (u.plan === "pro" ? "" : " · more with Gink Pro"));
+    }).catch(function () {});
+  }
+  function mediaOpen(w, name) {                              // a picture of the gallery, big (Escape or a tap closes it)
+    idbGet("media:img:" + name).then(function (data) {
+      if (!data || w !== subWin("media")) return;
+      var d = w.document, old = d.getElementById("gink-lightbox"); if (old) old.remove();
+      var box = d.createElement("div"); box.id = "gink-lightbox"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", name);
+      box.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:50;background:rgba(0,0,0,.86);display:flex;" +
+                          "align-items:center;justify-content:center;padding:24px;cursor:zoom-out";
+      var img = d.createElement("img"); img.src = data; img.alt = "";
+      img.style.cssText = "max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.5)";
+      box.appendChild(img); box.addEventListener("click", function () { box.remove(); }); d.body.appendChild(box);
+    });
+  }
+  function mediaDelete(name) {
+    return mediaIndex().then(function (list) {
+      return Promise.all([idbPut("media:index", list.filter(function (x) { return x.name !== name; })),
+                          idbPut("media:img:" + name, null), idbPut("media:thumb:" + name, null)]);
+    });
+  }
+  function mediaCreate(v, w) {
+    var prompt = String(v.prompt || "").trim();
+    if (!prompt) return;
+    if (MS.busy) { w.setBusy(true); return w.setMsg("Still making your last image — it’ll be in the gallery in a moment."); }
+    MS.busy = true;
+    var body = { prompt: prompt, aspect_ratio: v.aspect || "1:1", style: v.style || "" };
+    if (MS.photo) body.photo_b64 = MS.photo;
+    api("/media/image", body, { patient: true, timeout: 300000 }).then(function (r) {
+      return r.ok ? r.json() : errorText(r).then(function (t) { throw new Error(t); });
+    }).then(function (j) {
+      if (!j || !j.image_b64) throw new Error("No image came back. Please try again.");
+      return mediaSave(prompt, v.aspect, v.style, "data:" + (j.mime_type || "image/png") + ";base64," + j.image_b64);
+    }).then(function () {
+      MS.busy = false;
+      var cur = subWin("media"); if (cur) { cur.setBusy(false); cur.setMsg("Done — saved to your gallery.", "ok"); mediaGallery(cur); mediaUsage(cur); }
+    }, function (e) {
+      MS.busy = false;
+      var cur = subWin("media"); if (!cur) return;
+      cur.setBusy(false); mediaUsage(cur);
+      cur.setMsg(e && e.message && e.message !== "signed out" ? e.message : "The image couldn’t be created. Please try again.", "err");
+    });
+  }
+  function mediaEvent(type, value, w) {
+    if (type === "ready") { mediaGallery(w); mediaUsage(w); if (MS.busy) w.setBusy(true); }
+    else if (type === "back") closeSub();
+    else if (type === "pick_photo") {                        // the browser's picker (the page checks the photo, then "photo")
+      var inp = w.document.createElement("input"); inp.type = "file"; inp.accept = "image/jpeg,image/png,image/webp";
+      inp.addEventListener("change", function () { var f = inp.files && inp.files[0]; if (f && w.readPhoto) w.readPhoto(f); });
+      inp.click();
+    } else if (type === "photo") {                           // picked, pasted or dropped (null: removed): made smaller here
+      MS.photo = "";
+      if (value && value.data) {
+        imageScaled("data:" + (value.mime || "image/jpeg") + ";base64," + value.data, 1536, "image/jpeg", 0.88)
+          .then(function (d) { MS.photo = d.split(",")[1]; }, function () { if (w === subWin("media")) w.setMsg("That photo couldn’t be read.", "err"); });
+      }
+    } else if (type === "create" && value) mediaCreate(value, w);
+    else if (type === "open" && value) mediaOpen(w, String(value));
+    else if (type === "save" && value) idbGet("media:img:" + value).then(function (d) { if (d) downloadData(String(value), d); });
+    else if (type === "delete" && value) mediaDelete(String(value)).then(function () { if (w === subWin("media")) mediaGallery(w); });
+  }
+  function openMedia() { MS.photo = ""; openSub("media", "Media Studio", mediaEvent); }
+
+  // ---- Tasks & reminders: the apps' Tasks page, with the tasks, reminders and events your devices sync (kind "items",
+  // the same as the apps'): add, tick off, delete. Alarms and timers ring on the device that set them (the apps).
+  var TS = { kind: "", showDone: false, rows: [] };
+  var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  function persistItems() { save("gink_items", W.items); save("gink_idirty", W.idirty); }
+  function dueOf(p) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?/.exec(String((p && p.due) || ""));
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : null;
+  }
+  function itemList() {
+    return Object.keys(W.items).map(function (k) {
+      var d = W.items[k];
+      return d && !d.deleted && d.payload && /^(task|reminder|event)$/.test(d.payload.kind) ? { uid: k, p: d.payload, due: dueOf(d.payload) } : null;
+    }).filter(Boolean);
+  }
+  function itemSet(id, payload) {                            // null: deleted (a tombstone, so every device deletes it)
+    W.items[id] = { id: id, updated: now(), deleted: !payload, payload: payload || {} }; W.idirty[id] = true;
+    persistItems(); clearTimeout(W.itemSync); W.itemSync = setTimeout(sync, 1500);
+  }
+  function itemDelete(id) {                                  // a task goes with its steps
+    itemList().forEach(function (x) { if (x.p.parent === id) itemSet(x.uid, null); });
+    itemSet(id, null);
+  }
+  function takeItems(docs) {                                 // newest copy wins, like chats
+    var changed = false;
+    (docs || []).forEach(function (d) {
+      if (!d || !d.id) return;
+      var mine = W.items[d.id]; if (mine && mine.updated >= d.updated) return;
+      W.items[d.id] = { id: d.id, updated: d.updated, deleted: !!d.deleted, payload: d.deleted ? {} : (d.payload || {}) };
+      changed = true;
+    });
+    if (changed) { persistItems(); var w = subWin("tasks"); if (w) tasksDraw(w); }
+  }
+  function hhmm(d) { return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  function sameDay(a, b) { return a.toDateString() === b.toDateString(); }
+  function whenText(due, n) {                                // ui/tasks_screen.py _when, word for word
+    var t = new Date(n.getTime()), y = new Date(n.getTime()); t.setDate(t.getDate() + 1); y.setDate(y.getDate() - 1);
+    if (sameDay(due, n)) return "Today " + hhmm(due);
+    if (sameDay(due, t)) return "Tomorrow " + hhmm(due);
+    if (sameDay(due, y)) return "Yesterday " + hhmm(due);
+    if (Math.abs(Math.floor((due - n) / 86400000)) < 7) return DAYS[due.getDay()].slice(0, 3) + " " + hhmm(due);
+    return DAYS[due.getDay()].slice(0, 3) + " " + ("0" + due.getDate()).slice(-2) + " " + MONTHS[due.getMonth()].slice(0, 3) + " · " + hhmm(due);
+  }
+  function byDue(a, b) {                                     // the apps' order: dated first, by date; then oldest first
+    return ((a.due ? 0 : 1) - (b.due ? 0 : 1)) || ((a.due ? a.due.getTime() : 0) - (b.due ? b.due.getTime() : 0)) ||
+           String(a.p.created || "").localeCompare(String(b.p.created || "")) || (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0);
+  }
+  function tasksSnapshot() {                                 // ui/tasks_screen.py snapshot(): what the page draws
+    var n = new Date(), all = itemList(), rows = [];
+    function kids(id) {
+      return all.filter(function (x) { return x.p.parent === id; })
+        .sort(function (a, b) { return String(a.p.created || "").localeCompare(String(b.p.created || "")) || (a.uid < b.uid ? -1 : 1); });
+    }
+    function row(it, steps) {
+      var p = it.p, overdue = !!(it.due && !p.done && !p.parent && it.due < n);
+      rows.push(it.uid);
+      var out = { id: rows.length - 1, title: p.title || "", kind: p.kind, done: !!p.done, overdue: overdue,
+                  when: it.due && !p.parent ? whenText(it.due, n) : "", device: false };
+      if (steps && steps.length) {
+        out.steps_done = steps.filter(function (s) { return s.p.done; }).length; out.steps_total = steps.length;
+        out.steps = steps.filter(function (s) { return TS.showDone || !s.p.done; }).map(function (s) { return row(s); });
+      }
+      return out;
+    }
+    var top = all.filter(function (x) { return !x.p.parent; }), open = top.filter(function (x) { return !x.p.done; });
+    var stats = { task: open.filter(function (x) { return x.p.kind === "task"; }).length,
+                  upcoming: open.filter(function (x) { return (x.p.kind === "reminder" || x.p.kind === "event") && (!x.due || x.due >= n); }).length,
+                  event: open.filter(function (x) { return x.p.kind === "event"; }).length };
+    var groups = { overdue: [], today: [], upcoming: [], anytime: [], finished: [] };
+    top.filter(function (x) { return (!TS.kind || x.p.kind === TS.kind) && (TS.showDone || !x.p.done); }).sort(byDue).forEach(function (it) {
+      var r = row(it, kids(it.uid));
+      if (it.p.done) groups.finished.push(r); else if (r.overdue) groups.overdue.push(r);
+      else if (it.due && sameDay(it.due, n)) groups.today.push(r); else if (it.due) groups.upcoming.push(r); else groups.anytime.push(r);
+    });
+    var titles = { overdue: "Overdue", today: "Today", upcoming: "Upcoming", anytime: "Anytime", finished: "Finished" };
+    TS.rows = rows;
+    return { date: DAYS[n.getDay()] + ", " + n.getDate() + " " + MONTHS[n.getMonth()], kind: TS.kind, show_done: TS.showDone, stats: stats,
+             done_count: all.filter(function (x) { return x.p.done; }).length,
+             groups: ["overdue", "today", "upcoming", "anytime", "finished"].filter(function (k) { return groups[k].length; })
+                       .map(function (k) { return { key: k, title: titles[k], items: groups[k] }; }) };
+  }
+  function tasksDraw(w) { if (w && w === subWin("tasks")) w.setData(tasksSnapshot()); }
+  // "Tell Gink" here: the apps' own quick rules (services/actions/quick_parse.py: reminders, "add ... to my list"), the
+  // words kept as typed; a time or "in 20 minutes" makes a reminder; anything else is a task, word for word.
+  var QP_TIME = "(\\d{1,2})(?:[:.](\\d{2}))?\\s*(a\\.?m\\.?|p\\.?m\\.?)?";
+  function qpHm(h, m, ap) {
+    h = +h; m = +(m || 0); ap = String(ap || "").replace(/\./g, "").toLowerCase();
+    if (ap === "pm" && h < 12) h += 12;
+    if (ap === "am" && h === 12) h = 0;
+    return h >= 0 && h < 24 && m >= 0 && m < 60 ? [h, m] : null;
+  }
+  function qpDuration(t) {
+    var total = 0, re = /(\d+)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/gi, x;
+    while ((x = re.exec(t))) total += +x[1] * (/^h/i.test(x[2]) ? 3600 : /^m/i.test(x[2]) ? 60 : 1);
+    return total || null;
+  }
+  function quickItem(text, n) {                              // -> {kind, title, due?} | {device} | {repeat} | null
+    n = n || new Date();
+    var raw = String(text || "").split(/\s+/).filter(Boolean).join(" "), low = raw.toLowerCase();
+    if (/\b(timer|count ?down|wake me|alarm)\b/.test(low)) return { device: true };
+    var m = /^remind me (?:to |about )?(.+)/i.exec(raw);
+    if (m && /\b(every|each|daily|weekly|monthly|hourly|weekdays?|weekends?)\b/i.test(m[1])) return { repeat: true };
+    var rest = m ? m[1] : raw, due = null, what = rest;
+    var rel = /\bin\s+(\d+\s*(?:hours?|hrs?|minutes?|mins?|seconds?|secs?)(?:\s*(?:and\s*)?\d+\s*(?:minutes?|mins?))?)/i.exec(rest);
+    var at = new RegExp("\\bat\\s+" + QP_TIME, "i").exec(rest);
+    if (at && !m && !(at[2] || at[3] || /^\s*(?:today|tomorrow|tonight)?\s*[.!]?$/i.test(rest.slice(at.index + at[0].length)))) at = null;
+    if (rel) {
+      due = new Date(n.getTime() + (qpDuration(rel[1]) || 0) * 1000);
+      what = rest.slice(0, rel.index) + rest.slice(rel.index + rel[0].length);
+    } else if (at) {
+      var hm = qpHm(at[1], at[2], at[3]);
+      if (hm) {
+        due = new Date(n.getTime()); due.setHours(hm[0], hm[1], 0, 0);
+        if (/\btomorrow\b/i.test(rest)) due.setDate(due.getDate() + 1);
+        if (due <= n) due.setDate(due.getDate() + 1);
+      }
+      what = rest.slice(0, at.index) + rest.slice(at.index + at[0].length);
+    }
+    if (due) {
+      what = what.trim().replace(/\b(tomorrow|today|tonight|to)\b\s*$/i, "").replace(/^[ ,.]+|[ ,.]+$/g, "") || "Reminder";
+      return { kind: "reminder", title: capFirst(what.replace(/^to\s+/i, "")), due: due };
+    }
+    var a = /^(?:add|put)\s+(.+?)\s+(?:to|on)\s+my\s+(?:to-?do\s+)?(?:list|tasks?)$/i.exec(raw);
+    if (a) return { kind: "task", title: capFirst(a[1]) };
+    return null;
+  }
+  window.ginkQuickItem = function (text, at) {               // for tests: the same answer as quick_parse.parse
+    var r = quickItem(text, at ? new Date(at) : new Date());
+    return r && r.due ? Object.assign({}, r, { due: isoLocal(r.due).slice(0, 16) }) : r;
+  };
+  function tasksCommand(text, w) {
+    var said = String(text || "").trim(), got = quickItem(said, new Date()), say;
+    if (!said) return w.setStatus("", false);
+    if (got && got.device) say = "Alarms and timers ring on the device that set them — set them in the Gink app on your phone or computer. Here you add tasks and reminders.";
+    else if (got && got.repeat) say = "Something on a repeat is a scheduled task: ask for it in the chat (“every morning at 8, …”) or in Settings > Scheduled tasks.";
+    else if (/\?\s*$/.test(said)) say = "Ask that in the chat — here you add tasks and reminders.";
+    else {
+      var it = got || { kind: "task", title: capFirst(said) }, made = new Date();
+      itemSet(uid().replace(/-/g, ""), { kind: it.kind, title: String(it.title).slice(0, 200), notes: "", due: it.due ? isoLocal(it.due) : null,
+                                         done: false, fired: false, parent: null, created: isoLocal(made) });
+      say = it.kind === "reminder" ? "Reminder set: " + it.title + " — " + whenText(it.due, made) + "." : "Added: " + it.title + ".";
+    }
+    w.setStatus(say, false); tasksDraw(w);
+  }
+  function tasksEvent(type, value, w) {
+    if (type === "ready") return tasksDraw(w);
+    if (type === "back") return closeSub();
+    if (type === "command") return tasksCommand(value, w);
+    if (type === "filter") TS.kind = /^(task|reminder|event)$/.test(value || "") ? value : "";
+    else if (type === "show_done") TS.showDone = !!value;
+    else if (type === "done" || type === "undone") {
+      var id = TS.rows[+value], d = id && W.items[id];
+      if (d && !d.deleted) itemSet(id, Object.assign({}, d.payload, { done: type === "done" }));
+    } else if (type === "delete") { if (TS.rows[+value]) itemDelete(TS.rows[+value]); }
+    else if (type === "clear_done") {
+      itemList().filter(function (x) { return x.p.done; }).forEach(function (x) { if (W.items[x.uid] && !W.items[x.uid].deleted) itemDelete(x.uid); });
+      w.setStatus("Cleared finished items.", false);
+    }
+    tasksDraw(w);
+  }
+  function openTasks() { TS.kind = ""; TS.showDone = false; openSub("tasks", "Tasks & reminders", tasksEvent); }
+  // A reminder that comes due while Gink is open in a tab: a notification here (and the browser's own when the tab
+  // isn't in front). Only ones due in the last 10 minutes -- never a pile of old ones the first time.
+  function remindersTick() {
+    if (!W.token || W.prefs.notify_reminders === false) return;
+    var t = Date.now();
+    itemList().forEach(function (it) {
+      if (it.p.kind !== "reminder" || it.p.done || it.p.fired || !it.due) return;
+      var late = t - it.due.getTime();
+      if (late < 0 || late > 600000) return;
+      itemSet(it.uid, Object.assign({}, it.p, { fired: true }));
+      ginkNotify({ id: "rem-" + it.uid, icon: "🔔", title: "Reminder", body: it.p.title || "Reminder", timeout: 0,
+                   actions: [{ label: "Done", emit: "item_done", value: it.uid, primary: true }] });
+    });
+  }
+
+  // ---- Morning briefing: made by Gink's server like the apps make theirs (POST /briefing) -- in its own chat, from the
+  // + menu, Settings > Morning briefing > Try it now, and by itself each morning while Gink is open in a tab
+  var BRIEF_ASK = "☀️ Morning briefing";
+  function callName() {
+    var p = W.profile.payload || {};
+    return (p.nickname || String(p.full_name || "").split(" ")[0] || String(W.name || "").split(" ")[0] || "").trim();
+  }
+  // where they are: Settings > Location > City (briefing_city: the same on all their devices; the web has no other)
+  function myCity() { return W.prefs.use_location === false ? "" : String(W.prefs.briefing_city || "").trim(); }
+  function briefingChats() {                                 // the chats they were in the middle of (the apps' rule)
+    var n = new Date(), out = [];
+    Object.keys(W.sessions).map(function (k) { return W.sessions[k]; })
+      .filter(function (s) { return !s.deleted && !s.temporary && !s.archived && s.id !== W.current &&
+                                    (s.messages || []).some(function (m) { return m.role === "user"; }); })
+      .sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); })
+      .forEach(function (s) {
+        if (out.length >= 3) return;
+        var title = titleOf(s).replace(/\s*\uD83D\uDCCE.*$/, "");      // without its files ("\uD83D\uDCCE notes.txt")
+        if (!title || /briefing/i.test(title)) return;
+        var days = Math.round((new Date(ymd(n)) - new Date(ymd(new Date((s.updated || 0) * 1000)))) / 86400000);
+        var when = days <= 0 ? "earlier today" : days === 1 ? "yesterday" : days <= 3 ? days + " days ago" : "";
+        if (when) out.push({ id: s.id, title: title.slice(0, 70), when: when });
+      });
+    return out;
+  }
+  function briefingBody() {
+    return { now: isoLocal(new Date()).replace(" ", "T"), city: myCity(), name: callName(),
+             prefs: { briefing_weather: W.prefs.briefing_weather !== false, briefing_plans: W.prefs.briefing_plans !== false,
+                      briefing_news: W.prefs.briefing_news !== false, briefing_projects: W.prefs.briefing_projects !== false,
+                      temp_unit: W.prefs.temp_unit || "auto" },
+             chats: W.prefs.briefing_projects === false ? [] : briefingChats() };
+  }
+  function briefingChat() {                                  // its own chat, as in the apps
+    newChat();
+    var id = uid(); W.current = id;
+    W.sessions[id] = { id: id, messages: [{ role: "user", content: BRIEF_ASK, ts: stamp() }], title: "", pinned: false, deleted: false,
+                       updated: now(), project: "" };
+    touch(id); refreshSidebar();
+    return W.sessions[id];
+  }
+  function briefNow(auto) {
+    if (!W.token) return Promise.resolve(false);
+    if (W.busy) { if (!auto) note("Wait for Gink to finish, then ask again.", 3000); return Promise.resolve(false); }
+    var body = briefingBody();
+    if (auto) {                                              // by itself: only a briefing that came back makes a chat
+      return api("/briefing", body).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        if (!j || !j.markdown || W.busy) return false;
+        var s = briefingChat(); s.messages.push({ role: "assistant", content: j.markdown, ts: stamp() }); touch(s.id);
+        openSession(s.id); refreshSidebar(); sync();
+        if (W.prefs.briefing_speak !== false && j.spoken && !W.voiceOff) speakThen(j.spoken);
+        return true;
+      }).catch(function () { return false; });
+    }
+    closeSub();
+    var s = briefingChat(); hideWelcome(); addUserMessage(BRIEF_ASK);
+    var aid = "a" + uid().slice(0, 12); addAssistantMessage(aid, "Thinking…"); setSpinLabel(aid, "Getting your briefing…");
+    setComposerBusy(true); W.busy = { abort: function () {} };
+    return api("/briefing", body).then(function (r) {
+      return r.ok ? r.json() : detailText(r, "Your briefing couldn’t be made just now. Please try again.").then(function (t) { throw new Error(t); });
+    }).then(function (j) {
+      return api("/render", { markdown: j.markdown }).then(function (x) { return x.json(); })
+        .then(function (h) { remember(j.markdown, h.html); finalizeMessage(aid, h.html); }, function () { setPlainText(aid, j.markdown); })
+        .then(function () {
+          s.messages.push({ role: "assistant", content: j.markdown, ts: stamp() }); touch(s.id);
+          if (W.prefs.briefing_speak !== false && j.spoken && !W.voiceOff) speakThen(j.spoken);
+          return true;
+        });
+    }).catch(function (e) {
+      setPlainText(aid, e && e.message && e.message !== "signed out" ? e.message : "Can’t reach the Gink server.");
+      return false;
+    }).then(function (ok) { W.busy = null; setComposerBusy(false); refreshSidebar(); sync(); return ok; });
+  }
+  function briefingDue(d) {                                  // services/briefing.py is_due, with this browser's last day
+    if (W.prefs.briefing_enabled === false) return false;
+    var day = ymd(d), last = null;
+    try { last = LS.getItem("gink_briefing_last"); } catch (e) { return false; }
+    if (last === null) { try { LS.setItem("gink_briefing_last", day); } catch (e) {} return false; }   // a new browser: from tomorrow
+    if (last === day) return false;
+    var days = W.prefs.briefing_days || "every", wd = d.getDay();
+    if ((days === "weekdays" && (wd === 0 || wd === 6)) || (days === "weekends" && wd !== 0 && wd !== 6)) return false;
+    var hm = /^(\d{1,2}):(\d{2})$/.exec(String(W.prefs.briefing_time || "07:30")) || [0, "7", "30"];
+    var start = new Date(d.getTime()); start.setHours(+hm[1], +hm[2], 0, 0);
+    var noon = new Date(d.getTime()); noon.setHours(12, 0, 0, 0);
+    return start <= d && d < new Date(Math.max(start.getTime() + 3600000, noon.getTime()));
+  }
+  window.ginkBriefingDue = function (at) { return briefingDue(at ? new Date(at) : new Date()); };   // for tests
+  function briefingTick() {
+    if (!W.token || document.hidden || (typeof LK !== "undefined" && LK.locked)) return;
+    var d = new Date(); if (!briefingDue(d)) return;
+    try { LS.setItem("gink_briefing_last", ymd(d)); } catch (e) { return; }
+    briefNow(true);
+  }
+
+  // ---- + > Identify a song: 8 seconds through the microphone, made into a small WAV here and recognised by Gink's
+  // server (POST /media/song, like the phone apps); the answer goes in the chat, as in the apps
+  var SONG = { on: false };
+  function songWav(chunks, rate) {                           // 16 kHz, 16-bit, mono (~256 KB for 8 seconds)
+    var total = 0; chunks.forEach(function (c) { total += c.length; });
+    var all = new Float32Array(total), o = 0; chunks.forEach(function (c) { all.set(c, o); o += c.length; });
+    var out = 16000, n = Math.floor(total * out / rate), v = new DataView(new ArrayBuffer(44 + n * 2));
+    function str(at, s) { for (var i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i)); }
+    str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, out, true); v.setUint32(28, out * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+    var step = rate / out;
+    for (var i = 0; i < n; i++) {                            // each sample: the average of the ones it stands for
+      var a = Math.floor(i * step), b = Math.min(total, Math.max(a + 1, Math.floor((i + 1) * step))), sum = 0;
+      for (var j = a; j < b; j++) sum += all[j];
+      var x = Math.max(-1, Math.min(1, sum / Math.max(1, b - a)));
+      v.setInt16(44 + i * 2, x < 0 ? x * 32768 : x * 32767, true);
+    }
+    return new Uint8Array(v.buffer);
+  }
+  function b64Bytes(u8) { var s = ""; for (var i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+  function songSays(text, ms) {                  // what's happening, in a card that shows wherever they are
+    if (typeof ginkNotify === "function") ginkNotify({ id: "song", icon: "\uD83C\uDFB5", title: "Identify a song", body: text, timeout: ms || 0, system: false });
+  }
+  function songDone(msg) {
+    SONG.on = false;
+    if (msg) songSays(msg, 6500); else if (typeof ginkDismiss === "function") ginkDismiss("song");
+    setTimeout(function () { if (!W.voiceOff && typeof wakeStart === "function") wakeStart(); }, 800);   // "Hey Gink" again
+  }
+  function addExchange(ask, md, spoken) {                    // a question and its answer, made here, in the chat
+    if (!W.current || !W.sessions[W.current]) {
+      W.current = W.tempMode ? "tmp-" + uid() : uid();
+      W.sessions[W.current] = { id: W.current, messages: [], title: "", pinned: false, deleted: false, updated: now(),
+                                temporary: !!W.tempMode, project: W.tempMode ? "" : (W.pendingProject || "") };
+      W.pendingProject = "";
+    }
+    var s = W.sessions[W.current]; hideWelcome(); addUserMessage(ask);
+    var aid = "a" + uid().slice(0, 12); addAssistantMessage(aid, "…");
+    s.messages.push({ role: "user", content: ask, ts: stamp() }, { role: "assistant", content: md, ts: stamp() });
+    touch(s.id); refreshSidebar(); sync();
+    api("/render", { markdown: md }).then(function (r) { return r.json(); })
+      .then(function (h) { remember(md, h.html); finalizeMessage(aid, h.html); }, function () { setPlainText(aid, md); });
+    if (spoken && !W.voiceOff) speakThen(spoken);
+  }
+  function songAsk(wav) {
+    songSays("Finding the song\u2026");
+    api("/media/song", { audio_b64: b64Bytes(wav), format: "wav" }, { patient: true }).then(function (r) {
+      return r.ok ? r.json() : detailText(r, "Couldn’t recognise a song right now.").then(function (t) { throw new Error(t); });
+    }).then(function (j) {
+      if (!j || !j.match) return songDone("Couldn’t recognise a song — try closer to the music.");
+      songDone("");
+      var title = String(j.title || "a song").replace(/[*_`\[\]]/g, ""), who = j.artist ? " by " + String(j.artist).replace(/[*_`\[\]]/g, "") : "";
+      var said = "I’m hearing " + title + who + " right now. Want to know more, or should I find where to listen to it?";
+      var md = "I’m hearing **" + title + "**" + who + " right now. Want to know more, or should I find where to listen to it?" +
+               (/^https:\/\/[^\s()]+$/.test(String(j.url || "")) ? "\n\n[Open it in Shazam](" + j.url + ")" : "");
+      addExchange("🎵 Identify a song", md, said);
+    }).catch(function (e) { songDone(e && e.message && e.message !== "signed out" ? e.message : ""); });
+  }
+  function identifySong() {
+    if (SONG.on) return;
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return note("This browser can’t listen for songs. Try Chrome, Edge or Safari.");
+    SONG.on = true; if (typeof wakeStop === "function") wakeStop();                       // the song takes the microphone
+    songSays("Listening\u2026 hold your device near the music.");
+    var ctx = new Ctx();                                     // made in the tap, so the browser lets it run
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
+      var src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), chunks = [], got = 0, rate = ctx.sampleRate,
+          need = rate * 8, ended = false;
+      function end(ok) {
+        if (ended) return; ended = true;
+        try { proc.disconnect(); src.disconnect(); } catch (e) {}
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        try { ctx.close(); } catch (e) {}
+        if (ok) songAsk(songWav(chunks, rate)); else songDone("The microphone didn’t give Gink any sound. Check it, then try again.");
+      }
+      proc.onaudioprocess = function (e) {
+        if (ended) return;
+        var d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d)); got += d.length;
+        if (got >= need) end(true);
+      };
+      src.connect(proc); proc.connect(ctx.destination);
+      if (ctx.resume) ctx.resume();
+      setTimeout(function () { end(got > rate * 2); }, 12000);
+    }).catch(function (err) {
+      try { ctx.close(); } catch (e) {}
+      songDone(err && (err.name === "NotAllowedError" || err.name === "SecurityError")
+               ? "Gink isn’t allowed to use the microphone. Allow it for this site in your browser, then try again."
+               : "Gink couldn’t use the microphone.");
+    });
+  }
+
   var HANDLERS = {
     send: function (v) { send(String(v || "")); },
     voice_message: voiceMessage,
@@ -1609,9 +2912,13 @@
       }).catch(function () { cvPublished(null, "Couldn\u2019t reach Gink. Check your connection."); });
     },
     stop: function () { if (W.busy && W.busy.abort) W.busy.abort(); stopSpeaking(); },
-    new_chat: newChat,
+    new_chat: function () { closeSub(); newChat(); },
     temporary: function (on) { W.tempMode = !!on; setTemporary(!!on); },
-    select_session: function (id) { openSession(id); },
+    select_session: function (id) { closeSub(); openSession(id); },
+    item_done: function (id) {                       // a reminder's notification: Done
+      var d = id && W.items[id]; if (d && !d.deleted) itemSet(id, Object.assign({}, d.payload, { done: true, fired: true }));
+      var w = subWin("tasks"); if (w) tasksDraw(w);
+    },
     tasks_load: function () { loadTasks(); },                          // scheduled tasks (0.1.161): the cards
     task_create: function (v) {
       var src = String((v && v.source) || "");
@@ -1651,7 +2958,7 @@
     },
     delete_session: function (id) {
       var s = W.sessions[id]; if (!s) return;
-      s.deleted = true; s.messages = []; touch(id); if (W.current === id) newChat(); refreshSidebar(); sync();
+      s.deleted = true; s.messages = []; touch(id); chatFilesForget(id); if (W.current === id) newChat(); refreshSidebar(); sync();
     },
     rename_session: function (v) { var s = v && W.sessions[v.id]; if (s) { s.title = String(v.title || "").slice(0, 80); touch(s.id); refreshSidebar(); sync(); } },
     pin_session: function (v) { var s = v && W.sessions[v.id]; if (s) { s.pinned = !!v.pinned; touch(s.id); refreshSidebar(); sync(); } },
@@ -1693,6 +3000,7 @@
       else save("gink_draft_new", String(v || ""));
     },
     read_aloud: function (v) { if (v) readAloud(String(v)); },
+    voice_note: function (v) { if (v && v.id && v.text) voiceNoteFor(String(v.id), String(v.text), true); },
     dictate: dictate,
     model: function (v, fromSync) { W.model = String(v || ""); LS.setItem("gink_model", W.model); setModels(W.models, W.model);
                                     if (!fromSync && W.model) queuePrefs("model", W.model); },
@@ -1713,14 +3021,48 @@
       if (/^https?:\/\//i.test(u)) window.open(u, "_blank", "noopener");
       else if (/^(mailto|tel|sms):/i.test(u)) location.href = u;                 // email, call, text: the device's app
       else if (/^gink:\/\/pro/i.test(u)) window.open(PRICING, "_blank", "noopener");  // "Upgrade to Gink Pro"
-      else if (/^gink:/i.test(u)) { setStatus(DESKTOP_ONLY); setTimeout(function () { setStatus(""); }, 3000); }
+      else if (/^gink:\/\/chat\//i.test(u)) {                                       // the briefing's "Continue"
+        var cid = decodeURIComponent(u.slice(12));
+        if (W.sessions[cid] && !W.sessions[cid].deleted) { closeSub(); openSession(cid); } else note("That chat isn\u2019t here any more.", 3000);
+      }
+      else if (/^gink:\/\/file\//i.test(u)) HANDLERS.file_open(decodeURIComponent(u.slice(12)));   // a file card's link
+      else if (/^gink:\/\/open\//i.test(u)) note("That file is on the computer you were working on: open it in the Gink app there.");
+      else if (/^gink:/i.test(u)) note(DESKTOP_ONLY, 3000);
     },
     play_video: function (v) { var u = (v && (v.url || v)) || ""; if (/^https?:\/\//i.test(u)) window.open(u, "_blank", "noopener"); },
     save_code: function (v) { if (v && v.code != null) download(String(v.name || "code.txt"), String(v.code)); },
+    // files Gink made or changed here: their cards open (download) and save them; pictures show their preview (0.1.170)
+    file_open: function (name) { HANDLERS.file_save(name); },
+    file_save: function (name) {
+      fileData(String(name || "")).then(function (f) {
+        if (!f) { setStatus("That file isn\u2019t in this browser any more."); setTimeout(function () { setStatus(""); }, 3000); return; }
+        return downloadData(f.name, f.data);
+      });
+    },
+    file_thumb: function (name) {
+      fileData(String(name || "")).then(function (f) { if (f && /^data:image\//.test(f.data) && window.setFileThumb) setFileThumb(f.name, f.data); });
+    },
+    // an artifact as Word, PDF, Excel or PowerPoint (the viewer's "Download as ..."): made by Gink's server
+    make_file: function (v) {
+      if (!v || !v.format) return;
+      setStatus("Making the file\u2026");
+      api("/files/make", v).then(function (r) { return r.ok ? r.json() : errorText(r).then(function (t) { throw new Error(t); }); })
+        .then(function (f) { setStatus(""); return downloadData(f.name, "data:" + f.mime + ";base64," + f.data); })
+        .catch(function (e) { setStatus((e && e.message) || "Couldn\u2019t make the file."); setTimeout(function () { setStatus(""); }, 4000); });
+    },
     open: function (what) { if (what === "genie") { window.open("/genie", "_blank"); return; }
       if (what === "pro") { window.open(PRICING, "_blank", "noopener"); return; }           // Settings > Plan > Upgrade
-      if (what === "settings") { openSettings("general"); pushSettings(); } else { setStatus(DESKTOP_ONLY); setTimeout(function () { setStatus(""); }, 3000); } },
-    menu: function (what) { HANDLERS.open(what); },
+      if (what === "media") return openMedia();                                             // Media Studio (0.1.171)
+      if (what === "tasks") return openTasks();                                             // Tasks & reminders (0.1.171)
+      if (what === "settings") { openSettings("general"); pushSettings(); } else note(DESKTOP_ONLY, 3000); },
+    menu: function (what) {                          // the + menu: everything works here too (0.1.171)
+      if (what === "attach") return pickFiles();
+      if (what === "briefing") return briefNow(false);
+      if (what === "song") return identifySong();
+      if (what === "news") { closeSub(); return send("What's the news today?"); }
+      if (what === "newchat") return HANDLERS.new_chat();
+      HANDLERS.open(what);
+    },
     projects_open: PROJECT_HANDLERS.projects_open, project_create: PROJECT_HANDLERS.project_create,
     project_update: PROJECT_HANDLERS.project_update, project_delete: PROJECT_HANDLERS.project_delete,
     project_files_add: PROJECT_HANDLERS.project_files_add, project_file_data: PROJECT_HANDLERS.project_file_data,
@@ -1736,7 +3078,7 @@
         }, function (e) { settingsToast(e.message || "Not changed.", "err"); }).then(function () { pushSettings(); });
       }
       W.prefs[v.key] = v.value; save("gink_prefs", W.prefs);
-      if (/^(text_size|chat_width|follow_answer|code_wrap|spellcheck|run_code|notify_sound|quiet_on|quiet_from|quiet_to|voice_sounds|voice_captions)$/.test(v.key))
+      if (/^(text_size|chat_width|follow_answer|code_wrap|spellcheck|run_code|notify_sound|quiet_on|quiet_from|quiet_to|voice_sounds|voice_captions|live_keep_watching|data_saver)$/.test(v.key))
         applyPagePrefs();                                                       // the page changes at once (0.1.167)
       if (v.key === "auto_delete" && v.value !== "never") {                     // old chats go now, and every few hours
         var gone = autoDelete();
@@ -2035,7 +3377,7 @@
       if (name === "delete_chats") {
         // Settings already asked "Delete all chats?" (confirmDanger)
         Object.keys(W.sessions).forEach(function (k) { var c = W.sessions[k]; if (!c.temporary) { c.deleted = true; c.messages = []; touch(k); } });
-        refreshSidebar(); newChat(); sync();
+        chatFilesForget(); refreshSidebar(); newChat(); sync();
         return settingsToast("All chats deleted.");
       }
       if (name === "delete_account") {
@@ -2043,8 +3385,9 @@
         return api("/account/delete", { confirm: "DELETE" }).then(function (r) {
           if (!r.ok) return errorText(r).then(function (t) { settingsToast(t, "err"); });
           ["gink_sessions", "gink_dirty", "gink_prompts", "gink_prefs", "gink_since", "gink_prefs_seen", "gink_projects",
-           "gink_pdirty", "gink_projects_partial"].forEach(function (k) { LS.removeItem(k); });
-          W.sessions = {}; W.dirty = {}; W.projects = {}; W.pdirty = {};
+           "gink_pdirty", "gink_projects_partial", "gink_memories", "gink_profile", "gink_items", "gink_idirty", "gink_briefing_last"]
+            .forEach(function (k) { LS.removeItem(k); });
+          W.sessions = {}; W.dirty = {}; W.projects = {}; W.pdirty = {}; chatFilesForget();
           signOut("Your account was deleted.");
         });
       }
@@ -2073,6 +3416,74 @@
       if (name === "sign_out_others") {
         return api("/account/sessions/sign-out-others", {}).then(function () { settingsToast("All your other devices are signed out."); loadDevices(); });
       }
+      // ---- the rows that were only in the apps, on the web too (0.1.171)
+      if (name === "test_notify") {                     // Notifications > Test notification: one now, even with Gink in front
+        if (!window.Notification) return settingsToast("This browser can’t show notifications.", "err");
+        var shown = false, show = function () {
+          if (shown) return; shown = true; pushSettings();
+          if (Notification.permission !== "granted")
+            return settingsToast("Your browser blocks Gink’s notifications: allow them in the site’s settings (the icon by the address).", "err");
+          if (window.ginkSystemNotify({ id: "test", title: "Notifications work", body: "This is how Gink\u2019s notifications look on this device.", force: true }))
+            settingsToast("Sent to your browser \u2713");
+          else settingsToast("This browser shows Gink\u2019s notifications only in the page. Install Gink on your phone for its own.", "err");
+        };
+        if (Notification.permission !== "default") return show();
+        try { var asked = Notification.requestPermission(show); if (asked && asked.then) asked.then(show, show); } catch (e) { show(); }
+        return;
+      }
+      if (name === "test_voice") {                      // Voice > Natural voice: Test
+        settingsToast("Testing the natural voice…");
+        return api("/voice/speak", { text: "Hi! This is how I sound.", persona: W.prefs.voice || "Female (Jenny)" }).then(function (r) {
+          if (!r.ok) return detailText(r, "the voice service didn’t answer").then(function (t) { settingsToast("Natural voice not working: " + t, "err"); });
+          return r.json().then(function (j) {
+            if (audio) { audio.pause(); audio = null; }
+            audio = new Audio("data:" + (j.mime_type || "audio/wav") + ";base64," + j.audio_b64);
+            var played = audio.play(); if (played && played.catch) played.catch(function () {});
+            settingsToast("The natural voice works ✓");
+          });
+        }).catch(function () { settingsToast("Natural voice not working: Gink’s server can’t be reached.", "err"); });
+      }
+      if (name === "set_photo" || name === "remove_photo") {   // Account > Profile photo: follows you to the apps too
+        var setPhoto = function (photo) {
+          W.profile.payload = Object.assign({}, W.profile.payload, { photo: photo }); W.profile.updated = now(); W.profile.dirty = true;
+          save("gink_profile", W.profile); applyProfile(); sync(); pushSettings({}, W.info);
+        };
+        if (name === "remove_photo") { setPhoto(""); return settingsToast("Profile photo removed."); }
+        if (!/^data:image\/(png|jpe?g|webp);base64,/.test(String(v.value || ""))) return settingsToast("Use a PNG, JPEG or WebP photo.", "err");
+        return imageScaled(String(v.value), 256, "image/jpeg", 0.86, true).then(function (jpeg) { setPhoto(jpeg); settingsToast("Profile photo updated."); },
+          function () { settingsToast("That file isn’t a photo Gink can read (use PNG, JPEG or WebP).", "err"); });
+      }
+      if (name === "save_city" || name === "detect_location") {   // Location > City, and Use my approximate location
+        var useCity = function (label, said) {
+          W.prefs.briefing_city = label; if (label) W.prefs.use_location = true; save("gink_prefs", W.prefs);
+          queuePrefs("briefing_city", label); pushSettings({}, W.info); settingsToast(said);
+        };
+        if (name === "detect_location") {
+          settingsToast("Estimating your location…");
+          return api("/geo/approx").then(function (r) {
+            return r.ok ? r.json() : detailText(r, "Couldn’t estimate your location right now. Type your city instead.").then(function (t) { throw new Error(t); });
+          }).then(function (p) {
+            var label = p.name + (p.country && p.country !== p.name ? ", " + p.country : "");
+            useCity(label, "Location set to " + label + ".");
+          }).catch(function (e) { if (e && e.message !== "signed out") settingsToast(e.message, "err"); });
+        }
+        var q = String(v.value || "").replace(/\s+/g, " ").trim().slice(0, 120);
+        if (!q) return useCity("", "Cleared — Gink uses your time zone for where you are.");
+        return fetch("/geo/search?limit=1&q=" + encodeURIComponent(q)).then(function (r) { return r.ok ? r.json() : { places: [] }; }).then(function (j) {
+          var p = (j.places || [])[0];
+          if (!p) return settingsToast("Couldn’t find “" + q + "”. Check the spelling.", "err");
+          var country = String(p.display || "").split(",").pop().trim(), label = p.name + (country && country !== p.name ? ", " + country : "");
+          useCity(label, "Saved: " + label);
+        }).catch(function () { settingsToast("Couldn’t look that up right now. Please try again.", "err"); });
+      }
+      if (name === "save_briefing_time") {              // Morning briefing > Time
+        var bt = /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(String(v.value || ""));
+        if (!bt || +bt[1] > 23 || +bt[2] > 59) return settingsToast("Use a 24-hour time like 07:30.", "err");
+        W.prefs.briefing_time = ("0" + (+bt[1])).slice(-2) + ":" + bt[2]; save("gink_prefs", W.prefs);
+        queuePrefs("briefing_time", W.prefs.briefing_time); pushSettings({}, W.info);
+        return settingsToast("Briefing time saved.");
+      }
+      if (name === "brief_now") { if (typeof closeSettings === "function") closeSettings(); return briefNow(false); }
       settingsToast(DESKTOP_ONLY);
     },
     // + menu > Camera (the page has written the mode's request into the box). Phones: the system camera, through a
@@ -2123,6 +3534,7 @@
     },
     live_ask: function (v) {                         // Live camera: what the camera sees now + the question
       if (!v || !v.data) return;
+      if (v.spoken) W.voiceReply = true;               // asked out loud: answered out loud (0.1.172)
       HANDLERS.attach_data({ name: v.name || "live.jpg", data: v.data });
       send(String(v.question || "What is this?")).then(function () { if (window.liveDone) window.liveDone(); },
                                                      function () { if (window.liveDone) window.liveDone(); });
@@ -2130,17 +3542,35 @@
     attach_data: function (v) {
       if (!v || !v.data) return;
       var name = String(v.name || "file");
-      if (/^data:image\//.test(v.data)) { W.atts.push({ name: name, kind: "image", thumb: v.data, data_url: v.data }); showAtts(); return; }
-      var slot = { name: name, kind: "text", loading: true }; W.atts.push(slot); showAtts();
-      api("/attachments/read", { name: name, data: v.data }).then(function (r) {
-        return r.ok ? r.json() : errorText(r).then(function (t) { throw new Error(t); });
-      }).then(function (j) {
-        slot.loading = false; slot.text = j.text; slot.note = j.note || ""; showAtts();
-      }).catch(function (e) {
-        var i = W.atts.indexOf(slot); if (i >= 0) W.atts.splice(i, 1); showAtts();
-        setStatus((e && e.message && e.message !== "signed out") ? e.message : "Gink can't read " + name + ".");
-        setTimeout(function () { setStatus(""); }, 4500);
-      });
+      if (/^data:image\/(jpeg|png|webp|gif);/.test(v.data)) { W.atts.push({ name: name, kind: "image", thumb: v.data, data_url: v.data }); showAtts(); return; }
+      var slot = { name: name, kind: "text", loading: true, data: String(v.data).length <= CHAT_FILE_DATA_MAX ? v.data : "" };
+      W.atts.push(slot); showAtts();
+      readSlot(slot, { name: name, data: v.data });
+    },
+    // any file the page hands over as itself (0.1.173, the web): a big one goes up in parts, with its progress
+    attach_file: function (v) {
+      var file = v && v.file; if (!file) return;
+      var name = String(v.name || file.name || "file");
+      if (file.size > UP.max) { setStatus(name + " is over " + sizeWords(UP.max) + ", the most Gink takes in one file."); setTimeout(function () { setStatus(""); }, 6000); return; }
+      if (!file.size) { setStatus(name + " is empty."); setTimeout(function () { setStatus(""); }, 4000); return; }
+      var slot = { name: name, kind: "text", loading: true, data: "", note: "" };
+      W.atts.push(slot); showAtts();
+      if (file.size <= UP_WHOLE) {
+        var fr = new FileReader();
+        fr.onload = function () {
+          slot.data = String(fr.result).length <= CHAT_FILE_DATA_MAX ? fr.result : "";
+          readSlot(slot, { name: name, data: fr.result });
+        };
+        fr.onerror = function () { dropSlot(slot, "Gink couldn\u2019t open " + name + " here."); };
+        fr.readAsDataURL(file);
+        return;
+      }
+      uploadParts(file, name, function (at, size, secs) { slot.note = upNote(at, size, secs); showAtts(); }, slot)
+        .then(function (id) { slot.upload_id = id; slot.note = "Reading\u2026"; showAtts(); readSlot(slot, { name: name, upload_id: id }); },
+              function (e) {
+                if (slot.cancelled) return;                     // removed while it went up: deleted already
+                dropSlot(slot, (e && e.message && e.message !== "signed out") ? e.message : "Gink couldn\u2019t send " + name + ".");
+              });
     },
     attach_video: function (v) {                    // the page took a few frames from a video (0.1.162)
       if (!v) return;
@@ -2157,7 +3587,14 @@
                     note: frames.length + " frames" + (v.duration ? " \u00b7 " + mmss(v.duration) : "") });
       showAtts();
     },
-    remove_attachment: function (i) { W.atts.splice(Number(i), 1); showAtts(); },
+    remove_attachment: function (i) {
+      var gone = W.atts.splice(Number(i), 1)[0];
+      if (gone) {                                    // a big file going up stops, and what's up is deleted (0.1.175)
+        gone.cancelled = true;
+        if (gone.upload_id) api("/uploads/" + encodeURIComponent(gone.upload_id), undefined, { method: "DELETE" }).catch(function () {});
+      }
+      showAtts();
+    },
     voice_start: function (v) {
       wakeStop();                                                   // the conversation takes the microphone
       if (v && v.voice) { W.prefs.voice = v.voice; save("gink_prefs", W.prefs); }
@@ -2198,7 +3635,7 @@
     reportError(r.name || "UnhandledRejection", r.message || String(r), r.stack || "");
   });
   // Age and parental controls: the one-time birth-year question; a parent can turn voice off.
-  var VOICE_EVENTS = { voice_toggle: 1, voice_start: 1, dictate: 1, read_aloud: 1, voice_preview: 1, voice_message: 1 };
+  var VOICE_EVENTS = { voice_toggle: 1, voice_start: 1, dictate: 1, read_aloud: 1, voice_preview: 1, voice_message: 1, voice_note: 1 };
   function checkFamily() {
     var json = function (r) { return r.ok ? r.json() : Promise.reject(); };
     api("/account/age").then(json).then(function (a) {
@@ -2258,6 +3695,7 @@
   HANDLERS.lock_signout = function () { LK.locked = false; if (typeof appLock === "function") appLock(false); signOut(""); };
   HANDLERS.page_visibility = function (v) {
     if (v === "hidden") { if (!LK.locked) LK.away = Date.now(); return; }
+    setTimeout(briefingTick, 1500);                 // back in the tab in the morning: the briefing, if it's due
     var after = lockAfterMs();
     if (W.prefs.app_lock && after !== null && LK.away && Date.now() - LK.away >= after) lockNow();
     LK.away = null;
@@ -2280,6 +3718,7 @@
     setVoiceConfig({ voices: voiceList(), voice: W.prefs.voice || "Female (Jenny)", intro_seen: !!W.prefs.voice_intro_seen });
     var first = (W.name || W.email || "Gink").split(/[\s@]/)[0];
     setUser(W.name || W.email || "Gink user", "", first);
+    seedProfile();
     if (W.profile.updated) applyProfile();                         // the synced profile: name and photo
     setTimeout(function () { if (!W.voiceOff) wakeStart(); }, 1500);   // "Hey Gink", if it's on (and voice is allowed)
     applyAppearance();
@@ -2307,12 +3746,27 @@
     if (W.prefs.app_lock && Date.now() - lockLast() > (lockAfter === null ? 60000 : lockAfter)) lockNow(); else lockMark();
     // People: faces grouped in THIS browser (IndexedDB); never uploaded
     if (typeof peopleSetOn === "function") { peopleSetOn(!!W.prefs.people_on && !W.care); peopleConfigure({ base: "/app/faces/", native: false }); }
-    clearInterval(W.timer); W.timer = setInterval(sync, 60000);
+    clearInterval(W.timer); W.tick = 0;           // every minute -- every three with Data saver (changes still go at once)
+    W.timer = setInterval(function () { W.tick++; if (!dataSaver() || W.tick % 3 === 0) sync(); }, 60000);
+    // 0.1.171: the morning briefing by itself (at the briefing time, or the first time Gink opens that morning, until noon)
+    // and reminders that come due, while Gink is open in a tab
+    setTimeout(briefingTick, 8000); clearInterval(W.briefTimer); W.briefTimer = setInterval(briefingTick, 60000);
+    setTimeout(remindersTick, 5000); clearInterval(W.remTimer); W.remTimer = setInterval(remindersTick, 30000);
+    var tasksItem = document.querySelector('#plus-menu [data-act="tasks"]');
+    if (tasksItem) tasksItem.textContent = "\u2705 Tasks & reminders";
+    setTimeout(keepOffline, 3000);                   // the page kept here: Gink opens without internet (0.1.173)
+    window.ginkStarted = true;                       // signed in and ready (tests wait for it before opening a chat)
+  }
+  function keepOffline() {
+    if (!("serviceWorker" in navigator) || !/^\/app\/?$/.test(location.pathname)) return;
+    try { navigator.serviceWorker.register("/app/sw.js", { scope: "/app" }).catch(function () {}); } catch (e) {}
   }
   document.addEventListener("DOMContentLoaded", function () {
     wireSignIn();
     applyAppearance();
     if (!W.token) return showSignIn("");
-    api("/ai/usage").then(function (r) { if (r.ok) start(); }).catch(function () { start(); });
+    // offline or slow: Gink starts anyway, with what this browser has (0.1.173) -- only a sign-in that ended stops it
+    api("/ai/usage", undefined, { retry: false, timeout: 8000 }).then(function () { start(); },
+                                                                         function (e) { if (!e || e.message !== "signed out") start(); });
   });
 })();

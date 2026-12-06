@@ -32,9 +32,9 @@ MEMORY = {"summary": "Building Kofi's tailoring portfolio page (Kumasi); version
 
 
 def test_a_chats_memory_is_kept_tidy_and_due_every_few_messages():
-    m = cm.normal({"summary": "**Kofi's** page " * 80, "facts": ["`a`", "A", "", "b"] + [f"f{i}" for i in range(20)], "upto": "x"})
+    m = cm.normal({"summary": "**Kofi's** page " * 80, "facts": ["`a`", "A", "", "b"] + [f"f{i}" for i in range(30)], "upto": "x"})
     assert "**" not in m["summary"] and len(m["summary"]) <= cm.SUMMARY_MAX and m["upto"] == 0
-    assert m["facts"][0] != "a" and len(m["facts"]) == cm.MAX_FACTS and m["facts"][-1] == "f19"     # newest kept
+    assert m["facts"][0] != "a" and len(m["facts"]) == cm.MAX_FACTS == 24 and m["facts"][-1] == "f29"    # newest kept
     assert [cm.due(n, {}) for n in (4, 5, 6, 7)] == [False, False, True, True]
     assert cm.due(11, {"upto": 6, "summary": "x"}) is False and cm.due(12, {"upto": 6, "summary": "x"}) is True
     assert cm.due(40, {"off": True}) is False and cm.has(MEMORY) and not cm.has({"off": True, **MEMORY})
@@ -178,7 +178,7 @@ def test_developers_get_a_conversations_memory(server, tmp_path, monkeypatch, ca
     client = sdk.Client(api_key=key, base_url="http://testserver/v1", http=c)
     got = client.chat_memory(msgs, title="Kofi")
     assert got.summary.startswith("Kofi") and client.memories.for_chat(msgs, memory={"summary": "x"}).upto == 6
-    # the CLI's chat: once older messages leave the window, they live on in its memory
+    # the CLI's chat: it sends the whole chat, and its memory is brought up to date every few messages (0.1.170)
     from gink_cli import main as m
 
     class _C:
@@ -192,12 +192,14 @@ def test_developers_get_a_conversations_memory(server, tmp_path, monkeypatch, ca
             return c.post(url.replace("x/v1", "/v1"), headers=api, json=json)
     monkeypatch.setattr(m, "_client", lambda key_, timeout=120: _C())
     convo = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"message {i}"} for i in range(32)]
+    assert m.chat_memory_update("k", "x/v1", convo[:4]) is None                       # too short for a memory yet
     mem = m.chat_memory_update("k", "x/v1", convo)
-    assert mem["upto"] == 2 and mem["system_message"].startswith("What you remember")
+    assert mem["upto"] == 32 and mem["system_message"].startswith("What you remember")
     assert m.chat_memory_update("k", "x/v1", convo + convo[:3], mem) is mem          # only 3 more: not yet
     sent = m.with_chat_memory([{"role": "system", "content": "Be brief."}] + convo, mem)
-    assert [x["role"] for x in sent[:2]] == ["system", "system"] and len(sent) == 2 + m.CHAT_WINDOW
+    assert [x["role"] for x in sent[:2]] == ["system", "system"] and len(sent) == 2 + len(convo)    # all of it
     assert sent[1]["content"] == mem["system_message"] and sent[-1]["content"] == "message 31"
+    assert m.CHAT_WINDOW >= 2000
     main = open(os.path.join(ROOT, "cli", "gink_cli", "main.py"), encoding="utf-8").read()
     assert 'elif cmd == "memory":' in main and 'elif cmd == "forget":' in main
 

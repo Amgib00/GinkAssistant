@@ -20,14 +20,16 @@ The Gink Python SDK (pip install gink-ai), for the Gink Developer API.
     print(reel.kind, reel.get("author"), reel.get("text"), reel.get("seen"))
     print(client.read_file("budget-2027.xlsx"))                            # a file's text: PDF, Word, Excel, PowerPoint
     site = client.websites.create("A page for Ama's bakery in Accra")       # a website Gink hosts: site.url
+    found = client.places.nearby("pharmacies", near="Yaba, Lagos")          # real places, with whether they're open
+    print(client.places.map_url(found))                                     # the full map in a browser
     task = client.tasks.create("Give me the top three news stories", every="daily", at="08:00")   # Gink does it daily
     env = client.environments.create(name="notes")
     env.upload("data.csv", open("data.csv", "rb").read())
     print(env.download("report.md").decode())
 """
-from .client import (Client, GinkAPIError, Interaction, Environment, Event, artifacts, maps, schedules_in, screen_image,
-                     sources, verify_webhook, video_frames, video_parts)
+from .client import (Client, GinkAPIError, Interaction, Environment, Event, artifacts, map_url, maps, schedules_in,
+                     screen_image, sources, verify_webhook, video_frames, video_parts)
 
-__all__ = ["Client", "GinkAPIError", "Interaction", "Environment", "Event", "artifacts", "maps", "schedules_in", "screen_image",
-           "sources", "verify_webhook", "video_frames", "video_parts"]
-__version__ = "0.3.23"
+__all__ = ["Client", "GinkAPIError", "Interaction", "Environment", "Event", "artifacts", "map_url", "maps", "schedules_in",
+           "screen_image", "sources", "verify_webhook", "video_frames", "video_parts"]
+__version__ = "0.3.29"

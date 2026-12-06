@@ -137,4 +137,5 @@ def test_build_mix_keeps_each_lines_tools_and_caps_genie(data, tmp_path):
 
 def test_training_uses_a_lines_own_tools():
     src = open(os.path.join(ROOT, "tools", "gink_model", "train_unsloth.py"), encoding="utf-8").read()
-    assert 'r.get("tools") or tools' in src and 'ex.get("tools") or tools' in src
+    # a line's own tools -- and an empty list stays empty (0.1.172: licensed sources' passages carry no tools)
+    assert 'r["tools"] if "tools" in r else tools' in src and 'ex.get("tools") or tools' in src

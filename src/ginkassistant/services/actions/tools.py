@@ -6,6 +6,7 @@ the Tasks screen, and returns a JSON-able result the model reads back.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 
 import re
@@ -54,6 +55,27 @@ TOOL_SPECS = [
     _fn("edit_text_file", "Change a text or code file on this computer: replace one exact piece of text (read the file "
         "first and copy the text exactly). all=true replaces every copy. A backup is kept, so it can be undone.",
         {"which": S, "find": S, "replace": S, "all": {"type": "boolean"}}, ["which", "find", "replace"]),
+    # any file (0.1.170): documents, spreadsheets, slides, PDFs and pictures too
+    _fn("read_file", "Read ANY file on this computer: Word, Excel, PowerPoint and LibreOffice files (their parts "
+        "numbered: \u00b612 a paragraph, Budget!B4 a cell, S2\u00b63 a slide's paragraph), PDFs, RTF, e-books, emails, "
+        "ZIP archives, text and code -- and pictures (what they show). Long files in parts.",
+        {"which": {**S, "description": "a number/name from the last file list, or a path like ~/Documents/report.docx"},
+         "start": {"type": "integer", "description": "the first part to show (default 1)"},
+         "question": {**S, "description": "for a picture: what to look for (optional)"}}, ["which"]),
+    _fn("edit_file", "Change ANY file on this computer in its own format, keeping its look (a backup is kept): Word, "
+        "Excel, PowerPoint, LibreOffice, CSV, text and code, PDF (pages, form, details) and pictures. Read it first "
+        "(read_file). edits, in order: {\"op\": \"replace\", \"find\": exact text, \"with\": new text, \"all\": false}; "
+        "{\"op\": \"set\", \"at\": \"\u00b612\" | \"Budget!B4\" | \"S2\u00b63\" | \"L40\", \"text\" (a cell: \"value\": "
+        "a number, a formula like \"=SUM(B2:B9)\", or text)}; {\"op\": \"insert_after\", \"at\", \"text\"}; "
+        "{\"op\": \"delete\", \"at\"}; {\"op\": \"append\", \"text\" (or \"row\": [...], \"sheet\")}; slides: "
+        "add_slide {after, title, text}, delete_slide {slide}; PDF: delete_pages / keep_pages {pages: \"2,4-5\"}, "
+        "rotate {degrees, pages}, fill {fields}; pictures: resize {width, height}, crop {box}, rotate {degrees}, flip, "
+        "grayscale, compress {quality}, format {to}.",
+        {"which": S, "edits": {"type": "array", "items": {"type": "object"}}}, ["which", "edits"]),
+    _fn("convert_file", "Make a copy of a file on this computer in another format, next to it: documents to pdf, docx, "
+        "pptx, md, txt or html; tables to xlsx or csv; pictures to png, jpg, webp or pdf.",
+        {"which": S, "to": {**S, "description": "pdf | docx | pptx | xlsx | csv | md | txt | html | png | jpg | webp"}},
+        ["which", "to"]),
     _fn("project_overview", "Map a code project on this computer: its languages, folders and files, scripts, README, "
         "git branch and changed files, and which checks can run. Use it first when asked about or to change a project.",
         {"project": {**S, "description": "the project's folder name (e.g. 'GinkAssistant'), a path, or a file in it"}}, []),
@@ -92,10 +114,11 @@ TOOL_SPECS = [
         {"days": {"type": "integer", "description": "how many days back (default 3)"}}, []),
     _fn("read_clipboard", "Read the text on the clipboard (to summarise, translate or use it).", {}, []),
     _fn("search_in_browser", "Open a Google search in the user's browser.", {"query": S}, ["query"]),
-    _fn("create_file", "Make a real file the user can open and save: PDF, Word (docx), Excel (xlsx), CSV, Markdown, "
-        "HTML or text. Write the COMPLETE content yourself (Markdown: headings, lists, **bold**, tables). For "
-        "spreadsheets give rows (first row = headers).",
-        {"format": {**S, "description": "pdf | docx | xlsx | csv | md | html | txt"},
+    _fn("create_file", "Make a real file the user can open and save: PDF, Word (docx), PowerPoint (pptx), Excel (xlsx), "
+        "CSV, Markdown, HTML, JSON or text. Write the COMPLETE content yourself (Markdown: headings, lists, **bold**, "
+        "tables; for slides \"# Title\", then a slide for each \"## Heading\" with its points). For spreadsheets give "
+        "rows (first row = headers).",
+        {"format": {**S, "description": "pdf | docx | pptx | xlsx | csv | md | html | json | txt"},
          "title": {**S, "description": "short file title, e.g. 'Exam revision plan'"},
          "content": {**S, "description": "full document text in Markdown (documents)"},
          "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}},
@@ -349,6 +372,25 @@ class ToolRunner:
 
     def _t_edit_text_file(self, which, find, replace, all=False):
         return self._pc().edit_text_file(which, find, replace, bool(all))
+
+    see_picture = None          # app sets: async (data URL, question) -> what a picture shows (Gink's vision model)
+
+    async def _t_read_file(self, which, start=1, question=""):
+        out = await asyncio.get_running_loop().run_in_executor(None, self._pc().read_file, which, start)
+        if out.get("ok") and out.get("picture") and self.see_picture is not None:
+            try:
+                seen = await self.see_picture(out["picture"], question or "")
+            except Exception:
+                seen = ""
+            out = dict(out, message=out["message"] + (f"\nWhat it shows: {seen}" if seen else ""))
+        out.pop("picture", None)
+        return out
+
+    async def _t_edit_file(self, which, edits):
+        return await asyncio.get_running_loop().run_in_executor(None, self._pc().edit_file, which, edits)
+
+    async def _t_convert_file(self, which, to):
+        return await asyncio.get_running_loop().run_in_executor(None, self._pc().convert_file, which, to)
 
     def _t_set_dark_mode(self, mode="toggle"):
         return self._pc().set_dark_mode(mode)
